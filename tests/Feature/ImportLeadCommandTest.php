@@ -1,0 +1,118 @@
+<?php
+
+namespace Tests\Feature;
+
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use PDO;
+use Tests\TestCase;
+
+/** ETL Lead SQLite → Postgres (Task 0.3), fixture data dummy (keputusan #15). */
+class ImportLeadCommandTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private string $path;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $base = tempnam(sys_get_temp_dir(), 'lead');
+        unlink($base);
+        $this->path = $base.'.db';
+        $db = new PDO('sqlite:'.$this->path);
+        $db->exec(<<<'SQL'
+            CREATE TABLE customers (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, customer_name TEXT, customer_phone TEXT,
+                brand TEXT, first_order_at TEXT, last_order_at TEXT,
+                total_orders INTEGER DEFAULT 0, total_spend REAL DEFAULT 0, kolom_lama TEXT);
+            INSERT INTO customers VALUES
+                (5, 'Ani', '6281200000001', 'amura', '2026-10-01 09:15:00', '31/12/2025', 2, 150000, 'x'),
+                (9, 'Budi', '6281200000002', 'reglow', 'kemarin', NULL, NULL, '', NULL);
+
+            CREATE TABLE orders (id INTEGER PRIMARY KEY AUTOINCREMENT, order_id TEXT, reference_no TEXT,
+                brand TEXT, UNIQUE(order_id, reference_no));
+            INSERT INTO orders VALUES (1, 'SC-1', 'REF-1', 'amura'), (2, 'SC-2', 'REF-2', 'reglow');
+
+            CREATE TABLE return_alerts (id INTEGER PRIMARY KEY AUTOINCREMENT, order_id INTEGER,
+                category TEXT, detected_at TEXT DEFAULT (datetime('now','localtime')), is_handled INTEGER DEFAULT 0);
+            INSERT INTO return_alerts VALUES (1, 1, 'problem', '2026-10-05 08:00:00', 1), (2, 2, 'retur', NULL, NULL);
+
+            CREATE TABLE everpro_broadcast_categories (broadcast_name TEXT PRIMARY KEY,
+                category TEXT, updated_at TEXT);
+            INSERT INTO everpro_broadcast_categories VALUES ('promo-okt', 'marketing', NULL), ('lama', NULL, NULL);
+
+            CREATE TABLE lead_users (id INTEGER PRIMARY KEY, username TEXT, password_hash TEXT);
+            INSERT INTO lead_users VALUES (1, 'lead', 'sha256-lama');
+            CREATE TABLE tabel_aneh (id INTEGER PRIMARY KEY);
+            SQL);
+    }
+
+    protected function tearDown(): void
+    {
+        @unlink($this->path);
+        parent::tearDown();
+    }
+
+    public function test_impor_cast_tipe_dan_laporan(): void
+    {
+        $this->artisan('fairtrack:import-lead', ['path' => $this->path])
+            ->expectsOutputToContain('Impor selesai.')
+            ->expectsOutputToContain('TANPA padanan di FairTrack Web (tidak diimpor): tabel_aneh')
+            ->expectsOutputToContain('Tanggal tak terbaca di customers.first_order_at: 1 nilai')
+            ->expectsOutputToContain('Baris dilewati karena everpro_broadcast_categories.category kosong: 1')
+            ->assertSuccessful();
+
+        // id asli dipertahankan; tanggal lokal dibaca WIB (09:15 WIB = 02:15 UTC); DD/MM/YYYY → ISO.
+        $ani = DB::selectOne("SELECT id, to_char(first_order_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI') AS first_utc,
+            to_char(last_order_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD') AS last_wib, total_spend
+            FROM customers WHERE customer_name = 'Ani'");
+        $this->assertSame(5, $ani->id);
+        $this->assertSame('2026-10-01 02:15', $ani->first_utc);
+        $this->assertSame('2025-12-31', $ani->last_wib);
+
+        // '' dan NULL di kolom NOT NULL ber-default → default; tanggal rusak → NULL.
+        $budi = DB::table('customers')->find(9);
+        $this->assertNull($budi->first_order_at);
+        $this->assertSame(0, (int) $budi->total_orders);
+        $this->assertSame(0.0, (float) $budi->total_spend);
+
+        // Flag 0/1/NULL → boolean.
+        $this->assertTrue((bool) DB::table('return_alerts')->find(1)->is_handled);
+        $this->assertFalse((bool) DB::table('return_alerts')->find(2)->is_handled);
+        $this->assertNotNull(DB::table('return_alerts')->find(2)->detected_at);
+
+        // Akun lama tidak dibawa; kategori kosong dilewati.
+        $this->assertSame(0, DB::table('users')->count());
+        $this->assertSame(['promo-okt'], DB::table('everpro_broadcast_categories')->pluck('broadcast_name')->all());
+
+        // Sequence lanjut dari id terbesar.
+        $this->assertSame(10, DB::table('customers')->insertGetId(['customer_name' => 'Baru']));
+    }
+
+    public function test_dijalankan_ulang_tidak_menggandakan_data(): void
+    {
+        $this->artisan('fairtrack:import-lead', ['path' => $this->path])->assertSuccessful();
+        $this->artisan('fairtrack:import-lead', ['path' => $this->path])->assertSuccessful();
+
+        $this->assertSame(2, DB::table('customers')->count());
+        $this->assertSame(2, DB::table('orders')->count());
+    }
+
+    public function test_dry_run_tidak_menyimpan_apa_pun(): void
+    {
+        $this->artisan('fairtrack:import-lead', ['path' => $this->path, '--dry-run' => true])
+            ->expectsOutputToContain('DRY RUN')
+            ->assertSuccessful();
+
+        $this->assertSame(0, DB::table('customers')->count());
+        $this->assertSame(0, DB::table('orders')->count());
+    }
+
+    public function test_file_tidak_ada_gagal(): void
+    {
+        $this->artisan('fairtrack:import-lead', ['path' => '/tidak/ada.db'])
+            ->expectsOutputToContain('File tidak ditemukan')
+            ->assertFailed();
+    }
+}
