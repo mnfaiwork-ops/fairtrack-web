@@ -37,11 +37,14 @@ lebih baru hanya menambah baris baru.
 | Baris sumber | jumlah baris di SQLite |
 | Masuk | baris yang benar-benar tersimpan |
 | Sudah ada/dobel | dilewati karena id/unique key sudah ada (normal saat diulang) |
-| Kolom wajib kosong | dilewati karena kolom wajib di Postgres kosong di sumber (mis. kategori broadcast NULL) |
+| Dilewati (wajib kosong/FK yatim) | kolom wajib di Postgres kosong di sumber (mis. kategori broadcast NULL), atau FK wajib menunjuk induk yang tidak ada |
 | Kolom sumber tidak dibawa | kolom SQLite yang tidak ada di skema web — **cek kalau tidak kosong** |
 
 Peringatan "Tanggal tak terbaca" berarti nilai tanggal bukan ISO atau DD/MM/YYYY; nilainya jadi
 NULL (atau default kolom).
+
+Peringatan "FK yatim" berarti baris menunjuk induk yang tidak ada (SQLite tidak menegakkan FK).
+Kolom FK yang boleh kosong diisi NULL; kolom FK wajib → barisnya dilewati.
 
 Tabel yang sengaja tidak dibawa: `lead_users`, `cs_users`, `accounts` (akun dibuat ulang lewat
 manajemen akun), `cs_db_imports`, `lead_db_imports` (mati karena merge), `customer_btyd_next`

@@ -40,6 +40,9 @@ class ImportLead extends Command
     /** @var array<string, int> baris dilewati karena kolom wajib kosong, per tabel.kolom */
     private array $missingRequired = [];
 
+    /** @var array<string, int> nilai FK yang induknya tidak ada (SQLite tidak menegakkan FK) */
+    private array $orphans = [];
+
     public function handle(): int
     {
         $path = (string) $this->argument('path');
@@ -70,11 +73,11 @@ class ImportLead extends Command
                     $rows[] = $this->importTable($source, $target, $table);
                 }
             }
-            $this->resetSequences($target, $targetTables);
-
             if ($this->option('dry-run')) {
                 $target->rollBack();
             } else {
+                // setval() tidak ikut rollback di Postgres, jadi hanya dijalankan saat impor sungguhan.
+                $this->resetSequences($target, array_column(array_filter($rows, fn ($r) => $r['inserted'] > 0), 'table'));
                 $target->commit();
             }
         } catch (\Throwable $e) {
@@ -102,6 +105,7 @@ class ImportLead extends Command
             array_intersect_key($targetCols, array_flip($columns)),
             fn ($c) => ! $c['nullable'] && $c['default'] === null,
         ));
+        $foreignKeys = $this->foreignKeysFor($target, $table, $columns);
         $total = 0;
         $inserted = 0;
         $invalid = 0;
@@ -116,6 +120,18 @@ class ImportLead extends Command
                 $row[$col] = $this->cast($record->{$col}, $targetCols[$col], "{$table}.{$col}");
             }
             $total++;
+            // FK yatim: kolom nullable → NULL; kolom wajib → baris dilewati.
+            foreach ($foreignKeys as $col => $fk) {
+                if ($row[$col] !== null && ! isset($fk['keys'][(string) $row[$col]])) {
+                    $this->orphans["{$table}.{$col} → {$fk['parent']}"] = ($this->orphans["{$table}.{$col} → {$fk['parent']}"] ?? 0) + 1;
+                    if (! $targetCols[$col]['nullable']) {
+                        $invalid++;
+
+                        continue 2;
+                    }
+                    $row[$col] = null;
+                }
+            }
             foreach ($required as $col) {
                 if ($row[$col] === null) {
                     $this->missingRequired["{$table}.{$col}"] = ($this->missingRequired["{$table}.{$col}"] ?? 0) + 1;
@@ -145,6 +161,33 @@ class ImportLead extends Command
     }
 
     /**
+     * FK di tabel target untuk kolom yang diimpor, beserta kunci induk yang sudah ada.
+     * Tabel induk sudah terisi lebih dulu (urutan FK) di transaksi yang sama.
+     *
+     * @return array<string, array{parent:string, keys:array<string, true>}>
+     */
+    private function foreignKeysFor(Connection $target, string $table, array $columns): array
+    {
+        $fks = $target->select(
+            "SELECT a.attname AS col, c.confrelid::regclass::text AS parent, pa.attname AS parent_col
+             FROM pg_constraint c
+             JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+             JOIN pg_attribute pa ON pa.attrelid = c.confrelid AND pa.attnum = c.confkey[1]
+             WHERE c.contype = 'f' AND c.conrelid = ?::regclass",
+            [$table],
+        );
+        $out = [];
+        foreach ($fks as $fk) {
+            if (in_array($fk->col, $columns, true)) {
+                $keys = $target->table($fk->parent)->pluck($fk->parent_col)->map(fn ($v) => (string) $v)->all();
+                $out[$fk->col] = ['parent' => $fk->parent, 'keys' => array_fill_keys($keys, true)];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
      * @param  array{type:string, nullable:bool, default:mixed}  $col
      */
     private function cast(mixed $value, array $col, string $where): mixed
@@ -156,7 +199,7 @@ class ImportLead extends Command
             $value = null;
         }
         if ($value === null) {
-            return $col['nullable'] ? null : $col['default'];
+            return $this->nullOrDefault($col);
         }
 
         switch ($type) {
@@ -165,6 +208,10 @@ class ImportLead extends Command
             case 'smallint':
             case 'integer':
             case 'bigint':
+                if (is_int($value) || (is_string($value) && preg_match('/^-?\d+$/', $value))) {
+                    return $value; // tanpa lewat float: bigint > 2^53 tetap presisi
+                }
+
                 return is_numeric($value) ? (int) round((float) $value) : $this->nullOrDefault($col);
             case 'numeric':
             case 'double precision':
@@ -184,20 +231,34 @@ class ImportLead extends Command
         }
     }
 
-    /** ISO dibiarkan; format Indonesia DD/MM/YYYY [HH:MM[:SS]] (hari dulu) diubah ke ISO. */
+    /**
+     * ISO dibiarkan; format Indonesia DD/MM/YYYY [HH:MM[:SS]] (hari dulu) diubah ke ISO.
+     * Tanggal/jam mustahil (mis. 2026-02-30, 0000-00-00, 25:61) dianggap tak terbaca, supaya
+     * tidak membatalkan seluruh impor di Postgres.
+     */
     private function normalizeDate(string $value): ?string
     {
         if (preg_match(self::ISO_DATE, $value)) {
-            return $value;
+            $ok = preg_match('/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/', $value, $m)
+                && checkdate((int) $m[2], (int) $m[3], (int) $m[1])
+                && $this->validTime($m[4] ?? 0, $m[5] ?? 0, $m[6] ?? 0);
+
+            return $ok ? $value : null;
         }
         if (preg_match('#^(\d{1,2})/(\d{1,2})/(\d{4})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$#', $value, $m)
-            && checkdate((int) $m[2], (int) $m[1], (int) $m[3])) {
+            && checkdate((int) $m[2], (int) $m[1], (int) $m[3])
+            && $this->validTime($m[4] ?? 0, $m[5] ?? 0, $m[6] ?? 0)) {
             $date = sprintf('%04d-%02d-%02d', $m[3], $m[2], $m[1]);
 
             return isset($m[4]) ? sprintf('%s %02d:%02d:%02d', $date, $m[4], $m[5], $m[6] ?? 0) : $date;
         }
 
         return null;
+    }
+
+    private function validTime(int|string $h, int|string $i, int|string $s): bool
+    {
+        return (int) $h < 24 && (int) $i < 60 && (int) $s < 60;
     }
 
     /** @param  array{nullable:bool, default:mixed}  $col */
@@ -312,7 +373,7 @@ class ImportLead extends Command
     {
         $this->info($this->option('dry-run') ? 'DRY RUN — semua perubahan di-rollback.' : 'Impor selesai.');
         $this->table(
-            ['Tabel', 'Baris sumber', 'Masuk', 'Sudah ada/dobel', 'Kolom wajib kosong', 'Kolom sumber tidak dibawa'],
+            ['Tabel', 'Baris sumber', 'Masuk', 'Sudah ada/dobel', 'Dilewati (wajib kosong/FK yatim)', 'Kolom sumber tidak dibawa'],
             array_map(fn ($r) => [$r['table'], $r['source'], $r['inserted'], $r['skipped'], $r['invalid'], $r['dropped'] ?: '-'], $rows),
         );
 
@@ -329,6 +390,9 @@ class ImportLead extends Command
         }
         foreach ($this->missingRequired as $where => $n) {
             $this->warn("Baris dilewati karena {$where} kosong: {$n}");
+        }
+        foreach ($this->orphans as $where => $n) {
+            $this->warn("FK yatim {$where} (induk tidak ada): {$n} → NULL, atau baris dilewati kalau kolomnya wajib");
         }
     }
 }

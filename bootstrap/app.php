@@ -5,6 +5,9 @@ use App\Http\Middleware\EnsureRole;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Auth\AuthenticationException;
+use Illuminate\Http\Request;
+use Illuminate\Session\Middleware\AuthenticateSession;
 use Illuminate\Support\Facades\Route;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -13,7 +16,9 @@ return Application::configure(basePath: dirname(__DIR__))
         commands: __DIR__.'/../routes/console.php',
         health: '/up',
         then: function () {
-            Route::middleware('web')->prefix('api')->group(base_path('routes/api.php'));
+            // AuthenticateSession: sesi yang tersimpan dengan hash password lama otomatis logout,
+            // apa pun driver sesinya (ganti/reset password memutus perangkat lain).
+            Route::middleware(['web', AuthenticateSession::class])->prefix('api')->group(base_path('routes/api.php'));
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
@@ -21,7 +26,14 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => EnsureRole::class,
             'password.changed' => EnsurePasswordChanged::class,
         ]);
+        // Default Laravel mengarah ke route('login') yang tidak ada (login di SPA) → 500.
+        $middleware->redirectGuestsTo('/');
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        //
+        // Sesi diputus (mis. password diganti di perangkat lain): format error sama dengan EnsureRole.
+        $exceptions->render(function (AuthenticationException $e, Request $request) {
+            if ($request->is('api/*')) {
+                return response()->json(['error' => 'Sesi berakhir, silakan login lagi'], 401);
+            }
+        });
     })->create();

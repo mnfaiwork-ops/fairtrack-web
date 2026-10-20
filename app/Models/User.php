@@ -50,7 +50,7 @@ class User extends Authenticatable
      */
     public function canManage(User $target): bool
     {
-        if ($target->id === $this->id || $target->role === 'owner') {
+        if ($target->is($this) || $target->role === 'owner') {
             return false;
         }
 
@@ -73,7 +73,9 @@ class User extends Authenticatable
 
     /**
      * Putus semua sesi login akun ini (tabel sessions + token "ingat saya"). Dipakai saat
-     * ganti/reset password dan nonaktifkan akun.
+     * ganti/reset password dan nonaktifkan akun. Hapus baris sessions hanya berlaku untuk
+     * driver database; untuk driver lain, ganti password tetap memutus sesi lewat
+     * AuthenticateSession dan akun nonaktif ditolak EnsureRole di setiap request.
      */
     public function endSessions(?string $exceptSessionId = null): void
     {

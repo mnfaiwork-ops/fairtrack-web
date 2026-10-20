@@ -26,7 +26,9 @@ class UserController extends Controller
     public function store(Request $request): JsonResponse
     {
         $actor = $request->user();
-        $request->merge(['username' => mb_strtolower(trim((string) $request->input('username')))]);
+        if (is_string($username = $request->input('username'))) {
+            $request->merge(['username' => mb_strtolower(trim($username))]);
+        }
         $data = $request->validate([
             'username' => ['required', 'string', self::USERNAME_RULE, Rule::unique('users', 'username')],
             'display_name' => ['nullable', 'string', 'max:100'],

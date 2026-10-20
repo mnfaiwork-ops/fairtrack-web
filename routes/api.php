@@ -7,6 +7,9 @@ use Illuminate\Support\Facades\Route;
 // Dimuat dengan middleware "web" + prefix /api (bootstrap/app.php): session cookie satu
 // domain (keputusan #12), CSRF lewat header X-XSRF-TOKEN dari cookie XSRF-TOKEN.
 
+// {user} hanya angka: id non-angka ke kolom bigint Postgres akan jadi error 500, bukan 404.
+Route::pattern('user', '[0-9]+');
+
 Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:login');
 
 // Endpoint yang tetap boleh dipakai walau password masih sementara.

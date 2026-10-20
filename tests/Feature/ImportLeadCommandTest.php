@@ -45,6 +45,16 @@ class ImportLeadCommandTest extends TestCase
             CREATE TABLE lead_users (id INTEGER PRIMARY KEY, username TEXT, password_hash TEXT);
             INSERT INTO lead_users VALUES (1, 'lead', 'sha256-lama');
             CREATE TABLE tabel_aneh (id INTEGER PRIMARY KEY);
+
+            CREATE TABLE stock_imports (id INTEGER PRIMARY KEY, brand TEXT, filename TEXT, snapshot_date TEXT);
+            INSERT INTO stock_imports VALUES (1, 'amura', 'stok.xlsx', '2026-10-01');
+            CREATE TABLE stock_snapshots (id INTEGER PRIMARY KEY, snapshot_id INTEGER, brand TEXT, sku TEXT,
+                product_name TEXT, warehouse TEXT);
+            INSERT INTO stock_snapshots VALUES (1, 1, 'amura', 'SKU-1', 'Serum', 'JKT'),
+                (2, 77, 'amura', 'SKU-2', 'Toner', 'JKT');
+            CREATE TABLE daily_tracker (id INTEGER PRIMARY KEY, track_date TEXT, customer_name TEXT,
+                status TEXT, user_id INTEGER);
+            INSERT INTO daily_tracker VALUES (1, '2026-10-01', 'Ani', 'chat', 42);
             SQL);
     }
 
@@ -88,6 +98,29 @@ class ImportLeadCommandTest extends TestCase
 
         // Sequence lanjut dari id terbesar.
         $this->assertSame(10, DB::table('customers')->insertGetId(['customer_name' => 'Baru']));
+    }
+
+    public function test_fk_yatim_tidak_membatalkan_impor(): void
+    {
+        $this->artisan('fairtrack:import-lead', ['path' => $this->path])
+            ->expectsOutputToContain('FK yatim stock_snapshots.snapshot_id → stock_imports')
+            ->expectsOutputToContain('FK yatim daily_tracker.user_id → users')
+            ->assertSuccessful();
+
+        // FK wajib yatim → baris dilewati; FK nullable yatim → NULL.
+        $this->assertSame(['SKU-1'], DB::table('stock_snapshots')->pluck('sku')->all());
+        $this->assertNull(DB::table('daily_tracker')->find(1)->user_id);
+    }
+
+    public function test_dry_run_tidak_menggeser_sequence(): void
+    {
+        // setval() tidak ikut rollback, jadi posisi sequence dibandingkan sebelum/sesudah.
+        $seq = fn () => (array) DB::selectOne('SELECT last_value, is_called FROM customers_id_seq');
+        $before = $seq();
+
+        $this->artisan('fairtrack:import-lead', ['path' => $this->path, '--dry-run' => true])->assertSuccessful();
+
+        $this->assertSame($before, $seq());
     }
 
     public function test_dijalankan_ulang_tidak_menggandakan_data(): void

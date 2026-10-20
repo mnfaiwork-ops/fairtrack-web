@@ -24,7 +24,7 @@ class AppServiceProvider extends ServiceProvider
     {
         // Batas percobaan login: 5x/menit per username+IP, plus 20x/menit per IP.
         RateLimiter::for('login', function (Request $request) {
-            $username = mb_strtolower(trim((string) $request->input('username')));
+            $username = is_string($u = $request->input('username')) ? mb_strtolower(trim($u)) : '';
             $tooMany = fn () => response()->json(['error' => 'Terlalu banyak percobaan login, coba lagi 1 menit lagi'], 429);
 
             return [

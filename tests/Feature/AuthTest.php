@@ -126,6 +126,36 @@ class AuthTest extends TestCase
         $this->assertTrue(Hash::check('barubaru123', $user->fresh()->password_hash));
     }
 
+    public function test_password_diganti_di_tempat_lain_memutus_sesi_apa_pun_drivernya(): void
+    {
+        // phpunit memakai SESSION_DRIVER=array: hapus baris tabel sessions tidak berpengaruh.
+        $user = $this->makeUser();
+        $this->postJson('/api/auth/login', ['username' => 'siti', 'password' => 'rahasia123'])->assertOk();
+        $this->getJson('/api/auth/me')->assertOk();
+
+        $user->forceFill(['password_hash' => Hash::make('direset-admin')])->save();
+        Auth::forgetGuards();
+
+        $this->getJson('/api/auth/me')
+            ->assertStatus(401)
+            ->assertJsonPath('error', 'Sesi berakhir, silakan login lagi');
+    }
+
+    public function test_ganti_password_sendiri_tetap_login_di_perangkat_ini(): void
+    {
+        $this->makeUser();
+        $this->postJson('/api/auth/login', ['username' => 'siti', 'password' => 'rahasia123'])->assertOk();
+
+        $this->postJson('/api/auth/password', [
+            'current_password' => 'rahasia123',
+            'password' => 'barubaru123',
+            'password_confirmation' => 'barubaru123',
+        ])->assertOk();
+        Auth::forgetGuards();
+
+        $this->getJson('/api/auth/me')->assertOk();
+    }
+
     public function test_password_sementara_hanya_boleh_endpoint_auth(): void
     {
         $admin = $this->makeUser(['username' => 'lead', 'role' => 'admin', 'must_change_password' => true]);
