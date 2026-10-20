@@ -1,0 +1,25 @@
+<?php
+
+use App\Http\Controllers\AuthController;
+use App\Http\Controllers\UserController;
+use Illuminate\Support\Facades\Route;
+
+// Dimuat dengan middleware "web" + prefix /api (bootstrap/app.php): session cookie satu
+// domain (keputusan #12), CSRF lewat header X-XSRF-TOKEN dari cookie XSRF-TOKEN.
+
+Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:login');
+
+// Endpoint yang tetap boleh dipakai walau password masih sementara.
+Route::middleware('role:cs')->group(function () {
+    Route::post('/auth/logout', [AuthController::class, 'logout']);
+    Route::get('/auth/me', [AuthController::class, 'me']);
+    Route::post('/auth/password', [AuthController::class, 'changePassword']);
+});
+
+Route::middleware(['role:admin', 'password.changed'])->group(function () {
+    Route::get('/users', [UserController::class, 'index']);
+    Route::post('/users', [UserController::class, 'store']);
+    Route::post('/users/{user}/reset-password', [UserController::class, 'resetPassword']);
+    Route::post('/users/{user}/deactivate', [UserController::class, 'deactivate']);
+    Route::post('/users/{user}/activate', [UserController::class, 'activate']);
+});

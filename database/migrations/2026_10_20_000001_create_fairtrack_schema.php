@@ -37,6 +37,9 @@ return new class extends Migration
             $t->text('role'); // owner | admin | cs
             $t->text('brand_scope')->nullable(); // NULL = agnostic (keputusan #5)
             $t->boolean('is_active')->default(true);
+            // Password sementara dari admin wajib diganti saat login berikutnya (keputusan #16).
+            $t->boolean('must_change_password')->default(false);
+            $t->rememberToken(); // "ingat saya" 7 hari (keputusan #14)
             $t->timestampTz('last_login_at')->nullable();
             $t->timestampTz('created_at')->useCurrent();
         });

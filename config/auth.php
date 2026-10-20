@@ -41,6 +41,8 @@ return [
         'web' => [
             'driver' => 'session',
             'provider' => 'users',
+            // "Ingat saya" berlaku 7 hari, dalam menit (keputusan #14).
+            'remember' => 60 * 24 * 7,
         ],
     ],
 
