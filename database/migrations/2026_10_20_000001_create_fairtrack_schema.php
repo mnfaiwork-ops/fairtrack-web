@@ -46,7 +46,7 @@ return new class extends Migration
 
         // Preferensi per user (menggantikan app_config untuk hal per-user, mis. brand gate).
         Schema::create('user_preferences', function (Blueprint $t) {
-            $t->bigInteger('user_id')->references('id')->on('users')->onDelete('cascade');
+            $t->foreignId('user_id')->constrained('users')->cascadeOnDelete();
             $t->text('key');
             $t->text('value')->nullable();
             $t->primary(['user_id', 'key']);
@@ -177,7 +177,7 @@ return new class extends Migration
             $t->text('status');
             $t->text('note')->nullable();
             $t->text('cs_name')->nullable(); // historis; pengganti: user_id
-            $t->bigInteger('user_id')->nullable()->references('id')->on('users');
+            $t->foreignId('user_id')->nullable()->constrained('users');
             $t->timestampTz('created_at')->useCurrent();
             $t->index('track_date');
             $t->index('cs_name');
@@ -603,7 +603,7 @@ return new class extends Migration
 
         Schema::create('stock_snapshots', function (Blueprint $t) {
             $t->bigIncrements('id');
-            $t->bigInteger('snapshot_id')->references('id')->on('stock_imports')->onDelete('cascade');
+            $t->foreignId('snapshot_id')->constrained('stock_imports')->cascadeOnDelete();
             $t->text('brand');
             $t->text('sku');
             $t->text('product_name');

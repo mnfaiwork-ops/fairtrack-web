@@ -56,6 +56,21 @@ class FairtrackSchemaTest extends TestCase
         $this->assertSame(2, DB::table('todos')->count());
     }
 
+    /** FK benar-benar terbentuk (->references() di kolom biasa diam-diam tidak membuat FK). */
+    public function test_foreign_keys_exist(): void
+    {
+        $fks = collect(DB::select(
+            "SELECT conrelid::regclass::text AS child, confrelid::regclass::text AS parent
+             FROM pg_constraint WHERE contype = 'f'"
+        ))->map(fn ($r) => "{$r->child}->{$r->parent}")->sort()->values()->all();
+
+        $this->assertSame([
+            'daily_tracker->users',
+            'stock_snapshots->stock_imports',
+            'user_preferences->users',
+        ], $fks);
+    }
+
     /** Flag boolean (bukan 0/1): default false. */
     public function test_boolean_defaults(): void
     {

@@ -97,6 +97,8 @@ return [
             'prefix_indexes' => true,
             'search_path' => 'public',
             'sslmode' => env('DB_SSLMODE', 'prefer'),
+            // Data FairTrack berbasis WIB; string tanggal tanpa zona dibaca sebagai WIB.
+            'timezone' => 'Asia/Jakarta',
         ],
 
         'sqlsrv' => [
