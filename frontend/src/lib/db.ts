@@ -661,7 +661,7 @@ async function seedDefaultAccounts(): Promise<void> {
 
 // FairTrack Web: sesi dan setConfig lewat API Laravel; getConfig membaca app_config lewat gateway.
 // session_user dipetakan ke akun yang sedang login (nama tampilan dari /api/auth/me).
-interface WebUser { id: number, username: string, display_name: string | null, role: string }
+interface WebUser { id: number, username: string, display_name: string | null, role: string, must_change_password: boolean }
 let currentUser: WebUser | null = null
 
 export function getCurrentUser(): WebUser | null {
@@ -708,6 +708,13 @@ export async function isLoggedIn(): Promise<boolean> {
     if (e instanceof ApiError && e.status === 401) return false
     throw e
   }
+}
+
+// Web: akun dengan password sementara wajib ganti dulu (server menolak endpoint lain dengan 403).
+export async function changePassword(currentPassword: string, password: string): Promise<void> {
+  currentUser = (await api.post<{ user: WebUser }>('/auth/password', {
+    current_password: currentPassword, password, password_confirmation: password,
+  })).user
 }
 
 export async function setSession(_username: string): Promise<void> {

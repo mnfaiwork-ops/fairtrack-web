@@ -1,19 +1,22 @@
 import { useEffect, useState } from 'react'
 import { HashRouter, Route, Routes } from 'react-router-dom'
-import { isLoggedIn } from './lib/db'
+import { getCurrentUser, isLoggedIn } from './lib/db'
 import { loadActiveBrand } from './lib/brandStore'
 import Login from './pages/Login'
+import ChangePassword from './pages/ChangePassword'
 import SelectWorkspace from './pages/SelectWorkspace'
 import AppShell from './components/AppShell'
 import fairtrackIcon from './assets/fairtrack.svg'
 
-type AppState = 'loading' | 'login' | 'workspace' | 'app'
+type AppState = 'loading' | 'login' | 'password' | 'workspace' | 'app'
 
 export default function App() {
   const [state, setState] = useState<AppState>('loading')
   const [error, setError] = useState<string | null>(null)
 
   async function afterLogin() {
+    // Web: password sementara harus diganti dulu; endpoint lain (termasuk preferensi brand) ditolak server.
+    if (getCurrentUser()?.must_change_password) { setState('password'); return }
     setState((await loadActiveBrand()) ? 'app' : 'workspace')
   }
 
@@ -51,6 +54,8 @@ export default function App() {
   )
 
   if (state === 'login') return <Login onLogin={afterLogin} />
+
+  if (state === 'password') return <ChangePassword onChanged={afterLogin} onLogout={() => setState('login')} />
 
   if (state === 'workspace') return <SelectWorkspace onSelected={() => setState('app')} />
 
