@@ -1,0 +1,221 @@
+import { useEffect, useState, useSyncExternalStore } from 'react'
+import * as XLSX from 'xlsx'
+import { save } from '@tauri-apps/plugin-dialog'
+import { writeFile } from '@tauri-apps/plugin-fs'
+import { Search, ChevronLeft, ChevronRight, Download, Loader2 } from 'lucide-react'
+import {
+  searchCustomers, searchCustomersAll, getCurrentCsOptions, CUSTOMERS_PAGE_SIZE,
+  type CustomerListRow, type CustomerSearchFilters,
+} from '../lib/customersQueries'
+import { subscribeActiveBrand, getActiveBrand } from '../lib/brandStore'
+import { LABEL_TEXT } from '../lib/btyd/btydQueries'
+import Select from '../components/Select'
+import CustomerDrawer from '../components/CustomerDrawer'
+import { SkeletonTableRows } from '../components/Skeleton'
+import { cardStyle, inputStyle, ghostBtnStyle } from '../lib/styles'
+
+const SEGMENT_LABELS_FOR_EXPORT: Record<string, string> = {
+  new_customer: 'New Customer', developing: 'Developing', active: 'Active',
+  loyal: 'Loyal', at_risk: 'At-Risk', lost: 'Lost',
+}
+
+async function exportCustomers(rows: CustomerListRow[]) {
+  const data = rows.map(r => ({
+    Nama: r.customer_name, HP: r.customer_phone, Alamat: r.customer_address, District: r.customer_district, Brand: r.brand,
+    CS: r.current_cs ?? '—', Segmen: r.rfm_segment ? (SEGMENT_LABELS_FOR_EXPORT[r.rfm_segment] ?? r.rfm_segment) : '—',
+    'R Score': r.rfm_r, 'F Score': r.rfm_f, 'M Score': r.rfm_m,
+    'Total Order': r.total_orders, 'Total Spend': r.total_spend,
+    'Last Order': r.last_order_at?.slice(0, 10) ?? '—',
+    'Peluang Beli Lagi': r.btyd_label ? LABEL_TEXT[r.btyd_label] : '—',
+    'Ada Return Alert': r.has_return_alert ? 'Ya' : 'Tidak',
+    'Ada Onboarding Aktif': r.has_open_onboarding ? 'Ya' : 'Tidak',
+  }))
+  const ws = XLSX.utils.json_to_sheet(data)
+  const wb = XLSX.utils.book_new()
+  XLSX.utils.book_append_sheet(wb, ws, 'Pelanggan')
+  const dest = await save({ defaultPath: 'pelanggan.xlsx', filters: [{ name: 'Excel', extensions: ['xlsx'] }] })
+  if (!dest) return
+  const out = XLSX.write(wb, { type: 'array', bookType: 'xlsx' })
+  await writeFile(dest, new Uint8Array(out))
+}
+
+const SEGMENT_LABELS: Record<string, string> = {
+  new_customer: 'New Customer', developing: 'Developing', active: 'Active',
+  loyal: 'Loyal', at_risk: 'At-Risk', lost: 'Lost',
+}
+
+function rupiah(n: number): string {
+  return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n)
+}
+
+export default function Pelanggan() {
+  const activeBrand = useSyncExternalStore(subscribeActiveBrand, getActiveBrand)
+  const [query, setQuery] = useState('')
+  const [segment, setSegment] = useState('')
+  const [currentCs, setCurrentCs] = useState('')
+  const [csOptions, setCsOptions] = useState<string[]>([])
+  const [hasReturnAlert, setHasReturnAlert] = useState(false)
+  const [hasOpenOnboarding, setHasOpenOnboarding] = useState(false)
+  const [rows, setRows] = useState<CustomerListRow[]>([])
+  const [total, setTotal] = useState(0)
+  const [page, setPage] = useState(0)
+  const [loading, setLoading] = useState(true)
+  const [sort, setSort] = useState<'spend' | 'peluang'>('spend')
+  const [detailId, setDetailId] = useState<number | null>(null)
+  const [exporting, setExporting] = useState(false)
+  const [exportProgress, setExportProgress] = useState<{ done: number, total: number } | null>(null)
+
+  useEffect(() => { getCurrentCsOptions().then(setCsOptions) }, [])
+
+  function currentFilters(): CustomerSearchFilters {
+    return {
+      brand: activeBrand ?? undefined,
+      rfmSegment: segment || undefined,
+      currentCs: currentCs || undefined,
+      hasReturnAlert: hasReturnAlert || undefined,
+      hasOpenOnboarding: hasOpenOnboarding || undefined,
+      sort,
+    }
+  }
+
+  async function load(p: number) {
+    setLoading(true)
+    const result = await searchCustomers(query, currentFilters(), p)
+    setRows(result.rows)
+    setTotal(result.total)
+    setLoading(false)
+  }
+
+  async function handleExport() {
+    setExporting(true)
+    setExportProgress({ done: 0, total: 0 })
+    try {
+      const allRows = await searchCustomersAll(query, currentFilters(), (done, t) => setExportProgress({ done, total: t }))
+      await exportCustomers(allRows)
+    } finally {
+      setExporting(false)
+      setExportProgress(null)
+    }
+  }
+
+  useEffect(() => { setPage(0) }, [query, activeBrand, segment, currentCs, hasReturnAlert, hasOpenOnboarding, sort])
+  useEffect(() => { load(page) }, [page, query, activeBrand, segment, currentCs, hasReturnAlert, hasOpenOnboarding, sort])
+
+  const pageCount = Math.max(1, Math.ceil(total / CUSTOMERS_PAGE_SIZE))
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div style={{ position: 'relative' }}>
+        <Search size={16} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)' }} />
+        <input
+          value={query}
+          onChange={e => setQuery(e.target.value)}
+          placeholder="Cari nama, HP, atau alamat..."
+          style={{ ...inputStyle, height: 50, paddingLeft: 40, fontSize: 15 }}
+        />
+      </div>
+
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+        <Select value={segment} onChange={setSegment} style={{ width: 170 }}>
+          <option value="">Semua Segmen</option>
+          {Object.entries(SEGMENT_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        </Select>
+        <Select value={currentCs} onChange={setCurrentCs} style={{ width: 170 }}>
+          <option value="">Semua CS</option>
+          {csOptions.map(name => <option key={name} value={name}>{name}</option>)}
+        </Select>
+        <Select value={sort} onChange={v => setSort(v as 'spend' | 'peluang')} style={{ width: 210 }}>
+          <option value="spend">Urutkan: Total spend</option>
+          <option value="peluang">Urutkan: Peluang beli lagi</option>
+        </Select>
+        <button onClick={() => setHasReturnAlert(v => !v)} style={{
+          height: 40, padding: '0 12px', borderRadius: 10, fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
+          border: hasReturnAlert ? 'none' : '1px solid var(--color-border)',
+          background: hasReturnAlert ? 'var(--color-danger)' : 'var(--color-surface)',
+          color: hasReturnAlert ? '#fff' : 'var(--color-text-primary)',
+        }}>Ada Return Alert</button>
+        <button onClick={() => setHasOpenOnboarding(v => !v)} style={{
+          height: 40, padding: '0 12px', borderRadius: 10, fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
+          border: hasOpenOnboarding ? 'none' : '1px solid var(--color-border)',
+          background: hasOpenOnboarding ? 'var(--color-primary)' : 'var(--color-surface)',
+          color: hasOpenOnboarding ? '#fff' : 'var(--color-text-primary)',
+        }}>Ada Onboarding Aktif</button>
+        <button onClick={handleExport} disabled={exporting || total === 0} style={{ ...ghostBtnStyle, height: 40, marginLeft: 'auto', opacity: (exporting || total === 0) ? 0.5 : 1 }}>
+          {exporting
+            ? <><Loader2 size={14} className="spin" /> Export... {exportProgress && exportProgress.total > 0 ? `${Math.round(exportProgress.done / exportProgress.total * 100)}%` : ''}</>
+            : <><Download size={14} /> Export .xlsx</>}
+        </button>
+      </div>
+
+      <div style={{ ...cardStyle, padding: 4 }}>
+        {!loading && rows.length === 0 ? (
+          <div style={{ padding: 40, textAlign: 'center', color: 'var(--color-text-muted)', fontSize: 13 }}>Tidak ada customer ditemukan.</div>
+        ) : (
+          <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+            <thead>
+              <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
+                <th style={{ padding: '8px 10px', fontWeight: 600 }}>Nama</th>
+                <th style={{ padding: '8px 10px', fontWeight: 600 }}>HP</th>
+                <th style={{ padding: '8px 10px', fontWeight: 600 }}>District</th>
+                <th style={{ padding: '8px 10px', fontWeight: 600 }}>CS</th>
+                <th style={{ padding: '8px 10px', fontWeight: 600 }}>R · F · M</th>
+                <th style={{ padding: '8px 10px', fontWeight: 600 }}>Order / Spend</th>
+                <th style={{ padding: '8px 10px', fontWeight: 600 }}>Last Order</th>
+                <th style={{ padding: '8px 10px', fontWeight: 600 }}>Peluang Beli Lagi</th>
+                <th style={{ padding: '8px 10px', fontWeight: 600 }}></th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? <SkeletonTableRows cols={9} /> : rows.map(r => (
+                <tr key={r.id} style={{ borderTop: '1px solid var(--color-border)' }}>
+                  <td style={{ padding: '10px' }}>
+                    <div style={{ fontWeight: 600, color: 'var(--color-text-primary)' }}>{r.customer_name}</div>
+                    {r.rfm_segment && <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--color-primary)' }}>{SEGMENT_LABELS[r.rfm_segment]}</span>}
+                  </td>
+                  <td className="font-mono" style={{ padding: '10px', color: 'var(--color-text-secondary)' }}>{r.customer_phone}</td>
+                  <td style={{ padding: '10px', color: 'var(--color-text-secondary)', maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.customer_district}</td>
+                  <td style={{ padding: '10px', color: 'var(--color-text-secondary)' }}>{r.current_cs ?? '—'}</td>
+                  <td style={{ padding: '10px', color: 'var(--color-text-secondary)' }}>{r.rfm_r ?? '–'} · {r.rfm_f ?? '–'} · {r.rfm_m ?? '–'}</td>
+                  <td style={{ padding: '10px' }}>{r.total_orders} · {rupiah(r.total_spend)}</td>
+                  <td style={{ padding: '10px', color: 'var(--color-text-secondary)' }}>{r.last_order_at?.slice(0, 10) ?? '—'}</td>
+                  <td style={{ padding: '10px', color: 'var(--color-text-secondary)' }}>{r.btyd_label ? LABEL_TEXT[r.btyd_label] : '—'}</td>
+                  <td style={{ padding: '10px' }}>
+                    <button onClick={() => setDetailId(r.id)} style={{
+                      border: '1px solid var(--color-border)', background: 'var(--color-surface)', borderRadius: 8, padding: '5px 10px',
+                      fontSize: 12, fontWeight: 600, color: 'var(--color-text-primary)', cursor: 'pointer', fontFamily: 'inherit',
+                    }}>Detail</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      {!loading && rows.length > 0 && (
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: 'var(--color-text-secondary)' }}>
+          <span>
+            {page * CUSTOMERS_PAGE_SIZE + 1}–{page * CUSTOMERS_PAGE_SIZE + rows.length} dari {total}
+          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <button onClick={() => setPage(p => Math.max(0, p - 1))} disabled={page === 0} style={{
+              display: 'flex', alignItems: 'center', gap: 4, height: 32, padding: '0 10px', borderRadius: 8, fontSize: 12, fontWeight: 600,
+              cursor: page === 0 ? 'default' : 'pointer', fontFamily: 'inherit',
+              border: '1px solid var(--color-border)', background: 'var(--color-surface)',
+              color: page === 0 ? 'var(--color-text-muted)' : 'var(--color-text-primary)', opacity: page === 0 ? 0.5 : 1,
+            }}><ChevronLeft size={14} />Prev</button>
+            <span>Hal {page + 1} / {pageCount}</span>
+            <button onClick={() => setPage(p => Math.min(pageCount - 1, p + 1))} disabled={page >= pageCount - 1} style={{
+              display: 'flex', alignItems: 'center', gap: 4, height: 32, padding: '0 10px', borderRadius: 8, fontSize: 12, fontWeight: 600,
+              cursor: page >= pageCount - 1 ? 'default' : 'pointer', fontFamily: 'inherit',
+              border: '1px solid var(--color-border)', background: 'var(--color-surface)',
+              color: page >= pageCount - 1 ? 'var(--color-text-muted)' : 'var(--color-text-primary)', opacity: page >= pageCount - 1 ? 0.5 : 1,
+            }}>Next<ChevronRight size={14} /></button>
+          </div>
+        </div>
+      )}
+
+      {detailId && <CustomerDrawer id={detailId} onClose={() => setDetailId(null)} />}
+    </div>
+  )
+}

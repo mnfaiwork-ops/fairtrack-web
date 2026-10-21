@@ -1,0 +1,260 @@
+@import "tailwindcss";
+@import "@fontsource/inter/400.css";
+@import "@fontsource/inter/500.css";
+@import "@fontsource/inter/600.css";
+@import "@fontsource/inter/700.css";
+@import "@fontsource/jetbrains-mono/400.css";
+@import "@fontsource/jetbrains-mono/500.css";
+
+:root {
+  --color-primary: #4F46E5;
+  --color-primary-hover: #4338CA;
+  --color-primary-subtle: #EEF2FF;
+  /* Workspace colours (Fai, 2026-10-06): Amura green, Reglow orange. 700 shades so white text on
+     the workspace ribbon passes 4.5:1; yellow, the other option given, would not. */
+  --color-ws-amura: #15803D;
+  --color-ws-amura-subtle: #F0FDF4;
+  --color-ws-reglow: #C2410C;
+  --color-ws-reglow-subtle: #FFF7ED;
+  --color-accent: #6366F1;
+  --color-bg: #F8FAFC;
+  --color-surface: #FFFFFF;
+  --color-surface-alt: #F1F5F9;
+  --color-border: #E2E8F0;
+  --color-border-strong: #CBD5E1;
+  --color-text-primary: #0F172A;
+  --color-text-secondary: #64748B;
+  --color-text-muted: #94A3B8;
+  --color-danger: #EF4444;
+  --color-danger-subtle: #FEF2F2;
+  --color-warning: #F59E0B;
+  --color-warning-subtle: #FFFBEB;
+  --color-success: #10B981;
+  --color-success-subtle: #ECFDF5;
+  --color-info: #3B82F6;
+  --color-info-subtle: #EFF6FF;
+
+  /* RFM Segments */
+  --color-seg-new: #8B5CF6;
+  --color-seg-developing: #3B82F6;
+  --color-seg-active: #06B6D4;
+  --color-seg-loyal: #10B981;
+  --color-seg-at-risk: #F97316;
+  --color-seg-lost: #EF4444;
+
+  /* Tracker status */
+  --color-track-closing: #10B981;
+  --color-track-konsultasi: #3B82F6;
+  --color-track-fu-resi: #F59E0B;
+  --color-track-janji: #8B5CF6;
+  --color-track-tidak-respon: #94A3B8;
+  --color-track-komplain: #EF4444;
+  --color-track-lain: #64748B;
+
+  /* Channel */
+  --color-channel-organic: #10B981;
+  --color-channel-everpro: #6366F1;
+
+  /* CS comparison (categorical, 8 fixed slots — validated against this app's
+     light/dark surfaces with the dataviz skill's validate_palette.js) */
+  --color-cs-1: #2a78d6;
+  --color-cs-2: #eb6834;
+  --color-cs-3: #1baf7a;
+  --color-cs-4: #eda100;
+  --color-cs-5: #e87ba4;
+  --color-cs-6: #008300;
+  --color-cs-7: #4a3aa7;
+  --color-cs-8: #e34948;
+
+  /* Geo choropleth (sequential — one hue, light to dark, five quantile classes).
+     Never a rainbow: on a magnitude map the hue must stay fixed so lightness alone
+     carries the ordering. --color-geo-empty is a neutral for provinces with no
+     orders at all, which is the absence of a value rather than the bottom of the scale. */
+  --color-geo-1: #E0E7FF;
+  --color-geo-2: #C7D2FE;
+  --color-geo-3: #A5B4FC;
+  --color-geo-4: #818CF8;
+  --color-geo-5: #4F46E5;
+  --color-geo-empty: #F1F5F9;
+
+  --shadow-sm: 0 1px 2px rgba(15,23,42,0.04);
+  --shadow: 0 1px 3px rgba(15,23,42,0.08), 0 1px 2px rgba(15,23,42,0.04);
+}
+
+.dark {
+  --color-primary: #6366F1;
+  --color-primary-hover: #818CF8;
+  --color-primary-subtle: #1E1B4B;
+  --color-ws-amura-subtle: #052E16;
+  --color-ws-reglow-subtle: #431407;
+  --color-bg: #0F172A;
+  --color-surface: #1E293B;
+  --color-surface-alt: #334155;
+  --color-border: #334155;
+  --color-border-strong: #475569;
+  --color-text-primary: #F1F5F9;
+  --color-text-secondary: #94A3B8;
+  --color-text-muted: #64748B;
+  --color-danger-subtle: #450A0A;
+  --color-warning-subtle: #451A03;
+  --color-success-subtle: #022C22;
+  --color-info-subtle: #172554;
+
+  /* CS comparison (categorical, 8 fixed slots — dark-surface steps of the same ramp) */
+  --color-cs-1: #3987e5;
+  --color-cs-2: #d95926;
+  --color-cs-3: #199e70;
+  --color-cs-4: #c98500;
+  --color-cs-5: #d55181;
+  --color-cs-6: #008300;
+  --color-cs-7: #9085e9;
+  --color-cs-8: #e66767;
+
+  /* Geo choropleth — dark-surface steps of the same single hue. Chosen, not flipped:
+     against #1E293B the ordering has to run dark-to-light for "more" to read as
+     brighter, so these are the indigo ramp walked in the opposite direction. */
+  --color-geo-1: #312E81;
+  --color-geo-2: #3730A3;
+  --color-geo-3: #4338CA;
+  --color-geo-4: #6366F1;
+  --color-geo-5: #A5B4FC;
+  --color-geo-empty: #334155;
+
+  --shadow-sm: 0 1px 2px rgba(0,0,0,0.2);
+  --shadow: 0 1px 3px rgba(0,0,0,0.4), 0 1px 2px rgba(0,0,0,0.3);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body, #root { height: 100%; }
+body {
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  background: var(--color-bg);
+  color: var(--color-text-primary);
+}
+.font-mono { font-family: 'JetBrains Mono', 'Courier New', monospace; }
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: var(--color-border-strong); border-radius: 8px; border: 2px solid transparent; background-clip: content-box; }
+::-webkit-scrollbar-track { background: transparent; }
+
+@keyframes detection-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(79,70,229,0.4); }
+  50% { box-shadow: 0 0 0 8px rgba(79,70,229,0); }
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+.spin { animation: spin 0.8s linear infinite; }
+
+@keyframes skeleton-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+.skeleton {
+  background: linear-gradient(90deg, var(--color-surface-alt) 25%, var(--color-border) 50%, var(--color-surface-alt) 75%);
+  background-size: 250% 100%;
+  animation: skeleton-shimmer 1.4s ease-in-out infinite;
+}
+.dark .skeleton {
+  background: linear-gradient(90deg, var(--color-surface-alt) 25%, var(--color-border-strong) 50%, var(--color-surface-alt) 75%);
+  background-size: 250% 100%;
+}
+
+@keyframes splash-breathe {
+  0%, 100% { transform: scale(1); opacity: 0.8; }
+  50% { transform: scale(1.1); opacity: 1; }
+}
+.splash-logo { animation: splash-breathe 1.5s ease-in-out infinite; }
+
+/*
+ * Segmentasi > Buat Filter Kustom — one condition row.
+ *
+ * A real grid rather than the flex-wrap it replaced: with flex, every row wrapped at a different
+ * point depending on how wide its own value input happened to be, so the field and operator
+ * dropdowns never lined up between rows and the value control kept landing in whatever gap was
+ * left. The columns are declared once here, so all rows share them, and the value column is the
+ * one that absorbs the remaining width.
+ *
+ * Lives in CSS, not inline style, because it needs a media query: below 1100px the row stacks into
+ * two lines instead of squeezing four controls into a width none of them can use.
+ */
+.segment-row {
+  display: grid;
+  grid-template-columns: auto minmax(200px, 1.1fr) minmax(150px, 0.8fr) minmax(240px, 1.8fr) 32px;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--color-surface-alt);
+  border: 1px solid transparent;
+}
+.segment-row:focus-within { border-color: var(--color-border-strong); }
+.segment-row > .segment-row-value { min-width: 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+@media (max-width: 1100px) {
+  /* Line 1 keeps the toggle, the field and the remove button; the operator and the value each get
+     a full line of their own rather than a sliver of a shared one. */
+  .segment-row { grid-template-columns: auto 1fr 32px; }
+  .segment-row > .segment-row-op,
+  .segment-row > .segment-row-value { grid-column: 1 / -1; }
+}
+
+/*
+ * Segmentasi > Buat Filter Kustom — builder / preview split.
+ *
+ * Was a flex pair of 62% / 38%. A percentage split gave the preview — five name-and-phone lines and
+ * a count — more room the wider the window got, while the condition rows, which are the part that
+ * actually needs width, never got any of it. The preview is now a fixed rail: every extra pixel of
+ * window goes to the builder, and below 1250px the rail drops underneath instead of squeezing it.
+ */
+.segment-builder {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 300px;
+  gap: 20px;
+  padding: 0 18px 18px;
+}
+.segment-builder-preview {
+  border-left: 1px solid var(--color-border);
+  padding-left: 20px;
+  align-self: start;
+  position: sticky;
+  top: 18px;
+}
+
+@media (max-width: 1250px) {
+  .segment-builder { grid-template-columns: minmax(0, 1fr); }
+  .segment-builder-preview {
+    border-left: none;
+    border-top: 1px solid var(--color-border);
+    padding-left: 0;
+    padding-top: 16px;
+    position: static;
+  }
+}
+
+/*
+ * Blast List Builder (2026-10-06). One filter in use per row: its name, the operator and value
+ * controls the Segmentasi builder uses (ConditionControls), and remove. Only filters in use show.
+ */
+.blast-row {
+  display: grid;
+  grid-template-columns: minmax(170px, 1fr) minmax(130px, 0.8fr) minmax(220px, 1.8fr) 36px;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 11px;
+  background: var(--color-surface-alt);
+}
+.blast-pick:hover, .blast-pick:focus-visible { background: var(--color-surface-alt) !important; }
+.blast-row > .segment-row-value { min-width: 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+/* inputStyle sets outline:none inline, so the ring needs !important to show on keyboard focus.
+   .focus-scope opts any other new screen into the same ring. */
+:is(.blast-page, .focus-scope) :is(button, input, select, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-primary) !important;
+  outline-offset: 2px;
+}
+
+/* Text for screen readers only: labels a control whose purpose the layout shows visually. */
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
