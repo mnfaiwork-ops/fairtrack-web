@@ -12,6 +12,13 @@ export interface ParityCase {
   run: () => Promise<unknown>
 }
 
+/** Selisih yang sudah dijelaskan (data desktop rusak, fitur yang memang berbeda di web). Tetap dicetak. */
+export interface ExpectedDiff {
+  cases: RegExp
+  paths: RegExp
+  reason: string
+}
+
 function env(name: string): string {
   const v = process.env[name]
   if (!v) throw new Error(`${name} belum diisi`)
@@ -67,10 +74,11 @@ function diff(a: unknown, b: unknown, path: string, out: string[]): void {
   if (a !== b) out.push(`${path}: desktop=${JSON.stringify(a)} web=${JSON.stringify(b)}`)
 }
 
-export async function runParity(title: string, cases: ParityCase[]): Promise<void> {
+export async function runParity(title: string, cases: ParityCase[], expected: ExpectedDiff[] = []): Promise<void> {
   const desktop = sqliteTransport(env('PARITY_SQLITE'))
   const web = gatewayTransport(env('PARITY_BASE'), env('PARITY_COOKIE'), env('PARITY_XSRF'))
   let failed = 0
+  let explained = 0
   console.log(`== Paritas ${title}: ${cases.length} kasus`)
   for (const c of cases) {
     let a: unknown, b: unknown
@@ -87,13 +95,19 @@ export async function runParity(title: string, cases: ParityCase[]): Promise<voi
     const out: string[] = []
     diff(a, b, '', out)
     const size = Array.isArray(a) ? `${a.length} baris` : 'objek'
+    const rules = expected.filter(r => r.cases.test(c.name))
+    const known = out.filter(line => rules.some(r => r.paths.test(line.slice(0, line.indexOf(':')))))
     if (out.length === 0) {
       console.log(`SAMA   ${c.name} (${size})`)
+    } else if (known.length === out.length) {
+      explained++
+      const reasons = [...new Set(rules.filter(r => known.some(l => r.paths.test(l.slice(0, l.indexOf(':'))))).map(r => r.reason))]
+      console.log(`DIKET  ${c.name} (${size}): ${reasons.join('; ')}\n  ${out.slice(0, 3).join('\n  ')}`)
     } else {
       failed++
       console.log(`BEDA   ${c.name} (${size})\n  ${out.join('\n  ')}`)
     }
   }
-  console.log(`== ${cases.length - failed}/${cases.length} sama`)
+  console.log(`== ${cases.length - failed - explained}/${cases.length} sama, ${explained} beda yang sudah dijelaskan, ${failed} beda/gagal`)
   if (failed) process.exitCode = 1
 }

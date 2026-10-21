@@ -1,5 +1,5 @@
 // Paritas semua data Dashboard (Task 2.1). Lihat harness.ts untuk cara menjalankan.
-import { runParity, type ParityCase } from './harness'
+import { runParity, type ExpectedDiff, type ParityCase } from './harness'
 import { getDB } from '../../src/lib/db'
 import { getDailyRevenue, getMonitorCsKpi } from '../../src/lib/laporanQueries'
 import { getSegmentBreakdownForCs, getReturnAlertsByCsPeriod, getCsActivityDetail } from '../../src/lib/dashboardQueries'
@@ -74,4 +74,17 @@ cases.push({
   run: async () => (await getDB().select<{ cs_name: string }[]>('SELECT DISTINCT cs_name FROM daily_tracker WHERE track_date=$1', ['2026-10-14'])).map(r => r.cs_name).sort(),
 })
 
-await runParity('Dashboard', cases)
+const expected: ExpectedDiff[] = [
+  {
+    cases: /^computeRoas /,
+    paths: /^\.(cost|roas|billedBlastCount)$/,
+    reason: 'everpro_blasts desktop berisi impor CSV yang sama dua kali (Sep 25.245 baris, 18.501 unik); ETL web membuang kembarannya',
+  },
+  {
+    cases: /^getCsActivityDetail /,
+    paths: /\.lastReportAt$/,
+    reason: 'web tidak menggabung file DB CS; "Update Report" = waktu terakhir CS menulis tracker/todo (view sqlite_compat.cs_db_imports)',
+  },
+]
+
+await runParity('Dashboard', cases, expected)

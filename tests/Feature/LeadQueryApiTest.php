@@ -56,6 +56,15 @@ class LeadQueryApiTest extends TestCase
         )->assertOk()->assertExactJson(['rows' => [['c' => 1, 's' => 0]]]);
     }
 
+    public function test_max_tipe_campuran_dan_substr_tanggal(): void
+    {
+        DB::table('orders')->insert(['order_id' => 'A', 'order_at' => '2026-10-20 05:31:08', 'total' => 100000, 'shipping_fee' => 9000]);
+
+        $this->query("SELECT MAX(0, total - shipping_fee * 1.5) AS sisaBersih, MIN(1, NULL) AS n, substr(order_at, 1, 7) AS bulan FROM orders")
+            ->assertOk()
+            ->assertExactJson(['rows' => [['sisaBersih' => 86500, 'n' => null, 'bulan' => '2026-10']]]);
+    }
+
     public function test_tabel_akun_tidak_bisa_dibaca(): void
     {
         $this->query('SELECT username, password_hash FROM users')

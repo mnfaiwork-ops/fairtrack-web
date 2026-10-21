@@ -39,6 +39,7 @@ class GrantLeadReadonly extends Command
 
         DB::statement("GRANT USAGE ON SCHEMA public, sqlite_compat TO {$role}");
         DB::statement("GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA sqlite_compat TO {$role}");
+        DB::statement("GRANT SELECT ON ALL TABLES IN SCHEMA sqlite_compat TO {$role}");
         DB::statement('REVOKE ALL ON '.implode(', ', array_map(fn ($t) => '"'.$t.'"', $tables))." FROM {$role}");
         DB::statement('GRANT SELECT ON '.implode(', ', array_map(fn ($t) => '"'.$t.'"', $allowed))." TO {$role}");
 

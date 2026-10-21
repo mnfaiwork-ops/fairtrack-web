@@ -37,6 +37,13 @@ class SqliteSqlTest extends TestCase
         $this->assertSame('SELECT CAST(x AS DOUBLE PRECISION), CAST(y AS DOUBLE PRECISION) FROM t', $sql);
     }
 
+    public function test_identifier_camel_case_dikutip_agar_huruf_besar_bertahan(): void
+    {
+        [$sql] = SqliteSql::prepare('SELECT SUM(x) AS orderCount, t.minDate, "keepMe" FROM t ORDER BY orderCount, order_at', []);
+
+        $this->assertSame('SELECT SUM(x) AS "orderCount", t."minDate", "keepMe" FROM t ORDER BY "orderCount", order_at', $sql);
+    }
+
     public function test_hanya_select_atau_with(): void
     {
         $this->assertTrue(SqliteSql::isRead("  -- komentar\n  WITH a AS (SELECT 1) SELECT * FROM a"));
