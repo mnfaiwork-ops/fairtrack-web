@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ConfigController;
+use App\Http\Controllers\LeadQueryController;
 use App\Http\Controllers\LeadShellController;
 use App\Http\Controllers\PreferenceController;
 use App\Http\Controllers\SyncController;
@@ -42,6 +43,7 @@ Route::middleware(['role:cs', 'password.changed'])->group(function () {
 Route::middleware(['role:admin', 'password.changed'])->group(function () {
     Route::get('/lead/login-stats', [LeadShellController::class, 'loginStats']);
     Route::get('/lead/shell-counts', [LeadShellController::class, 'shellCounts']);
+    Route::post('/lead/query', [LeadQueryController::class, 'select'])->middleware('throttle:1200,1');
     Route::get('/config/{key}', [ConfigController::class, 'show']);
     Route::put('/config/{key}', [ConfigController::class, 'update']);
 });

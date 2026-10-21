@@ -101,6 +101,23 @@ return [
             'timezone' => 'Asia/Jakarta',
         ],
 
+        // Gateway SQL baca halaman Lead (LeadQueryController): role baca-saja tanpa akses tabel
+        // akun/sesi, fungsi SQLite dari skema sqlite_compat. Lihat database/sql/lead_readonly_role.sql.
+        'pgsql_lead_ro' => [
+            'driver' => 'pgsql',
+            'host' => env('DB_HOST', '127.0.0.1'),
+            'port' => env('DB_PORT', '5432'),
+            'database' => env('DB_DATABASE', 'laravel'),
+            'username' => env('LEAD_RO_DB_USERNAME', 'fairtrack_lead_ro'),
+            'password' => env('LEAD_RO_DB_PASSWORD', ''),
+            'charset' => 'utf8',
+            'prefix' => '',
+            'prefix_indexes' => true,
+            'search_path' => ['sqlite_compat', 'pg_catalog', 'public'],
+            'sslmode' => env('DB_SSLMODE', 'prefer'),
+            'timezone' => 'Asia/Jakarta',
+        ],
+
         'sqlsrv' => [
             'driver' => 'sqlsrv',
             'url' => env('DB_URL'),

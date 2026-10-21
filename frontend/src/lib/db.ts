@@ -230,7 +230,8 @@ export async function refreshCustomerOrderStats(): Promise<void> {
 }
 
 export function getDB(): Database {
-  if (!db) throw new Error('Database belum diinisialisasi')
+  // Web: tidak ada initDB(); semua select lewat gateway server (lihat web/tauri/plugin-sql.ts).
+  if (!db) db = new Database('web')
   return db
 }
 
@@ -658,7 +659,7 @@ async function seedDefaultAccounts(): Promise<void> {
   console.log('Default admin accounts seeded')
 }
 
-// FairTrack Web: pengaturan (app_config) dan sesi lewat API Laravel, bukan SQLite lokal.
+// FairTrack Web: sesi dan setConfig lewat API Laravel; getConfig membaca app_config lewat gateway.
 // session_user dipetakan ke akun yang sedang login (nama tampilan dari /api/auth/me).
 interface WebUser { id: number, username: string, display_name: string | null, role: string }
 let currentUser: WebUser | null = null
@@ -669,7 +670,8 @@ export function getCurrentUser(): WebUser | null {
 
 export async function getConfig(key: string): Promise<string | null> {
   if (key === 'session_user') return currentUser ? (currentUser.display_name || currentUser.username) : null
-  return (await api.get<{ value: string | null }>(`/config/${encodeURIComponent(key)}`)).value
+  const rows = await getDB().select<{ value: string }[]>('SELECT value FROM app_config WHERE key = $1', [key])
+  return rows[0]?.value ?? null
 }
 
 export async function setConfig(key: string, value: string): Promise<void> {

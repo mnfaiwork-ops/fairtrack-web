@@ -1,0 +1,86 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use Illuminate\Foundation\Testing\DatabaseTruncation;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Tests\TestCase;
+
+/**
+ * Gateway SQL baca halaman Lead. Pakai DatabaseTruncation, bukan RefreshDatabase: query berjalan
+ * di koneksi baca-saja terpisah, jadi data uji harus benar-benar di-commit agar terlihat.
+ */
+class LeadQueryApiTest extends TestCase
+{
+    use DatabaseTruncation;
+
+    private function user(string $role = 'admin'): User
+    {
+        return User::firstOrCreate(['username' => $role.'1'], [
+            'role' => $role, 'password_hash' => Hash::make('rahasia123'), 'is_active' => true,
+        ]);
+    }
+
+    private function query(string $sql, array $params = [], string $role = 'admin')
+    {
+        return $this->actingAs($this->user($role))->postJson('/api/lead/query', ['sql' => $sql, 'params' => $params]);
+    }
+
+    public function test_hasil_berbentuk_seperti_sqlite(): void
+    {
+        $id = DB::table('orders')->insertGetId([
+            'order_id' => 'A', 'order_at' => '2026-10-20 05:31:08', 'total' => 155000, 'qty' => 2, 'dup_checked' => true, 'brand' => 'amura',
+        ]);
+
+        $this->query('SELECT id, order_at, total, qty, dup_checked, date(order_at) AS d, NULL AS kosong FROM orders WHERE id = $1', [$id])
+            ->assertOk()
+            ->assertExactJson(['rows' => [[
+                'id' => $id, 'order_at' => '2026-10-20 05:31:08', 'total' => 155000, 'qty' => 2, 'dup_checked' => 1,
+                'd' => '2026-10-20', 'kosong' => null,
+            ]]]);
+    }
+
+    public function test_dialek_sqlite_jalan(): void
+    {
+        DB::table('orders')->insert([
+            ['order_id' => 'A', 'customer_name' => 'Ani Dummy', 'order_at' => '2026-10-20 05:31:08', 'dup_checked' => false],
+            ['order_id' => 'B', 'customer_name' => 'Budi', 'order_at' => '2026-09-01 10:00:00', 'dup_checked' => true],
+        ]);
+
+        $this->query(
+            "SELECT COUNT(*) AS c, SUM(dup_checked) AS s FROM orders
+             WHERE customer_name LIKE \$1 AND dup_checked = 0 AND order_at >= date(\$2, '-1 day')",
+            ['%ani%', '2026-10-20'],
+        )->assertOk()->assertExactJson(['rows' => [['c' => 1, 's' => 0]]]);
+    }
+
+    public function test_tabel_akun_tidak_bisa_dibaca(): void
+    {
+        $this->query('SELECT username, password_hash FROM users')
+            ->assertStatus(422)
+            ->assertJsonPath('error', fn ($e) => str_contains($e, 'permission denied'));
+    }
+
+    public function test_penulisan_ditolak(): void
+    {
+        DB::table('orders')->insert(['order_id' => 'A']);
+
+        $this->query('DELETE FROM orders')->assertStatus(422);
+        $this->query('WITH x AS (DELETE FROM orders RETURNING id) SELECT * FROM x')
+            ->assertStatus(422)
+            ->assertJsonPath('error', fn ($e) => str_contains($e, 'read-only'));
+        $this->assertSame(1, DB::table('orders')->count());
+    }
+
+    public function test_cs_ditolak(): void
+    {
+        $this->query('SELECT 1 AS x', [], 'cs')->assertForbidden();
+    }
+
+    public function test_butuh_login(): void
+    {
+        $this->postJson('/api/lead/query', ['sql' => 'SELECT 1'])->assertUnauthorized();
+    }
+}

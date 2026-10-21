@@ -52,6 +52,15 @@ return [
 
     'channels' => [
 
+        // Audit gateway SQL Lead: siapa, query apa (ringkas), berapa lama, berapa baris.
+        'lead_query' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/lead-query.log'),
+            'level' => 'info',
+            'days' => 30,
+            'replace_placeholders' => true,
+        ],
+
         'stack' => [
             'driver' => 'stack',
             'channels' => explode(',', (string) env('LOG_STACK', 'single')),
