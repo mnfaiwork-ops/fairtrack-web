@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\SyncController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
@@ -26,3 +27,6 @@ Route::middleware(['role:admin', 'password.changed'])->group(function () {
     Route::post('/users/{user}/deactivate', [UserController::class, 'deactivate']);
     Route::post('/users/{user}/activate', [UserController::class, 'activate']);
 });
+
+Route::middleware(['role:cs', 'password.changed'])->get('/sync/status', [SyncController::class, 'status']);
+Route::middleware(['role:admin', 'password.changed'])->post('/sync/pull-now', [SyncController::class, 'pullNow']);

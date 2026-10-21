@@ -90,6 +90,20 @@ class SoscomPullCommandTest extends TestCase
         $this->assertSame(3, DB::table('orders')->count());
     }
 
+    public function test_command_ditolak_saat_sync_lain_berjalan(): void
+    {
+        Http::fake(['wms.test/*' => Http::response($this->payload())]);
+        $lock = \Illuminate\Support\Facades\Cache::lock(\App\Soscom\SyncRunner::lockKey('amura'), 60);
+        $lock->get();
+
+        $this->artisan('fairtrack:soscom-pull', ['brand' => 'amura', '--from' => '2026-10-20'])
+            ->expectsOutputToContain('Sync lain untuk brand ini sedang berjalan')
+            ->assertFailed();
+
+        $this->assertSame(0, DB::table('orders')->count());
+        $lock->release();
+    }
+
     public function test_command_tanpa_key_gagal(): void
     {
         $this->artisan('fairtrack:soscom-pull', ['brand' => 'reglow'])

@@ -2,6 +2,7 @@
 
 namespace App\Soscom;
 
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
@@ -13,10 +14,17 @@ use Illuminate\Support\Facades\Log;
  *   hourly  tiap 30 menit   hari ini − 3 hari    order baru + status terkini
  *   daily   08.00           31 hari terakhir     retur/perubahan terlambat
  *   weekly  Senin 08.15     hari ke-32 s.d. 62   kasus sangat terlambat; > 62 hari dianggap final
+ *   manual  tombol "Tarik sekarang" (admin+), rentang sama dengan hourly
+ *
+ * Satu brand hanya boleh punya satu run berjalan: dua run bersamaan bisa meng-insert order yang
+ * sama dua kali (orders tidak punya unique di reference_no saja).
  */
 class SyncRunner
 {
     public const LAYERS = ['hourly', 'daily', 'weekly'];
+
+    /** Batas lock; run terlama (daily/weekly per brand) selesai < 30 detik pada data Okt 2026. */
+    private const LOCK_SECONDS = 600;
 
     public function __construct(private SoscomClient $client, private OrderSync $sync)
     {
@@ -27,7 +35,7 @@ class SyncRunner
     {
         $today = now('Asia/Jakarta')->startOfDay();
         [$from, $to] = match ($layer) {
-            'hourly' => [3, 0],
+            'hourly', 'manual' => [3, 0],
             'daily' => [30, 0],
             'weekly' => [61, 31],
             default => throw new \InvalidArgumentException("Lapis tidak dikenal: {$layer}"),
@@ -36,12 +44,33 @@ class SyncRunner
         return [$today->copy()->subDays($from)->toDateString(), $today->copy()->subDays($to)->toDateString()];
     }
 
+    public static function lockKey(string $brand): string
+    {
+        return "soscom-sync:{$brand}";
+    }
+
     /**
      * Run gagal tidak dilempar ulang: dicatat sebagai failed supaya brand dan run berikutnya tetap jalan.
+     * Status busy = run lain untuk brand ini sedang berjalan; tidak dicatat di sync_runs.
      *
      * @return array{status:string, fetched:int, upserted:int, error:?string}
      */
     public function run(string $brand, string $layer): array
+    {
+        $lock = Cache::lock(self::lockKey($brand), self::LOCK_SECONDS);
+        if (! $lock->get()) {
+            return ['status' => 'busy', 'fetched' => 0, 'upserted' => 0, 'error' => 'Sync lain untuk brand ini sedang berjalan'];
+        }
+
+        try {
+            return $this->runLocked($brand, $layer);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    /** @return array{status:string, fetched:int, upserted:int, error:?string} */
+    private function runLocked(string $brand, string $layer): array
     {
         [$from, $to] = $this->range($layer);
         $runId = DB::table('sync_runs')->insertGetId([

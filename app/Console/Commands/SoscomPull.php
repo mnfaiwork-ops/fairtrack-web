@@ -5,7 +5,9 @@ namespace App\Console\Commands;
 use App\Soscom\OrderSync;
 use App\Soscom\SoscomClient;
 use App\Soscom\SoscomException;
+use App\Soscom\SyncRunner;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -45,6 +47,13 @@ class SoscomPull extends Command
             return self::FAILURE;
         }
 
+        // Lock yang sama dengan scheduler: dua upsert bersamaan bisa meng-insert order yang sama dua kali.
+        $lock = Cache::lock(SyncRunner::lockKey($brand), 600);
+        if (! $lock->get()) {
+            $this->error('Sync lain untuk brand ini sedang berjalan, coba lagi sebentar.');
+
+            return self::FAILURE;
+        }
         DB::beginTransaction();
         try {
             $r = $sync->sync($brand, $rows);
@@ -52,6 +61,8 @@ class SoscomPull extends Command
         } catch (\Throwable $e) {
             DB::rollBack();
             throw $e;
+        } finally {
+            $lock->release();
         }
 
         $this->info("{$brand} {$from} s.d. {$to}");

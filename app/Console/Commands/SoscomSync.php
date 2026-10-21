@@ -28,6 +28,9 @@ class SoscomSync extends Command
             $r = $runner->run($brand, $layer);
             if ($r['status'] === 'success') {
                 $this->info("{$brand} {$layer}: diambil {$r['fetched']}, baru/berubah {$r['upserted']}");
+            } elseif ($r['status'] === 'busy') {
+                // Bukan kegagalan: run yang sedang jalan sudah menarik rentang yang sama atau lebih luas.
+                $this->warn("{$brand} {$layer} dilewati: {$r['error']}");
             } else {
                 $this->error("{$brand} {$layer} gagal: {$r['error']}");
                 $ok = false;
