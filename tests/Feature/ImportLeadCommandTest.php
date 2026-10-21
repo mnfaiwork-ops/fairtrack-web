@@ -100,6 +100,22 @@ class ImportLeadCommandTest extends TestCase
         $this->assertSame(10, DB::table('customers')->insertGetId(['customer_name' => 'Baru']));
     }
 
+    public function test_jam_satu_digit_tetap_terbaca(): void
+    {
+        // Data asli Lead punya '2026-09-01 8:03:14' (customers.last_followup_at, 1.574 baris).
+        (new PDO('sqlite:'.$this->path))->exec(
+            "INSERT INTO customers (id, customer_name, first_order_at) VALUES (7, 'Citra', '2026-09-01 8:03:14')"
+        );
+
+        $this->artisan('fairtrack:import-lead', ['path' => $this->path])
+            ->doesntExpectOutputToContain('Tanggal tak terbaca di customers.first_order_at: 2 nilai')
+            ->assertSuccessful();
+
+        $citra = DB::selectOne("SELECT to_char(first_order_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI:SS') AS wib
+            FROM customers WHERE id = 7");
+        $this->assertSame('2026-09-01 08:03:14', $citra->wib);
+    }
+
     public function test_fk_yatim_tidak_membatalkan_impor(): void
     {
         $this->artisan('fairtrack:import-lead', ['path' => $this->path])

@@ -6,11 +6,18 @@ Data asli dijalankan di PC kantor / server, **bukan** di laptop pribadi (keputus
 
 - PHP 8.2 dengan driver SQLite: `sudo apt install php8.2-sqlite3` (cek: `php -m | grep pdo_sqlite`).
 - Database Postgres FairTrack Web sudah di-`migrate`.
-- **Tutup app FairTrack Lead dulu**, lalu salin file DB-nya supaya yang dibaca snapshot diam:
+- Ambil snapshot diam dengan backup API SQLite. App FairTrack Lead **tidak perlu ditutup**:
+  backup ini ikut membawa isi WAL yang sudah di-commit, beda dengan `cp` yang bisa menyalin
+  file setengah tertulis. Di PC kantor `/tmp` itu tmpfs (RAM), jadi simpan snapshot di disk:
 
 ```bash
-cp ~/.config/com.sinergigroup.fairtrack-lead/fairtrack-lead.db /tmp/lead-snapshot.db
+mkdir -p ~/.cache/fairtrack-web-etl && chmod 700 ~/.cache/fairtrack-web-etl
+sqlite3 "file:$HOME/.config/com.sinergigroup.fairtrack-lead/fairtrack-lead.db?mode=ro" \
+  ".backup '$HOME/.cache/fairtrack-web-etl/lead-snapshot.db'"
+sqlite3 ~/.cache/fairtrack-web-etl/lead-snapshot.db "pragma integrity_check"   # harus: ok
 ```
+
+Contoh perintah di bawah memakai `/tmp/lead-snapshot.db`; ganti dengan path snapshot di atas.
 
 ## Jalankan
 

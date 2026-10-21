@@ -238,6 +238,8 @@ class ImportLead extends Command
      */
     private function normalizeDate(string $value): ?string
     {
+        // Jam satu digit ('2026-09-01 8:03:14') ada di data asli; dipadatkan jadi '08:03:14'.
+        $value = preg_replace('/^(\d{4}-\d{2}-\d{2}[ T])(\d)(?=:)/', '${1}0$2', $value);
         if (preg_match(self::ISO_DATE, $value)) {
             $ok = preg_match('/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/', $value, $m)
                 && checkdate((int) $m[2], (int) $m[3], (int) $m[1])
