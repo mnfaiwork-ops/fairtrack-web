@@ -27,6 +27,7 @@ class FairtrackSchemaTest extends TestCase
             'sku_prices', 'products', 'bundles', 'bundle_items',
             'stock_imports', 'stock_snapshots',
             'import_batches', 'export_log', 'blast_list_exports', 'sync_runs',
+            'broadcast_lists', 'broadcast_list_members',
             'message_templates', 'image_pdf_presets',
         ];
         foreach ($expected as $table) {
@@ -65,6 +66,7 @@ class FairtrackSchemaTest extends TestCase
         ))->map(fn ($r) => "{$r->child}->{$r->parent}")->sort()->values()->all();
 
         $this->assertSame([
+            'broadcast_list_members->broadcast_lists',
             'daily_tracker->users',
             'stock_snapshots->stock_imports',
             'user_preferences->users',
