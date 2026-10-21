@@ -67,6 +67,21 @@ class OrderSyncTest extends TestCase
         $this->assertSame(205000.0, (float) $ani->total_spend);
     }
 
+    public function test_reference_no_kembar_memperbarui_baris_asli_bukan_placeholder(): void
+    {
+        // Data Lead: baris placeholder dari batch awal + baris asli untuk resi yang sama.
+        DB::table('orders')->insert([
+            ['order_id' => '0', 'reference_no' => 'SC-TEST-0001', 'status_order' => 'pending', 'status_fulfillment' => null, 'brand' => 'amura'],
+            ['order_id' => '3831296', 'reference_no' => 'SC-TEST-0001', 'status_order' => 'process', 'status_fulfillment' => 'packing', 'brand' => 'amura'],
+        ]);
+
+        app(OrderSync::class)->sync('amura', [$this->rows()[0]]);
+
+        $rows = DB::table('orders')->orderBy('id')->get(['order_id', 'status_fulfillment']);
+        $this->assertSame(['0', '3831296'], $rows->pluck('order_id')->all());
+        $this->assertSame([null, 'shipping'], $rows->pluck('status_fulfillment')->all());
+    }
+
     public function test_string_kosong_dari_xlsx_sama_dengan_null(): void
     {
         $row = $this->rows()[0];

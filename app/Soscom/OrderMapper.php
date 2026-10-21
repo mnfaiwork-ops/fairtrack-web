@@ -46,6 +46,11 @@ class OrderMapper
         $o['discount_promotion'] = null;
         $o['promotion'] = null;
 
+        // WMS sesekali mengirim kode mentah 'completed'; data & logika Lead memakai label 'complete'.
+        if ($o['status_fulfillment'] === 'completed') {
+            $o['status_fulfillment'] = 'complete';
+        }
+
         $o['brand'] = $brand;
         if ($o['customer_phone'] !== null) {
             $o['customer_phone'] = self::normalizePhone($o['customer_phone']);

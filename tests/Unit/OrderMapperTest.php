@@ -51,6 +51,17 @@ class OrderMapperTest extends TestCase
         $this->assertSame('2026-10-20 09:00:00', $mapper->map($row, 'amura', [])['complete_date']);
     }
 
+    public function test_status_fulfillment_completed_disamakan_jadi_complete(): void
+    {
+        // WMS sesekali mengirim 'completed' (5 order Reglow Jul–Sep 2026); data & logika Lead memakai 'complete'.
+        $row = $this->rows()[1];
+        $row['status_fulfillment'] = 'completed';
+        $o = (new OrderMapper)->map($row, 'reglow', []);
+
+        $this->assertSame('complete', $o['status_fulfillment']);
+        $this->assertSame('2026-10-22 13:00:00', $o['complete_date']);
+    }
+
     public function test_cs_retention_amura_dari_roster_atau_leads_repeat(): void
     {
         $mapper = new OrderMapper;

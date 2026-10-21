@@ -2,7 +2,14 @@
 
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Schedule;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
+
+// Pull Soscom 3 lapis (Spec 4.1; jadwal disetujui Fai 21 Okt). Butuh cron server:
+// * * * * * cd <repo> && php artisan schedule:run >> /dev/null 2>&1
+Schedule::command('fairtrack:soscom-sync hourly')->everyThirtyMinutes()->withoutOverlapping(25);
+Schedule::command('fairtrack:soscom-sync daily')->dailyAt('08:00')->withoutOverlapping(60);
+Schedule::command('fairtrack:soscom-sync weekly')->weeklyOn(1, '08:15')->withoutOverlapping(60);

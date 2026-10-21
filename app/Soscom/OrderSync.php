@@ -87,7 +87,13 @@ class OrderSync
     {
         $query = DB::table('orders')->select('id', 'order_id', 'reference_no', 'customer_id', 'awb_date', 'complete_date', ...self::MUTABLE);
         if ($referenceNo !== null) {
-            return $query->where('reference_no', $referenceNo)->orderBy('id')->first();
+            // Data Lead punya resi kembar: baris placeholder (order_id "0") dari batch awal + baris
+            // asli. Yang diperbarui baris asli: order_id sama dengan API, lalu yang bukan placeholder.
+            return $query->where('reference_no', $referenceNo)
+                ->orderByRaw('order_id IS NOT DISTINCT FROM ? DESC', [$orderId])
+                ->orderByRaw("coalesce(order_id, '') IN ('', '0')")
+                ->orderBy('id')
+                ->first();
         }
         if ($orderId !== null) {
             return $query->where('order_id', $orderId)->whereNull('reference_no')->orderBy('id')->first();
