@@ -31,7 +31,11 @@ for (const brand of [...BRANDS, null]) {
     }
     cases.push({ name: `computeRoas ${b} ${p.name}`, run: () => computeRoas({ from: p.from, to: p.to, windowDays: 14, brand }) })
     cases.push({ name: `getReturnAlertsByCsPeriod ${b} ${p.name}`, run: () => getReturnAlertsByCsPeriod(brand, p.from, p.to) })
-    cases.push({ name: `getCsActivityDetail ${b} ${p.name}`, run: () => getCsActivityDetail(brand, p.from, p.to) })
+    // Baris dengan total seri tidak punya urutan tetap (GROUP BY tanpa ORDER BY), di desktop pun.
+    cases.push({
+      name: `getCsActivityDetail ${b} ${p.name}`,
+      run: async () => (await getCsActivityDetail(brand, p.from, p.to)).sort((x, y) => y.total - x.total || x.cs.localeCompare(y.cs)),
+    })
   }
   cases.push({ name: `getEverproDataRange ${b}`, run: () => getEverproDataRange(brand) })
   for (const month of ['2026-09', '2026-10']) {

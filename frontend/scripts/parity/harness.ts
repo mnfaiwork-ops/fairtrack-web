@@ -4,6 +4,7 @@
 //
 //   PARITY_SQLITE=<snapshot.db> PARITY_BASE=http://127.0.0.1:8001 PARITY_COOKIE='…' PARITY_XSRF='…' \
 //     npx tsx scripts/parity/dashboard.ts
+//   PARITY_ONLY=<regex nama kasus> menjalankan sebagian kasus saja.
 import { DatabaseSync } from 'node:sqlite'
 import { setSqlTransport, type SqlTransport } from '../../src/web/tauri/plugin-sql'
 
@@ -19,13 +20,13 @@ export interface ExpectedDiff {
   reason: string
 }
 
-function env(name: string): string {
+export function env(name: string): string {
   const v = process.env[name]
   if (!v) throw new Error(`${name} belum diisi`)
   return v
 }
 
-function sqliteTransport(path: string): SqlTransport {
+export function sqliteTransport(path: string): SqlTransport {
   const db = new DatabaseSync(path, { readOnly: true })
   return async (sql, params) => {
     const bound = params.map(p => (typeof p === 'boolean' ? (p ? 1 : 0) : p === undefined ? null : p))
@@ -33,7 +34,7 @@ function sqliteTransport(path: string): SqlTransport {
   }
 }
 
-function gatewayTransport(base: string, cookie: string, xsrf: string): SqlTransport {
+export function gatewayTransport(base: string, cookie: string, xsrf: string): SqlTransport {
   return async (sql, params) => {
     const res = await fetch(`${base}/api/lead/query`, {
       method: 'POST',
@@ -46,7 +47,7 @@ function gatewayTransport(base: string, cookie: string, xsrf: string): SqlTransp
   }
 }
 
-function normalize(v: unknown): unknown {
+export function normalize(v: unknown): unknown {
   if (v instanceof Map) return Object.fromEntries([...v.entries()].map(([k, x]) => [String(k), normalize(x)]))
   if (v instanceof Set) return [...v].map(normalize)
   if (Array.isArray(v)) return v.map(normalize)
@@ -54,7 +55,7 @@ function normalize(v: unknown): unknown {
   return v
 }
 
-function diff(a: unknown, b: unknown, path: string, out: string[]): void {
+export function diff(a: unknown, b: unknown, path: string, out: string[]): void {
   if (out.length >= 15) return
   if (typeof a === 'number' && typeof b === 'number') {
     if (Math.abs(a - b) > 1e-6 * Math.max(1, Math.abs(a))) out.push(`${path}: desktop=${a} web=${b}`)
@@ -77,6 +78,8 @@ function diff(a: unknown, b: unknown, path: string, out: string[]): void {
 export async function runParity(title: string, cases: ParityCase[], expected: ExpectedDiff[] = []): Promise<void> {
   const desktop = sqliteTransport(env('PARITY_SQLITE'))
   const web = gatewayTransport(env('PARITY_BASE'), env('PARITY_COOKIE'), env('PARITY_XSRF'))
+  const only = process.env.PARITY_ONLY ? new RegExp(process.env.PARITY_ONLY) : null
+  if (only) cases = cases.filter(c => only.test(c.name))
   let failed = 0
   let explained = 0
   console.log(`== Paritas ${title}: ${cases.length} kasus`)
