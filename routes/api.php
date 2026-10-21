@@ -1,6 +1,9 @@
 <?php
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\ConfigController;
+use App\Http\Controllers\LeadShellController;
+use App\Http\Controllers\PreferenceController;
 use App\Http\Controllers\SyncController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
@@ -30,3 +33,15 @@ Route::middleware(['role:admin', 'password.changed'])->group(function () {
 
 Route::middleware(['role:cs', 'password.changed'])->get('/sync/status', [SyncController::class, 'status']);
 Route::middleware(['role:admin', 'password.changed'])->post('/sync/pull-now', [SyncController::class, 'pullNow']);
+
+Route::middleware(['role:cs', 'password.changed'])->group(function () {
+    Route::get('/me/preferences/{key}', [PreferenceController::class, 'show']);
+    Route::put('/me/preferences/{key}', [PreferenceController::class, 'update']);
+});
+
+Route::middleware(['role:admin', 'password.changed'])->group(function () {
+    Route::get('/lead/login-stats', [LeadShellController::class, 'loginStats']);
+    Route::get('/lead/shell-counts', [LeadShellController::class, 'shellCounts']);
+    Route::get('/config/{key}', [ConfigController::class, 'show']);
+    Route::put('/config/{key}', [ConfigController::class, 'update']);
+});

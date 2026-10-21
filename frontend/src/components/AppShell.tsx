@@ -6,10 +6,9 @@ import {
   Repeat, UserCog, CalendarCheck, AlertTriangle, Gauge, Repeat2, Filter, Map, Gem, Activity, LineChart, Package,
   GitCompareArrows, ListChecks,
 } from 'lucide-react'
-import { clearSession, getConfig, getDB } from '../lib/db'
+import { clearSession, getConfig } from '../lib/db'
+import { api, qs } from '../web/api'
 import { subscribeActiveBrand, getActiveBrand } from '../lib/brandStore'
-import { getActiveCount } from '../lib/deteksiDuplikasiQueries'
-import { getReturnAlertCount } from '../lib/returnAlertQueries'
 import { startKirimdevAutoSync } from '../lib/kirimdevSync'
 import Dashboard from '../pages/Dashboard'
 import KpiWatch from '../pages/KpiWatch'
@@ -100,11 +99,14 @@ export default function AppShell({ onLogout, onSwitchWorkspace }: { onLogout: ()
     (async () => {
       const session = await getConfig('session_user')
       setDisplayName(session ?? 'Lead')
-      const d = getDB()
-      setDuplicateCount(await getActiveCount(activeBrand ?? undefined))
-      setReturnAlertCount(await getReturnAlertCount({ brand: activeBrand ?? undefined, isHandled: false }))
-      const [{ c: uc }] = await d.select<{ c: number }[]>('SELECT COUNT(*) as c FROM customers WHERE brand IS NULL')
-      setUnassignedCount(uc)
+      // Web: tiga badge dihitung server dengan query yang sama (getActiveCount,
+      // getReturnAlertCount, customer tanpa brand).
+      const counts = await api.get<{ duplicates: number, return_alerts: number, unassigned: number }>(
+        `/lead/shell-counts${qs({ brand: activeBrand })}`
+      )
+      setDuplicateCount(counts.duplicates)
+      setReturnAlertCount(counts.return_alerts)
+      setUnassignedCount(counts.unassigned)
     })()
   }, [location.pathname, activeBrand])
 

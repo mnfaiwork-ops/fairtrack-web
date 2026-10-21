@@ -1,5 +1,7 @@
 import Database from '@tauri-apps/plugin-sql'
 import { sha256 } from './crypto'
+import { api, ApiError } from '../web/api'
+import { resetActiveBrand } from './brandStore'
 import { BTYD_SCHEMA_SQL } from './btyd/btydSql'
 import { GMV_TARGETS_SCHEMA_SQL, CS_TARGETS_SCHEMA_SQL } from './gmvValue'
 
@@ -656,47 +658,64 @@ async function seedDefaultAccounts(): Promise<void> {
   console.log('Default admin accounts seeded')
 }
 
+// FairTrack Web: pengaturan (app_config) dan sesi lewat API Laravel, bukan SQLite lokal.
+// session_user dipetakan ke akun yang sedang login (nama tampilan dari /api/auth/me).
+interface WebUser { id: number, username: string, display_name: string | null, role: string }
+let currentUser: WebUser | null = null
+
+export function getCurrentUser(): WebUser | null {
+  return currentUser
+}
+
 export async function getConfig(key: string): Promise<string | null> {
-  const rows = await getDB().select<{ value: string }[]>('SELECT value FROM app_config WHERE key = $1', [key])
-  return rows[0]?.value ?? null
+  if (key === 'session_user') return currentUser ? (currentUser.display_name || currentUser.username) : null
+  return (await api.get<{ value: string | null }>(`/config/${encodeURIComponent(key)}`)).value
 }
 
 export async function setConfig(key: string, value: string): Promise<void> {
-  await getDB().execute('INSERT OR REPLACE INTO app_config (key,value) VALUES ($1,$2)', [key, value])
+  if (key === 'session_user') return
+  await api.put(`/config/${encodeURIComponent(key)}`, { value })
 }
 
-export async function leadLogin(username: string, passwordHash: string): Promise<{ id: number, display_name: string | null } | null> {
-  const rows = await getDB().select<{ id: number, display_name: string | null }[]>(
-    'SELECT id, display_name FROM lead_users WHERE username=$1 AND password_hash=$2', [username, passwordHash]
-  )
-  if (rows.length === 0) return null
-  await getDB().execute(`UPDATE lead_users SET last_login=datetime('now','localtime') WHERE id=$1`, [rows[0].id])
-  return rows[0]
+/** Login ke server (password dikirim apa adanya lewat HTTPS; hash bcrypt di server). */
+export async function leadLogin(username: string, password: string): Promise<{ id: number, display_name: string | null } | null> {
+  try {
+    currentUser = (await api.post<{ user: WebUser }>('/auth/login', { username, password })).user
+    return currentUser
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 422) return null
+    if (e instanceof ApiError && e.status === 429) throw new Error('Terlalu banyak percobaan, coba lagi sebentar lagi')
+    throw e
+  }
 }
 
-export async function createLeadUser(username: string, passwordHash: string, displayName: string): Promise<void> {
-  await getDB().execute(
-    'INSERT INTO lead_users (username, password_hash, display_name) VALUES ($1,$2,$3)',
-    [username, passwordHash, displayName]
-  )
+export async function createLeadUser(_username: string, _passwordHash: string, _displayName: string): Promise<void> {
+  throw new Error('Akun owner dibuat dari server: php artisan fairtrack:create-owner')
 }
 
+/** Selalu ada akun di web (owner dibuat dari server), jadi layar "Buat akun Lead" tidak muncul. */
 export async function countLeadUsers(): Promise<number> {
-  const [row] = await getDB().select<{ c: number }[]>('SELECT COUNT(*) as c FROM lead_users')
-  return row?.c ?? 0
+  return 1
 }
 
 export async function isLoggedIn(): Promise<boolean> {
-  const session = await getConfig('session_user')
-  return !!session
+  try {
+    currentUser = (await api.get<{ user: WebUser }>('/auth/me')).user
+    return true
+  } catch (e) {
+    if (e instanceof ApiError && e.status === 401) return false
+    throw e
+  }
 }
 
-export async function setSession(username: string): Promise<void> {
-  await setConfig('session_user', username)
+export async function setSession(_username: string): Promise<void> {
+  // Sesi sudah dibuat server saat leadLogin().
 }
 
 export async function clearSession(): Promise<void> {
-  await getDB().execute("DELETE FROM app_config WHERE key='session_user'")
+  await api.post('/auth/logout')
+  currentUser = null
+  resetActiveBrand()
 }
 
 export async function logExport(exportType: 'backup' | 'lead_report', filename: string, fileSize: number, fileHash: string | null): Promise<void> {

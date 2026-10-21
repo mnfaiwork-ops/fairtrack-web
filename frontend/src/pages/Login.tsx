@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Eye, EyeOff, Lock, User } from 'lucide-react'
-import { countLeadUsers, createLeadUser, getDB, leadLogin, setSession } from '../lib/db'
+import { countLeadUsers, createLeadUser, leadLogin, setSession } from '../lib/db'
+import { api } from '../web/api'
 import { sha256 } from '../lib/crypto'
 import { labelStyle, primaryBtnStyle } from '../lib/styles'
 import { FairTrackLogo } from '../components/FairTrackLogo'
@@ -13,26 +14,19 @@ export default function Login({ onLogin }: { onLogin: () => void }) {
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
-  const [stats, setStats] = useState({ orders: 0, customers: 0, csCount: 0 })
+  const [stats, setStats] = useState<{ orders: number | null, customers: number | null, csCount: number | null }>({ orders: null, customers: null, csCount: null })
 
   useEffect(() => {
     (async () => {
       setHasUsers((await countLeadUsers()) > 0)
-      const d = getDB()
-      const [orders] = await d.select<{ c: number }[]>('SELECT COUNT(*) as c FROM orders')
-      const [customers] = await d.select<{ c: number }[]>('SELECT COUNT(*) as c FROM customers')
-      // Counted from the orders themselves, not from cs_users: that table was only ever written
-      // by a Pengaturan tab nobody used, so it held zero rows and this tile always read "0".
-      // The real roster is whoever has retention orders on the books in the last 12 months.
-      const [cs] = await d.select<{ c: number }[]>(
-        `SELECT COUNT(*) as c FROM (
-           SELECT cs_retention_name FROM orders
-           WHERE cs_retention_name IS NOT NULL AND TRIM(cs_retention_name) != ''
-             AND order_at >= date('now','-12 months')
-           GROUP BY cs_retention_name
-         )`
-      )
-      setStats({ orders: orders?.c ?? 0, customers: customers?.c ?? 0, csCount: cs?.c ?? 0 })
+      // Web: angka ini hanya untuk akun yang sudah login (halaman login terbuka di internet), jadi
+      // sebelum login tampil "—". CS aktif tetap dihitung dari order retention 12 bulan terakhir.
+      try {
+        const r = await api.get<{ orders: number, customers: number, cs_count: number }>('/lead/login-stats')
+        setStats({ orders: r.orders, customers: r.customers, csCount: r.cs_count })
+      } catch {
+        /* belum login */
+      }
     })()
   }, [])
 
@@ -41,11 +35,12 @@ export default function Login({ onLogin }: { onLogin: () => void }) {
     if (!username || !password) { setError('Isi username dan password'); return }
     setSubmitting(true)
     try {
-      const hash = await sha256(password)
-      const result = await leadLogin(username.trim(), hash)
+      const result = await leadLogin(username.trim(), password)
       if (!result) { setError('Username atau password salah'); return }
       await setSession(username.trim())
       onLogin()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Gagal masuk')
     } finally {
       setSubmitting(false)
     }
@@ -93,7 +88,7 @@ export default function Login({ onLogin }: { onLogin: () => void }) {
                 borderRadius: 14, padding: '16px 14px',
               }}>
                 <div style={{ fontSize: 12, color: '#A5B4FC', marginBottom: 8 }}>{s.label}</div>
-                <div style={{ fontSize: 26, fontWeight: 700, color: '#fff' }}>{s.value}</div>
+                <div style={{ fontSize: 26, fontWeight: 700, color: '#fff' }}>{s.value ?? '—'}</div>
               </div>
             ))}
           </div>

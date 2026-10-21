@@ -1,4 +1,4 @@
-import { getConfig, setConfig } from './db'
+import { api } from '../web/api'
 
 export type Brand = 'amura' | 'reglow'
 
@@ -23,7 +23,8 @@ export function getActiveBrand(): Brand | null {
 
 export async function loadActiveBrand(): Promise<Brand | null> {
   if (loaded) return activeBrand
-  const stored = await getConfig('active_brand')
+  // Web: workspace aktif per akun (user_preferences), bukan app_config yang dipakai bersama.
+  const stored = (await api.get<{ value: string | null }>('/me/preferences/active_brand')).value
   activeBrand = stored === 'amura' || stored === 'reglow' ? stored : null
   loaded = true
   notify()
@@ -31,8 +32,15 @@ export async function loadActiveBrand(): Promise<Brand | null> {
 }
 
 export async function setActiveBrand(brand: Brand): Promise<void> {
-  await setConfig('active_brand', brand)
+  await api.put('/me/preferences/active_brand', { value: brand })
   activeBrand = brand
   loaded = true
+  notify()
+}
+
+/** Web: dipanggil saat logout, supaya akun berikutnya di browser yang sama memuat pilihannya sendiri. */
+export function resetActiveBrand(): void {
+  activeBrand = null
+  loaded = false
   notify()
 }

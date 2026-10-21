@@ -2,18 +2,20 @@
 
 namespace Tests\Feature;
 
-// use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
+/** Halaman utama menyajikan SPA (frontend/ di-build ke public/app). */
 class ExampleTest extends TestCase
 {
-    /**
-     * A basic test example.
-     */
-    public function test_the_application_returns_a_successful_response(): void
+    public function test_root_menyajikan_spa_dan_cookie_xsrf(): void
     {
-        $response = $this->get('/');
+        if (! is_file(public_path('app/index.html'))) {
+            $this->markTestSkipped('Frontend belum di-build (cd frontend && npm run build)');
+        }
 
-        $response->assertStatus(200);
+        $this->get('/')
+            ->assertOk()
+            ->assertSee('<div id="root"></div>', false)
+            ->assertCookie('XSRF-TOKEN');
     }
 }

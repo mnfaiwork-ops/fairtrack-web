@@ -14,6 +14,19 @@
     "noEmit": true,
     "jsx": "react-jsx",
 
+    /* Plugin Tauri → padanan browser (sama dengan alias di vite.config.ts) */
+    "paths": {
+      "@tauri-apps/plugin-sql": ["./src/web/tauri/plugin-sql.ts"],
+      "@tauri-apps/plugin-fs": ["./src/web/tauri/plugin-fs.ts"],
+      "@tauri-apps/plugin-dialog": ["./src/web/tauri/plugin-dialog.ts"],
+      "@tauri-apps/plugin-process": ["./src/web/tauri/plugin-process.ts"],
+      "@tauri-apps/plugin-updater": ["./src/web/tauri/plugin-updater.ts"],
+      "@tauri-apps/plugin-http": ["./src/web/tauri/plugin-http.ts"],
+      "@tauri-apps/api/core": ["./src/web/tauri/api-core.ts"],
+      "@tauri-apps/api/path": ["./src/web/tauri/api-path.ts"],
+      "@tauri-apps/api/app": ["./src/web/tauri/api-app.ts"]
+    },
+
     /* Linting */
     "strict": true,
     "noUnusedLocals": true,
