@@ -37,6 +37,22 @@ Semua dalam satu transaksi: kalau ada error, tidak ada yang tersimpan. Aman diul
 dipertahankan dan baris yang sudah ada dilewati, jadi menjalankan ulang dengan snapshot yang
 lebih baru hanya menambah baris baru.
 
+3. Gabungkan resi kembar warisan Lead (baris placeholder `order_id = 0` + baris asli untuk resi
+   yang sama; 13 resi pada data 21 Okt 2026). Jadwal yang sudah dikerjakan CS dipindah ke order
+   asli, sisanya yang dobel dihapus:
+
+```bash
+php artisan fairtrack:merge-placeholder-orders --dry-run
+php artisan fairtrack:merge-placeholder-orders
+```
+
+4. Buat akun CS dari `cs_name` historis (password sementara tampil sekali, simpan aman):
+
+```bash
+php artisan fairtrack:map-cs-accounts --dry-run
+php artisan fairtrack:map-cs-accounts
+```
+
 ## Membaca laporan
 
 | Kolom | Arti |
