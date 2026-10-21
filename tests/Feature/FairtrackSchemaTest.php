@@ -69,6 +69,7 @@ class FairtrackSchemaTest extends TestCase
             'broadcast_list_members->broadcast_lists',
             'daily_tracker->users',
             'stock_snapshots->stock_imports',
+            'todos->users',
             'user_preferences->users',
         ], $fks);
     }
