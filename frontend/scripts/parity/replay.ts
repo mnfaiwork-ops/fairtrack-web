@@ -29,6 +29,9 @@ function hasTopLevelOrderBy(sql: string): boolean {
   return /order\s+by/i.test(s)
 }
 const label = (c: Captured) => `[${c.page}] ${c.sql.replace(/\s+/g, ' ').trim().slice(0, 140)}`
+// Waktu gateway per query; yang lambat dicetak di akhir (batas statement_timeout gateway 20 detik).
+const SLOW_MS = 2000
+const slow: { ms: number, c: Captured }[] = []
 
 let same = 0, failed = 0
 console.log(`== Replay ${unique.size} query unik dari ${lines.length} rekaman`)
@@ -36,7 +39,10 @@ for (const c of unique.values()) {
   let a: unknown[], b: unknown[]
   try {
     a = normalize(await desktop(c.sql, c.params)) as unknown[]
+    const t0 = performance.now()
     b = normalize(await web(c.sql, c.params)) as unknown[]
+    const ms = performance.now() - t0
+    if (ms >= SLOW_MS) slow.push({ ms, c })
   } catch (e) {
     failed++
     console.log(`GAGAL  ${label(c)}\n  params=${JSON.stringify(c.params)}\n  ${e instanceof Error ? e.message : String(e)}`)
@@ -62,4 +68,8 @@ for (const c of unique.values()) {
   console.log(`BEDA   ${label(c)} (${a.length} baris)\n  params=${JSON.stringify(c.params)}\n  ${out.join('\n  ')}`)
 }
 console.log(`== ${same}/${unique.size} sama, ${failed} beda/gagal`)
+if (slow.length) {
+  console.log(`== ${slow.length} query web >= ${SLOW_MS} ms:`)
+  for (const { ms, c } of slow.sort((x, y) => y.ms - x.ms)) console.log(`  ${Math.round(ms)} ms  ${label(c)}`)
+}
 if (failed) process.exitCode = 1
