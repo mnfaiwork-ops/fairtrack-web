@@ -16,8 +16,20 @@ const [pageArg, outPath] = process.argv.slice(2)
 const base = process.env.PARITY_BASE
 const IDLE_MS = 120_000
 
-async function idle(page) {
-  await page.waitForLoadState('networkidle', { timeout: IDLE_MS })
+// waitForLoadState('networkidle') hanya melihat navigasi, bukan fetch setelah klik. Tunggu sampai
+// tidak ada request /api/ yang berjalan selama QUIET_MS (query halaman sering berantai).
+const QUIET_MS = 800
+let inflight = 0
+async function idle() {
+  const deadline = Date.now() + IDLE_MS
+  let quietSince = null
+  while (Date.now() < deadline) {
+    await new Promise(r => setTimeout(r, 100))
+    if (inflight > 0) { quietSince = null; continue }
+    quietSince ??= Date.now()
+    if (Date.now() - quietSince >= QUIET_MS) return
+  }
+  throw new Error(`masih ada ${inflight} request /api/ setelah ${IDLE_MS} ms`)
 }
 
 async function clickButton(page, name) {
@@ -53,6 +65,32 @@ const PAGES = {
     await page.goto(`${base}/#/kpi-watch`); await idle(page)
     for (const p of ['3 Bulan Lalu', 'Custom', 'Bulan Lalu']) await clickButton(page, p)
   },
+  laporan: async page => {
+    const reports = ['A. Onboarding', 'B. Follow Up Manual', 'C. Daily Tracker', 'D. Return Alert', 'E. Segmentasi & RFM', 'F. To Do', 'I. Performa CS']
+    const paginated = new Set(['A. Onboarding', 'B. Follow Up Manual', 'D. Return Alert'])
+    const allReports = async () => {
+      for (const r of reports) {
+        await clickButton(page, r)
+        const next = page.getByRole('button', { name: 'Next', exact: true })
+        if (paginated.has(r) && await next.isVisible() && await next.isEnabled()) { await next.click(); await idle(page) }
+      }
+    }
+    // DatePicker kosong berlabel "Pilih tanggal"; panel kalender (portal) membuka bulan berjalan.
+    const pickDate = async day => {
+      await clickButton(page, 'Pilih tanggal')
+      await page.locator('body > div:not(#root)').getByRole('button', { name: String(day), exact: true }).click()
+      await idle(page)
+    }
+    await page.goto(`${base}/#/laporan`); await idle(page)
+    await allReports()
+    await pickDate(1); await pickDate(15)
+    await allReports()
+    await clickButton(page, 'A. Onboarding')
+    const cs = await pickOption(page, 'Semua CS', 1)
+    await allReports()
+    await clickButton(page, 'Import .db & Verifikasi')
+    console.log(`  laporan: CS terpilih ${cs}`)
+  },
 }
 
 const browser = await chromium.launch({ executablePath: process.env.PARITY_CHROME ?? '/usr/bin/google-chrome', args: ['--no-sandbox'] })
@@ -63,6 +101,9 @@ let current = 'login'
 page.on('request', req => {
   if (req.method() === 'POST' && req.url().endsWith('/api/lead/query')) captured.push({ page: current, ...req.postDataJSON() })
 })
+const isApi = req => new URL(req.url()).pathname.startsWith('/api/')
+page.on('request', req => { if (isApi(req)) inflight++ })
+for (const ev of ['requestfinished', 'requestfailed']) page.on(ev, req => { if (isApi(req)) inflight-- })
 page.on('pageerror', e => problems.push(`${current}: ${String(e).slice(0, 300)}`))
 page.on('response', res => {
   if (res.url().includes('/api/') && res.status() >= 400 && !/\/auth\/me|login-stats/.test(res.url())) {
@@ -74,7 +115,20 @@ await page.goto(`${base}/`)
 await page.locator('input').nth(0).fill(process.env.PARITY_USER)
 await page.locator('input').nth(1).fill(process.env.PARITY_PASS)
 await page.getByRole('button', { name: 'Masuk' }).click()
-await page.getByRole('button', { name: /Amura/ }).first().click()
+// Akun yang sudah pernah memilih workspace langsung masuk app (tombol "Amura" di sana justru
+// pengganti workspace). Layar pilih hanya muncul untuk akun baru; pilihannya disimpan lewat PUT,
+// jadi tunggu selesai supaya goto berikutnya tidak kembali ke layar itu.
+const picker = page.getByText('Pilih Workspace')
+await Promise.race([picker.waitFor(), page.locator('nav, aside').first().waitFor()])
+if (await picker.isVisible()) {
+  await Promise.all([
+    page.waitForResponse(res => res.url().endsWith('/me/preferences/active_brand') && res.request().method() === 'PUT'),
+    page.getByRole('button', { name: /Amura/ }).first().click(),
+  ])
+} else {
+  const { value } = await page.evaluate(() => fetch('/api/me/preferences/active_brand').then(r => r.json()))
+  if (value !== 'amura') throw new Error(`workspace aktif akun ${process.env.PARITY_USER} = ${value}, harus amura`)
+}
 await idle(page)
 
 for (const name of pageArg.split(',')) {

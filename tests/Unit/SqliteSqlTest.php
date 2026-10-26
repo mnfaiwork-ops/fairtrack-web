@@ -44,6 +44,40 @@ class SqliteSqlTest extends TestCase
         $this->assertSame('SELECT SUM(x) AS "orderCount", t."minDate", "keepMe" FROM t ORDER BY "orderCount", order_at', $sql);
     }
 
+    public function test_cast_integer_jadi_fungsi_pemotong_seperti_sqlite(): void
+    {
+        [$sql] = SqliteSql::prepare("SELECT CAST(strftime('%H', t) AS INTEGER), MAX(0, CAST(julianday(a) - julianday(b) AS int)), CAST(x AS TEXT) FROM t", []);
+
+        $this->assertSame("SELECT sqlite_compat.cast_integer(strftime('%H', t) ), MAX(0, sqlite_compat.cast_integer(julianday(a) - julianday(b) )), CAST(x AS TEXT) FROM t", $sql);
+    }
+
+    public function test_alias_di_having_dan_ekspresi_order_by_diganti_ekspresinya(): void
+    {
+        [$sql, $params] = SqliteSql::prepare(
+            "SELECT cs, SUM(CASE WHEN d > \$1 THEN 1 ELSE 0 END) AS warn, COUNT(*) AS n -- jumlah\n"
+            ."FROM t GROUP BY cs HAVING warn > 0 OR n > 2 ORDER BY (warn + n) DESC, n, cs",
+            [7],
+        );
+
+        $this->assertSame(
+            "SELECT cs, SUM(CASE WHEN d > ? THEN 1 ELSE 0 END) AS warn, COUNT(*) AS n -- jumlah\n"
+            .'FROM t GROUP BY cs HAVING (SUM(CASE WHEN d > ? THEN 1 ELSE 0 END)) > 0 OR (COUNT(*)) > 2 '
+            .'ORDER BY ((SUM(CASE WHEN d > ? THEN 1 ELSE 0 END)) + (COUNT(*))) DESC, n, cs',
+            $sql,
+        );
+        $this->assertSame([7, 7, 7], $params);
+    }
+
+    public function test_alias_tidak_diganti_di_where_subquery_union_atau_kolom_bertabel(): void
+    {
+        $raw = 'SELECT a AS x, o.cs AS cs, SUM(tracker) AS tracker FROM (SELECT b AS a FROM u HAVING x > 0) s WHERE x > 1 '
+            .'GROUP BY cs HAVING t.x > 0 AND cs > 0 AND SUM(tracker) > 0 UNION SELECT 1 AS x, 2 AS cs ORDER BY (x)';
+
+        [$sql] = SqliteSql::prepare($raw, []);
+
+        $this->assertSame($raw, $sql);
+    }
+
     public function test_hanya_select_atau_with(): void
     {
         $this->assertTrue(SqliteSql::isRead("  -- komentar\n  WITH a AS (SELECT 1) SELECT * FROM a"));

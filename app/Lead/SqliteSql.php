@@ -5,8 +5,8 @@ namespace App\Lead;
 /**
  * Penulisan ulang ringan SQL dialek SQLite dari kode Lead supaya jalan di Postgres lewat PDO.
  * Fungsi tanggal dan operator ada di skema sqlite_compat; di sini hanya hal yang harus berubah di
- * teks SQL-nya: placeholder $N, LIKE (SQLite tidak membedakan huruf besar/kecil), CAST AS REAL, dan
- * identifier camelCase (Postgres melipatnya jadi huruf kecil, padahal kode Lead membaca `row.orderCount`).
+ * teks SQL-nya: placeholder $N, LIKE (SQLite tidak membedakan huruf besar/kecil), CAST AS REAL/INTEGER,
+ * alias kolom di HAVING/ORDER BY, dan identifier camelCase (Postgres melipatnya jadi huruf kecil, padahal kode Lead membaca `row.orderCount`).
  * Isi string '...', identifier "..." dan komentar tidak pernah diubah.
  */
 final class SqliteSql
@@ -19,7 +19,7 @@ final class SqliteSql
     {
         $out = '';
         $bound = [];
-        foreach (self::tokens($sql) as [$kind, $text]) {
+        foreach (self::tokens(self::castIntegers(self::inlineAliases($sql))) as [$kind, $text]) {
             if ($kind !== 'code') {
                 $out .= $text;
 
@@ -56,6 +56,178 @@ final class SqliteSql
         }
 
         return (bool) preg_match('/^\(*\s*(SELECT|WITH)\b/i', $code);
+    }
+
+    /**
+     * SQLite membolehkan alias kolom SELECT dipakai di HAVING dan di dalam ekspresi ORDER BY
+     * (`HAVING warn > 0`, `ORDER BY (a + b) DESC`); Postgres tidak. Pemakaian seperti itu diganti
+     * ekspresi aslinya dalam kurung. `ORDER BY alias` polos dibiarkan karena Postgres menerimanya.
+     * Hanya alias ber-AS, dan bukan ORDER BY milik UNION (yang hanya boleh memakai nama polos).
+     */
+    private static function inlineAliases(string $sql): string
+    {
+        [$lex, $depth] = self::lexemes($sql);
+        $n = count($lex);
+        $word = fn (int $i) => $lex[$i][0] === 'word' ? strtoupper($lex[$i][1]) : null;
+        $sig = fn (int $i, int $step) => self::significant($lex, $i, $step);
+
+        for ($s = 0; $s < $n; $s++) {
+            if ($word($s) !== 'SELECT') {
+                continue;
+            }
+            $d = $depth[$s];
+            $prev = $sig($s, -1);
+            $compound = $prev >= 0 && in_array($word($prev) ?? '', ['UNION', 'ALL', 'INTERSECT', 'EXCEPT'], true);
+
+            // Daftar kolom: dari SELECT sampai FROM (atau akhir lingkup) di kedalaman yang sama.
+            $aliases = [];
+            $start = $s + 1;
+            for ($i = $s + 1; $i <= $n; $i++) {
+                $end = $i === $n || $depth[$i] < $d || ($depth[$i] === $d && in_array($word($i), ['FROM', 'UNION', 'INTERSECT', 'EXCEPT'], true));
+                if (! $end && ! ($depth[$i] === $d && $lex[$i][1] === ',')) {
+                    continue;
+                }
+                $last = $sig($i, -1);
+                $as = $sig($last, -1);
+                if ($last > $start && $lex[$last][0] === 'word' && $word($as) === 'AS') {
+                    $parts = array_slice($lex, $start, $as - $start);
+                    $name = strtolower($lex[$last][1]);
+                    // SQLite mendahulukan kolom input daripada alias. Kalau ekspresinya sendiri memakai
+                    // nama itu (`SUM(tracker) AS tracker`, `o.cs AS cs`), kolom input bernama sama ada,
+                    // jadi alias ini tidak boleh diganti.
+                    $shadows = array_filter($parts, fn ($l) => $l[0] === 'word' && strtolower($l[1]) === $name);
+                    if ($shadows === []) {
+                        $aliases[$name] = trim(implode('', array_map(fn ($l) => $l[0] === 'comment' ? ' ' : $l[1], $parts)));
+                    }
+                }
+                $start = $i + 1;
+                if ($end) {
+                    break;
+                }
+            }
+            if ($aliases === []) {
+                continue;
+            }
+
+            $clause = null;
+            $nested = null;
+            for ($i++; $i < $n && $depth[$i] >= $d; $i++) {
+                if ($nested !== null && $depth[$i] >= $nested) {
+                    continue;
+                }
+                $nested = null;
+                $w = $word($i);
+                if ($depth[$i] === $d && $w !== null) {
+                    if (in_array($w, ['UNION', 'INTERSECT', 'EXCEPT'], true)) {
+                        break;
+                    }
+                    if ($w === 'HAVING' || ($w === 'BY' && $word($sig($i, -1)) === 'ORDER')) {
+                        $clause = $w === 'BY' && $compound ? null : $w;
+
+                        continue;
+                    }
+                    if (in_array($w, ['WHERE', 'GROUP', 'ORDER', 'LIMIT', 'OFFSET', 'WINDOW'], true)) {
+                        $clause = null;
+
+                        continue;
+                    }
+                }
+                if ($w === 'SELECT') {
+                    $nested = $depth[$i];
+
+                    continue;
+                }
+                if ($clause === null || $w === null || ! isset($aliases[strtolower($lex[$i][1])])) {
+                    continue;
+                }
+                $before = $sig($i, -1);
+                $after = $sig($i, 1);
+                if ($lex[$before][1] === '.' || ($lex[$after][1] ?? '') === '(') {
+                    continue;
+                }
+                $bare = $depth[$i] === $d && ($lex[$before][1] === ',' || $word($before) === 'BY')
+                    && ($after >= $n || $depth[$after] < $d || $lex[$after][1] === ','
+                        || in_array($word($after), ['ASC', 'DESC', 'NULLS', 'COLLATE', 'LIMIT', 'OFFSET'], true));
+                if ($clause === 'BY' && $bare) {
+                    continue;
+                }
+                $lex[$i][1] = '('.$aliases[strtolower($lex[$i][1])].')';
+            }
+        }
+
+        return implode('', array_map(fn ($l) => $l[1], $lex));
+    }
+
+    /**
+     * SQLite memotong pecahan saat CAST(x AS INTEGER) (1.7 jadi 1) dan membaca angka di awal teks
+     * ('3.9' jadi 3, 'abc' jadi 0); CAST Postgres membulatkan atau menolak. Diganti fungsi
+     * sqlite_compat.cast_integer yang meniru SQLite.
+     */
+    private static function castIntegers(string $sql): string
+    {
+        [$lex, $depth] = self::lexemes($sql);
+        $n = count($lex);
+        for ($i = 0; $i < $n; $i++) {
+            $open = self::significant($lex, $i, 1);
+            if ($lex[$i][0] !== 'word' || strtoupper($lex[$i][1]) !== 'CAST' || ($lex[$open][1] ?? '') !== '(') {
+                continue;
+            }
+            for ($close = $open + 1; $close < $n && ! ($lex[$close][1] === ')' && $depth[$close] === $depth[$open]); $close++);
+            $type = self::significant($lex, $close, -1);
+            $as = self::significant($lex, $type, -1);
+            if ($close < $n && in_array(strtoupper($lex[$type][1]), ['INTEGER', 'INT'], true) && strtoupper($lex[$as][1]) === 'AS') {
+                $lex[$i][1] = 'sqlite_compat.cast_integer';
+                for ($j = $as; $j <= $type; $j++) {
+                    $lex[$j][1] = '';
+                }
+            }
+        }
+
+        return implode('', array_map(fn ($l) => $l[1], $lex));
+    }
+
+    /**
+     * Pecahan SQL per kata/tanda baca (isi string, identifier "...", dan komentar tetap utuh), plus
+     * kedalaman kurung tiap pecahan; '(' dan ')' pasangannya berkedalaman sama.
+     *
+     * @return array{0: list<array{0: string, 1: string}>, 1: list<int>}
+     */
+    private static function lexemes(string $sql): array
+    {
+        $lex = [];
+        foreach (self::tokens($sql) as [$kind, $text]) {
+            if ($kind !== 'code') {
+                $lex[] = [$kind, $text];
+
+                continue;
+            }
+            preg_match_all('/\s+|[A-Za-z_][A-Za-z0-9_]*|\$\d+|[0-9.]+|./s', $text, $m);
+            foreach ($m[0] as $t) {
+                $lex[] = [ctype_space($t) ? 'space' : (preg_match('/^[A-Za-z_]/', $t) ? 'word' : 'punct'), $t];
+            }
+        }
+        $depth = [];
+        $d = 0;
+        foreach ($lex as $i => [, $t]) {
+            if ($t === ')') {
+                $d--;
+            }
+            $depth[$i] = $d;
+            if ($t === '(') {
+                $d++;
+            }
+        }
+
+        return [$lex, $depth];
+    }
+
+    /** Indeks pecahan berikut (step 1) atau sebelumnya (step -1) yang bukan spasi/komentar. */
+    private static function significant(array $lex, int $i, int $step): int
+    {
+        $n = count($lex);
+        for ($i += $step; $i >= 0 && $i < $n && in_array($lex[$i][0], ['space', 'comment'], true); $i += $step);
+
+        return $i;
     }
 
     /** @return list<array{0: 'code'|'string'|'ident'|'comment', 1: string}> */

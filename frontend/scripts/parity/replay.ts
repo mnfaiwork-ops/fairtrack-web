@@ -4,7 +4,7 @@
 //   PARITY_SQLITE=<snapshot.db> PARITY_BASE=… PARITY_COOKIE='…' PARITY_XSRF='…' \
 //     npx tsx scripts/parity/replay.ts <rekaman.jsonl>
 //
-// Query tanpa ORDER BY boleh beda urutan (SQLite dan Postgres tidak menjamin urutan); hasilnya
+// Query tanpa ORDER BY di tingkat atas boleh beda urutan (SQLite dan Postgres tidak menjamin urutan); hasilnya
 // dibandingkan setelah diurutkan dan dicetak "SAMA*".
 import { readFileSync } from 'node:fs'
 import { diff, env, gatewayTransport, normalize, sqliteTransport } from './harness'
@@ -22,6 +22,12 @@ for (const line of lines) {
 const desktop = sqliteTransport(env('PARITY_SQLITE'))
 const web = gatewayTransport(env('PARITY_BASE'), env('PARITY_COOKIE'), env('PARITY_XSRF'))
 const sortRows = (rows: unknown[]) => rows.map(r => JSON.stringify(r)).sort()
+// ORDER BY di luar kurung saja: ORDER BY di dalam OVER (...) atau subquery tidak mengatur urutan hasil.
+function hasTopLevelOrderBy(sql: string): boolean {
+  let s = sql.replace(/--[^\n]*/g, ' ').replace(/'(?:[^']|'')*'/g, "''")
+  while (/\([^()]*\)/.test(s)) s = s.replace(/\([^()]*\)/g, ' ')
+  return /order\s+by/i.test(s)
+}
 const label = (c: Captured) => `[${c.page}] ${c.sql.replace(/\s+/g, ' ').trim().slice(0, 140)}`
 
 let same = 0, failed = 0
@@ -43,7 +49,7 @@ for (const c of unique.values()) {
     console.log(`SAMA   ${label(c)} (${a.length} baris)`)
     continue
   }
-  if (!/order\s+by/i.test(c.sql) && a.length === b.length) {
+  if (!hasTopLevelOrderBy(c.sql) && a.length === b.length) {
     const sortedOut: string[] = []
     diff(sortRows(a), sortRows(b), '', sortedOut)
     if (sortedOut.length === 0) {
