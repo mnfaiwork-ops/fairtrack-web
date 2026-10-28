@@ -55,6 +55,18 @@ export interface PerformaCsRow {
   last_export_date: string | null
 }
 
+// SQLite returns a UNION already sorted (binary, NULL first); Postgres does not, and ORDER BY there
+// would follow the database's en_US collation. Sorting here keeps web rows (and gmv ties) in desktop order.
+function sortCsList(csList: { name: string }[]): void {
+  csList.sort((a, b) => (a.name === b.name ? 0 : a.name == null ? -1 : b.name == null ? 1 : a.name < b.name ? -1 : 1))
+}
+
+// GROUP BY replacement for the per-CS loops: a CS with no group gets the zero row the per-CS
+// query returned. A NULL name (inactive-mapping UNION branch) matched nothing per CS either.
+function rowFor<T>(rows: Map<string, T>, name: string | null): T | undefined {
+  return name == null ? undefined : rows.get(name)
+}
+
 export async function getLaporanPerformaCs(brand?: 'amura' | 'reglow', dateFrom?: string, dateTo?: string): Promise<PerformaCsRow[]> {
   const d = getDB()
 
@@ -79,96 +91,109 @@ export async function getLaporanPerformaCs(brand?: 'amura' | 'reglow', dateFrom?
      UNION SELECT DISTINCT cs_retention_name as name FROM cs_new_mappings WHERE ${mappingConds.join(' AND ')}`,
     listParams
   )
+  sortCsList(csList)
   const today = toLocalDateString(new Date())
   const monthStart = today.slice(0, 7) + '-01'
   const monthDays = new Date().getDate()
 
+  // One grouped query per metric instead of nine queries per CS: over the web gateway each query is
+  // an HTTP round trip, and 76 Amura CS made this report take minutes. Every query keeps the
+  // per-CS filter it replaced as its GROUP BY key.
+  const brandParams: unknown[] = brand ? [brand] : []
+  const orderBrand = brand ? ` AND o.brand=$1` : ''
+  const csMapped = `COALESCE(o.cs_retention_name, (SELECT m.cs_retention_name FROM cs_new_mappings m WHERE m.cs_new_name=o.cs_new_name AND m.is_active=1))`
+
+  // Book size (customers, onboarding, follow-ups) keeps the mapping: a retention CS owns the
+  // customers handed over from the CS-New they are paired with. Revenue does not: an
+  // acquisition order the New team closed is not the retention team's revenue.
+  const customersQ = d.select<{ cs: string, c: number }[]>(
+    `SELECT ${csMapped} as cs, COUNT(DISTINCT o.customer_id) as c FROM orders o WHERE 1=1${orderBrand} GROUP BY 1`, brandParams
+  )
+  const onboardingQ = d.select<{ cs: string, total: number, done: number }[]>(
+    `SELECT ${csMapped} as cs, COUNT(*) as total, SUM(CASE WHEN ob.status='sudah' THEN 1 ELSE 0 END) as done
+     FROM onboarding ob JOIN orders o ON o.id=ob.order_id WHERE 1=1${orderBrand} GROUP BY 1`, brandParams
+  )
+  const followUpQ = d.select<{ cs: string, total: number, done: number }[]>(
+    `SELECT ${csMapped} as cs, COUNT(*) as total, SUM(CASE WHEN fu.status='sudah' THEN 1 ELSE 0 END) as done
+     FROM follow_ups fu JOIN orders o ON o.id=fu.order_id WHERE 1=1${orderBrand} GROUP BY 1`, brandParams
+  )
+
+  // GMV & order count, scoped to [dateFrom, dateTo] on the 14:00 WIB business day (both absent = all-time)
+  const gmvParams: unknown[] = [...brandParams]
+  const gmvConds: string[] = []
+  if (dateFrom) { gmvParams.push(dateFrom); gmvConds.push(`${BUSINESS_DAY('o')} >= $${gmvParams.length}`) }
+  if (dateTo) { gmvParams.push(dateTo); gmvConds.push(`${BUSINESS_DAY('o')} <= $${gmvParams.length}`) }
+  const gmvClause = gmvConds.length ? ` AND ${gmvConds.join(' AND ')}` : ''
+  const gmvQ = d.select<{ cs: string, gmv: number, orderCount: number }[]>(
+    `SELECT o.cs_retention_name as cs, COALESCE(SUM(o.total),0) as gmv, COUNT(*) as orderCount
+     FROM orders o WHERE o.cs_retention_name IS NOT NULL${orderBrand}${gmvClause} AND ${VALID_ORDER_SCOPE('o')}
+     GROUP BY o.cs_retention_name`, gmvParams
+  )
+
+  // Closing rate (self-report), scoped to the same [dateFrom, dateTo] range on daily_tracker.track_date
+  // (independent of tracker_consistency_pct below, which intentionally keeps its existing "this month" scope).
+  const dtJoin = brand ? ' LEFT JOIN customers c ON c.id=dt.customer_id' : ''
+  const dtConds: string[] = ['dt.cs_name IS NOT NULL']
+  const dtParams: unknown[] = [...brandParams]
+  if (brand) dtConds.push(`c.brand=$1`)
+  if (dateFrom) { dtParams.push(dateFrom); dtConds.push(`dt.track_date >= $${dtParams.length}`) }
+  if (dateTo) { dtParams.push(dateTo); dtConds.push(`dt.track_date <= $${dtParams.length}`) }
+  const closingQ = d.select<{ cs: string, total: number, closing: number }[]>(
+    `SELECT dt.cs_name as cs, COUNT(*) as total, SUM(CASE WHEN dt.status='closing' THEN 1 ELSE 0 END) as closing
+     FROM daily_tracker dt${dtJoin} WHERE ${dtConds.join(' AND ')} GROUP BY dt.cs_name`, dtParams
+  )
+
+  // Conversion rate: of the distinct customers this CS actively tracked in range (daily_tracker),
+  // how many ended up with a real order (attributed to the same CS) placed on/after that tracking started.
+  const conversionQ = d.select<{ cs: string, denominator: number, numerator: number }[]>(
+    `WITH tracked AS (
+       SELECT dt.cs_name as cs, dt.customer_id as customer_id, MIN(dt.track_date) as first_tracked
+       FROM daily_tracker dt${dtJoin}
+       WHERE ${dtConds.join(' AND ')} AND dt.customer_id IS NOT NULL
+       GROUP BY dt.cs_name, dt.customer_id
+     )
+     SELECT tracked.cs as cs, COUNT(*) as denominator,
+       SUM(CASE WHEN EXISTS (
+         SELECT 1 FROM orders o WHERE o.customer_id=tracked.customer_id AND ${csMapped}=tracked.cs${orderBrand} AND o.order_at >= tracked.first_tracked
+       ) THEN 1 ELSE 0 END) as numerator
+     FROM tracked GROUP BY tracked.cs`, dtParams
+  )
+
+  // Tracker consistency stays scoped to "this month" — unchanged from prior behavior, own query.
+  const trackerParams: unknown[] = brand ? [monthStart, brand] : [monthStart]
+  const trackerQ = d.select<{ cs: string, c: number }[]>(
+    `SELECT dt.cs_name as cs, COUNT(DISTINCT dt.track_date) as c FROM daily_tracker dt${dtJoin}
+     WHERE dt.cs_name IS NOT NULL AND dt.track_date >= $1${brand ? ' AND c.brand=$2' : ''} GROUP BY dt.cs_name`,
+    trackerParams
+  )
+  const exportQ = d.select<{ cs: string, imported_at: string }[]>(
+    `SELECT cs_name as cs, MAX(imported_at) as imported_at FROM cs_db_imports WHERE cs_name IS NOT NULL GROUP BY cs_name`, []
+  )
+
+  const byCs = async <T extends { cs: string }>(q: Promise<T[]>) => new Map((await q).map(r => [r.cs, r]))
+  const [customers, onboarding, followUps, gmvs, closings, conversions, trackers, exports] = await Promise.all([
+    byCs(customersQ), byCs(onboardingQ), byCs(followUpQ), byCs(gmvQ),
+    byCs(closingQ), byCs(conversionQ), byCs(trackerQ), byCs(exportQ),
+  ])
+
   const result: PerformaCsRow[] = []
   for (const { name } of csList) {
-    const brandClause = brand ? ` AND o.brand=$2` : ''
-    const csMappedClause = `COALESCE(o.cs_retention_name, (SELECT m.cs_retention_name FROM cs_new_mappings m WHERE m.cs_new_name=o.cs_new_name AND m.is_active=1))=$1${brandClause}`
-    const csParams: unknown[] = brand ? [name, brand] : [name]
-
-    const [{ c: totalCustomer }] = await d.select<{ c: number }[]>(
-      `SELECT COUNT(DISTINCT o.customer_id) as c FROM orders o WHERE ${csMappedClause}`, csParams
-    )
-    const [{ total: obTotal, done: obDone }] = await d.select<{ total: number, done: number }[]>(
-      `SELECT COUNT(*) as total, SUM(CASE WHEN ob.status='sudah' THEN 1 ELSE 0 END) as done
-       FROM onboarding ob JOIN orders o ON o.id=ob.order_id WHERE ${csMappedClause}`, csParams
-    )
-    const [{ total: fuTotal, done: fuDone }] = await d.select<{ total: number, done: number }[]>(
-      `SELECT COUNT(*) as total, SUM(CASE WHEN fu.status='sudah' THEN 1 ELSE 0 END) as done
-       FROM follow_ups fu JOIN orders o ON o.id=fu.order_id WHERE ${csMappedClause}`, csParams
-    )
-
-    // Book size (customers, onboarding, follow-ups) keeps the mapping: a retention CS owns the
-    // customers handed over from the CS-New they are paired with. Revenue does not: an
-    // acquisition order the New team closed is not the retention team's revenue.
-    const csRevenueClause = `o.cs_retention_name=$1${brandClause}`
-
-    // GMV & order count, scoped to [dateFrom, dateTo] on the 14:00 WIB business day (both absent = all-time)
-    const gmvConds: string[] = []
-    const gmvParams: unknown[] = [...csParams]
-    if (dateFrom) { gmvParams.push(dateFrom); gmvConds.push(`${BUSINESS_DAY('o')} >= $${gmvParams.length}`) }
-    if (dateTo) { gmvParams.push(dateTo); gmvConds.push(`${BUSINESS_DAY('o')} <= $${gmvParams.length}`) }
-    const gmvClause = gmvConds.length ? ` AND ${gmvConds.join(' AND ')}` : ''
-    const [{ gmv, orderCount }] = await d.select<{ gmv: number, orderCount: number }[]>(
-      `SELECT COALESCE(SUM(o.total),0) as gmv, COUNT(*) as orderCount
-       FROM orders o WHERE ${csRevenueClause}${gmvClause} AND ${VALID_ORDER_SCOPE('o')}`, gmvParams
-    )
-
-    // Closing rate (self-report), scoped to the same [dateFrom, dateTo] range on daily_tracker.track_date
-    // (independent of tracker_consistency_pct below, which intentionally keeps its existing "this month" scope).
-    const dtJoin = brand ? ' LEFT JOIN customers c ON c.id=dt.customer_id' : ''
-    const dtConds: string[] = [`dt.cs_name=$1`]
-    const dtParams: unknown[] = [...csParams]
-    if (brand) dtConds.push(`c.brand=$2`)
-    if (dateFrom) { dtParams.push(dateFrom); dtConds.push(`dt.track_date >= $${dtParams.length}`) }
-    if (dateTo) { dtParams.push(dateTo); dtConds.push(`dt.track_date <= $${dtParams.length}`) }
-    const [{ total: closingTotal, closing: closingClosing }] = await d.select<{ total: number, closing: number }[]>(
-      `SELECT COUNT(*) as total, SUM(CASE WHEN dt.status='closing' THEN 1 ELSE 0 END) as closing
-       FROM daily_tracker dt${dtJoin} WHERE ${dtConds.join(' AND ')}`, dtParams
-    )
-
-    // Conversion rate: of the distinct customers this CS actively tracked in range (daily_tracker),
-    // how many ended up with a real order (attributed to the same CS) placed on/after that tracking started.
-    const [{ denominator, numerator }] = await d.select<{ denominator: number, numerator: number }[]>(
-      `WITH tracked AS (
-         SELECT dt.customer_id as customer_id, MIN(dt.track_date) as first_tracked
-         FROM daily_tracker dt${dtJoin}
-         WHERE ${dtConds.join(' AND ')} AND dt.customer_id IS NOT NULL
-         GROUP BY dt.customer_id
-       )
-       SELECT COUNT(*) as denominator,
-         SUM(CASE WHEN EXISTS (
-           SELECT 1 FROM orders o WHERE o.customer_id=tracked.customer_id AND ${csMappedClause} AND o.order_at >= tracked.first_tracked
-         ) THEN 1 ELSE 0 END) as numerator
-       FROM tracked`, dtParams
-    )
-
-    // Tracker consistency stays scoped to "this month" — unchanged from prior behavior, own query.
-    const trackerBrandJoin = brand ? ' LEFT JOIN customers c ON c.id=dt.customer_id' : ''
-    const trackerBrandClause = brand ? ' AND c.brand=$3' : ''
-    const trackerParams = brand ? [name, monthStart, brand] : [name, monthStart]
-    const [{ c: trackedDays }] = await d.select<{ c: number }[]>(
-      `SELECT COUNT(DISTINCT dt.track_date) as c FROM daily_tracker dt${trackerBrandJoin} WHERE dt.cs_name=$1 AND dt.track_date >= $2${trackerBrandClause}`,
-      trackerParams
-    )
-    const [exportRow] = await d.select<{ imported_at: string }[]>(
-      `SELECT imported_at FROM cs_db_imports WHERE cs_name=$1 ORDER BY imported_at DESC LIMIT 1`, [name]
-    )
-
+    const get = <T>(m: Map<string, T>) => rowFor(m, name)
+    const obRow = get(onboarding), fuRow = get(followUps), gmvRow = get(gmvs)
+    const closingRow = get(closings), convRow = get(conversions)
+    const obTotal = obRow?.total ?? 0, fuTotal = fuRow?.total ?? 0
+    const closingTotal = closingRow?.total ?? 0, denominator = convRow?.denominator ?? 0
     result.push({
       cs: name,
-      total_customer: totalCustomer,
-      gmv,
-      order_count: orderCount,
-      conversion_rate: denominator > 0 ? Math.round((numerator / denominator) * 100) : 0,
-      onboarding_done_pct: obTotal > 0 ? Math.round(((obDone ?? 0) / obTotal) * 100) : 0,
-      fu_done_pct: fuTotal > 0 ? Math.round(((fuDone ?? 0) / fuTotal) * 100) : 0,
-      closing_rate: closingTotal > 0 ? Math.round(((closingClosing ?? 0) / closingTotal) * 100) : 0,
-      tracker_consistency_pct: Math.round((trackedDays / monthDays) * 100),
-      last_export_date: exportRow?.imported_at ?? null,
+      total_customer: get(customers)?.c ?? 0,
+      gmv: gmvRow?.gmv ?? 0,
+      order_count: gmvRow?.orderCount ?? 0,
+      conversion_rate: denominator > 0 ? Math.round(((convRow?.numerator ?? 0) / denominator) * 100) : 0,
+      onboarding_done_pct: obTotal > 0 ? Math.round(((obRow?.done ?? 0) / obTotal) * 100) : 0,
+      fu_done_pct: fuTotal > 0 ? Math.round(((fuRow?.done ?? 0) / fuTotal) * 100) : 0,
+      closing_rate: closingTotal > 0 ? Math.round(((closingRow?.closing ?? 0) / closingTotal) * 100) : 0,
+      tracker_consistency_pct: Math.round(((get(trackers)?.c ?? 0) / monthDays) * 100),
+      last_export_date: get(exports)?.imported_at ?? null,
     })
   }
   return result
@@ -208,23 +233,25 @@ export async function getCsGmvRanking(brand?: 'amura' | 'reglow', dateFrom?: str
     listParams
   )
 
-  const result: CsGmvRankRow[] = []
-  for (const { name } of csList) {
-    const brandClause = brand ? ` AND o.brand=$2` : ''
-    // Retention-tagged only, unlike the mapping-aware csList above: this is revenue the CS
-    // personally booked, not the size of the book they own.
-    const csClause = `o.cs_retention_name=$1${brandClause}`
-    const params: unknown[] = brand ? [name, brand] : [name]
-    const dateConds: string[] = []
-    if (dateFrom) { params.push(dateFrom); dateConds.push(`${BUSINESS_DAY('o')} >= $${params.length}`) }
-    if (dateTo) { params.push(dateTo); dateConds.push(`${BUSINESS_DAY('o')} <= $${params.length}`) }
-    const dateClause = dateConds.length ? ` AND ${dateConds.join(' AND ')}` : ''
+  sortCsList(csList)
 
-    const [{ gmv, orderCount }] = await d.select<{ gmv: number, orderCount: number }[]>(
-      `SELECT COALESCE(SUM(o.total),0) as gmv, COUNT(*) as orderCount FROM orders o WHERE ${csClause}${dateClause} AND ${VALID_ORDER_SCOPE('o')}`, params
-    )
-    result.push({ cs: name, gmv, order_count: orderCount })
-  }
+  // Retention-tagged only, unlike the mapping-aware csList above: this is revenue the CS
+  // personally booked, not the size of the book they own. One GROUP BY instead of a query per CS.
+  const params: unknown[] = brand ? [brand] : []
+  const dateConds: string[] = []
+  if (dateFrom) { params.push(dateFrom); dateConds.push(`${BUSINESS_DAY('o')} >= $${params.length}`) }
+  if (dateTo) { params.push(dateTo); dateConds.push(`${BUSINESS_DAY('o')} <= $${params.length}`) }
+  const dateClause = dateConds.length ? ` AND ${dateConds.join(' AND ')}` : ''
+  const rows = new Map((await d.select<{ cs: string, gmv: number, orderCount: number }[]>(
+    `SELECT o.cs_retention_name as cs, COALESCE(SUM(o.total),0) as gmv, COUNT(*) as orderCount
+     FROM orders o WHERE o.cs_retention_name IS NOT NULL${brand ? ' AND o.brand=$1' : ''}${dateClause} AND ${VALID_ORDER_SCOPE('o')}
+     GROUP BY o.cs_retention_name`, params
+  )).map(r => [r.cs, r]))
+
+  const result: CsGmvRankRow[] = csList.map(({ name }) => {
+    const r = rowFor(rows, name)
+    return { cs: name, gmv: r?.gmv ?? 0, order_count: r?.orderCount ?? 0 }
+  })
   return result.sort((a, b) => b.gmv - a.gmv)
 }
 
@@ -280,37 +307,41 @@ export async function getMonitorCsKpi(brand?: 'amura' | 'reglow', dateFrom?: str
     listParams
   )
 
-  const result: MonitorCsKpiRow[] = []
-  for (const { name } of csList) {
-    const brandClause = brand ? ` AND o.brand=$2` : ''
-    // Retention-tagged only, unlike the mapping-aware csList above: this is revenue the CS
-    // personally booked, not the size of the book they own.
-    const csClause = `o.cs_retention_name=$1${brandClause}`
-    const params: unknown[] = brand ? [name, brand] : [name]
-    const dateConds: string[] = []
-    if (dateFrom) { params.push(dateFrom); dateConds.push(`${BUSINESS_DAY('o')} >= $${params.length}`) }
-    if (dateTo) { params.push(dateTo); dateConds.push(`${BUSINESS_DAY('o')} <= $${params.length}`) }
-    const dateClause = dateConds.length ? ` AND ${dateConds.join(' AND ')}` : ''
+  sortCsList(csList)
 
-    // gmv/orderCount exclude returned orders; gmvAtRisk/gmvLost deliberately select them, so
-    // VALID_ORDER_SCOPE must NOT be applied to the whole query — only to the two aggregates that
-    // mean "revenue". Applying it at WHERE level would zero both return columns silently.
-    const [{ gmv, orderCount, gmvProblem, gmvAtRisk, gmvLost, gmvGross }] = await d.select<{ gmv: number, orderCount: number, gmvProblem: number, gmvAtRisk: number, gmvLost: number, gmvGross: number }[]>(
-      `SELECT
-         COALESCE(SUM(CASE WHEN ${VALID_ORDER_SCOPE('o')} THEN ${v} ELSE 0 END),0) as gmv,
-         COALESCE(SUM(${v}),0) as gmvGross,
-         COALESCE(SUM(CASE WHEN ${VALID_ORDER_SCOPE('o')} THEN 1 ELSE 0 END),0) as orderCount,
-         COALESCE(SUM(CASE WHEN o.status_fulfillment='problem' THEN ${v} ELSE 0 END),0) as gmvProblem,
-         COALESCE(SUM(CASE WHEN o.status_order='returned' AND o.status_fulfillment='request_return' THEN ${v} ELSE 0 END),0) as gmvAtRisk,
-         COALESCE(SUM(CASE WHEN o.status_order='returned' AND o.status_fulfillment='returned' THEN ${v} ELSE 0 END),0) as gmvLost
-       FROM orders o WHERE ${csClause}${dateClause}`, params
-    )
-    result.push({
+  // Retention-tagged only, unlike the mapping-aware csList above: this is revenue the CS
+  // personally booked, not the size of the book they own. One GROUP BY instead of a query per CS.
+  const params: unknown[] = brand ? [brand] : []
+  const dateConds: string[] = []
+  if (dateFrom) { params.push(dateFrom); dateConds.push(`${BUSINESS_DAY('o')} >= $${params.length}`) }
+  if (dateTo) { params.push(dateTo); dateConds.push(`${BUSINESS_DAY('o')} <= $${params.length}`) }
+  const dateClause = dateConds.length ? ` AND ${dateConds.join(' AND ')}` : ''
+
+  // gmv/orderCount exclude returned orders; gmvAtRisk/gmvLost deliberately select them, so
+  // VALID_ORDER_SCOPE must NOT be applied to the whole query — only to the two aggregates that
+  // mean "revenue". Applying it at WHERE level would zero both return columns silently.
+  const rows = new Map((await d.select<{ cs: string, gmv: number, orderCount: number, gmvProblem: number, gmvAtRisk: number, gmvLost: number, gmvGross: number }[]>(
+    `SELECT
+       o.cs_retention_name as cs,
+       COALESCE(SUM(CASE WHEN ${VALID_ORDER_SCOPE('o')} THEN ${v} ELSE 0 END),0) as gmv,
+       COALESCE(SUM(${v}),0) as gmvGross,
+       COALESCE(SUM(CASE WHEN ${VALID_ORDER_SCOPE('o')} THEN 1 ELSE 0 END),0) as orderCount,
+       COALESCE(SUM(CASE WHEN o.status_fulfillment='problem' THEN ${v} ELSE 0 END),0) as gmvProblem,
+       COALESCE(SUM(CASE WHEN o.status_order='returned' AND o.status_fulfillment='request_return' THEN ${v} ELSE 0 END),0) as gmvAtRisk,
+       COALESCE(SUM(CASE WHEN o.status_order='returned' AND o.status_fulfillment='returned' THEN ${v} ELSE 0 END),0) as gmvLost
+     FROM orders o WHERE o.cs_retention_name IS NOT NULL${brand ? ' AND o.brand=$1' : ''}${dateClause}
+     GROUP BY o.cs_retention_name`, params
+  )).map(r => [r.cs, r]))
+
+  const result: MonitorCsKpiRow[] = csList.map(({ name }) => {
+    const r = rowFor(rows, name)
+    const gmv = r?.gmv ?? 0, orderCount = r?.orderCount ?? 0
+    return {
       cs: name, gmv, order_count: orderCount,
       aov: orderCount > 0 ? Math.round(gmv / orderCount) : 0,
-      gmv_problem: gmvProblem, gmv_at_risk: gmvAtRisk, gmv_lost: gmvLost, gmv_gross: gmvGross,
-    })
-  }
+      gmv_problem: r?.gmvProblem ?? 0, gmv_at_risk: r?.gmvAtRisk ?? 0, gmv_lost: r?.gmvLost ?? 0, gmv_gross: r?.gmvGross ?? 0,
+    }
+  })
   return result.sort((a, b) => b.gmv - a.gmv)
 }
 

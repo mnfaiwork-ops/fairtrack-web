@@ -46,8 +46,7 @@ export interface CsGmvComparisonRow { cs: string, gmv: Delta, orders: Delta }
 
 /**
  * GMV and order count per CS across both periods in one pass. One query with CASE-per-period
- * rather than two calls to getCsGmvRanking: that one loops a query per CS name, which at ~30 CS
- * and two periods is 60 round-trips for a table that is one GROUP BY.
+ * rather than two calls to getCsGmvRanking.
  */
 // GMV here follows Pengaturan › Target & GMV (`value`) and counts every order, returns and cancels
 // included, like the Dashboard and Finance (returns cost NPM later, not GMV). Closingan stays

@@ -239,8 +239,7 @@ export default function Dashboard() {
       setPrevRevenue(prevRevenueRows.reduce((s, p) => s + p.gmv, 0))
       setNetRevenue(netRevenueRows.reduce((s, p) => s + p.gmv, 0))
 
-      // getMonitorCsKpi runs one query per CS, so serialising the two halves roughly doubled the
-      // wait for the CS Performa card.
+      // The two halves are independent; serialising them doubled the wait for the CS Performa card.
       const [csRows, prevCsRows] = await Promise.all([
         getMonitorCsKpi(brand ?? undefined, revenuePeriod.from, revenuePeriod.to, gmvBasis),
         getMonitorCsKpi(brand ?? undefined, prevPeriod.from, prevPeriod.to, gmvBasis),
