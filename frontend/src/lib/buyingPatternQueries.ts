@@ -338,7 +338,7 @@ export async function getChurnedCustomersAtPurchaseNumber(
      JOIN customers c ON c.id = lo.customer_id
      WHERE julianday('now') - julianday(lo.order_at) > ${CHURN_THRESHOLD_DAYS}
        AND ${totalSeqCondition}
-     ORDER BY ${CHURN_SORT_EXPR[sortBy]} ${sortDir === 'asc' ? 'ASC' : 'DESC'}
+     ORDER BY ${CHURN_SORT_EXPR[sortBy]} ${sortDir === 'asc' ? 'ASC' : 'DESC'}, c.id ASC
      LIMIT $${pageParams.length - 1} OFFSET $${pageParams.length}`,
     pageParams
   )

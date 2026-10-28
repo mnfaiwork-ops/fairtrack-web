@@ -33,6 +33,11 @@ export interface CustomerSuggestion {
   rfm_segment: string | null
 }
 
+// Desktop columns only, in desktop order: the web table adds user_id, which would otherwise
+// leak into the Daily Tracker XLSX export. Queries below end with dt.id DESC, the order SQLite
+// gives rows logged in the same second; Postgres leaves those ties unordered.
+const TRACKER_COLS = 'dt.id, dt.track_date, dt.customer_id, dt.customer_name, dt.customer_phone, dt.channel, dt.status, dt.note, dt.cs_name, dt.created_at'
+
 function todayStr(): string {
   return new Date().toISOString().slice(0, 10)
 }
@@ -40,9 +45,9 @@ function todayStr(): string {
 export async function getEntriesByDate(date: string): Promise<TrackerEntry[]> {
   const d = getDB()
   return d.select<TrackerEntry[]>(
-    `SELECT dt.*, c.rfm_segment FROM daily_tracker dt
+    `SELECT ${TRACKER_COLS}, c.rfm_segment FROM daily_tracker dt
      LEFT JOIN customers c ON dt.customer_id = c.id
-     WHERE dt.track_date = $1 ORDER BY dt.created_at DESC`,
+     WHERE dt.track_date = $1 ORDER BY dt.created_at DESC, dt.id DESC`,
     [date]
   )
 }
@@ -61,9 +66,9 @@ export async function getEntriesInRange(dateFrom?: string, dateTo?: string, cs?:
   if (brand) { params.push(brand); conditions.push(`c.brand = $${params.length}`) }
   const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
   return d.select<TrackerEntry[]>(
-    `SELECT dt.*, c.rfm_segment FROM daily_tracker dt
+    `SELECT ${TRACKER_COLS}, c.rfm_segment FROM daily_tracker dt
      LEFT JOIN customers c ON dt.customer_id = c.id
-     ${whereClause} ORDER BY dt.track_date DESC, dt.created_at DESC`,
+     ${whereClause} ORDER BY dt.track_date DESC, dt.created_at DESC, dt.id DESC`,
     params
   )
 }

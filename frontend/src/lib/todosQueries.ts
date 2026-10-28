@@ -39,7 +39,7 @@ export async function getTodos(filters: TodoFilters = {}): Promise<TodoRow[]> {
     `SELECT t.id, t.title, t.description, t.source_segment, t.deadline, t.priority, t.status, t.brand, t.created_at,
       (SELECT COUNT(*) FROM todo_customers WHERE todo_id = t.id) as customer_count
      FROM todos t ${whereClause}
-     ORDER BY t.deadline IS NULL, t.deadline ASC, t.created_at DESC`,
+     ORDER BY t.deadline IS NULL, t.deadline ASC, t.created_at DESC, t.id ASC`,
     params
   )
 }

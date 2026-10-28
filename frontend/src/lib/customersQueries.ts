@@ -62,8 +62,9 @@ function buildCustomerSearchWhere(query: string, filters: CustomerSearchFilters)
 
 // "Peluang beli lagi" (BTYD) for the customer's own brand. Customers without a score sort last.
 const BTYD_JOIN = `LEFT JOIN customer_btyd b ON b.customer_id = c.id AND b.brand = c.brand`
+// c.id breaks ties so LIMIT/OFFSET pages (list and batched export) never repeat or skip a customer.
 function customerOrderBy(filters: CustomerSearchFilters): string {
-  return filters.sort === 'peluang' ? 'b.rank IS NULL, b.rank ASC, c.total_spend DESC' : 'c.total_spend DESC'
+  return filters.sort === 'peluang' ? 'b.rank IS NULL, b.rank ASC, c.total_spend DESC, c.id ASC' : 'c.total_spend DESC, c.id ASC'
 }
 
 const CUSTOMER_LIST_SELECT = `SELECT c.id, c.customer_name, c.customer_phone, c.customer_address, c.customer_district, c.brand,

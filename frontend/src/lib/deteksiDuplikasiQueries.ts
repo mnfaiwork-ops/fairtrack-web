@@ -87,7 +87,7 @@ export async function getDuplicateDetections(
       (SELECT o2.order_at FROM orders o2 WHERE o2.customer_id = dd.matched_customer_id ORDER BY o2.order_at ASC LIMIT 1) as matched_first_order_at,
       (SELECT o2.order_id FROM orders o2 WHERE o2.customer_id = dd.matched_customer_id ORDER BY o2.order_at ASC LIMIT 1) as matched_first_order_no
      ${joinClause}
-     ORDER BY o.order_at DESC
+     ORDER BY o.order_at DESC, dd.id DESC
      LIMIT $${pageParams.length - 1} OFFSET $${pageParams.length}`,
     pageParams
   )

@@ -85,7 +85,7 @@ export async function getFollowUpBulanan(
 
     const pageParams = [...params, pageSize, page * pageSize]
     const rows = await d.select<FollowUpBulananRow[]>(
-      `${core} ORDER BY bo.tanggal_beli DESC LIMIT $${pageParams.length - 1} OFFSET $${pageParams.length}`,
+      `${core} ORDER BY bo.tanggal_beli DESC, c.id ASC LIMIT $${pageParams.length - 1} OFFSET $${pageParams.length}`,
       pageParams
     )
     return { rows, total }
@@ -133,7 +133,7 @@ export async function getFollowUpBulanan(
 
   const pageParams = [...params, pageSize, page * pageSize]
   const rows = await d.select<FollowUpBulananRow[]>(
-    `${core} ORDER BY lo.tanggal_beli DESC LIMIT $${pageParams.length - 1} OFFSET $${pageParams.length}`,
+    `${core} ORDER BY lo.tanggal_beli DESC, c.id ASC LIMIT $${pageParams.length - 1} OFFSET $${pageParams.length}`,
     pageParams
   )
   return { rows, total }
