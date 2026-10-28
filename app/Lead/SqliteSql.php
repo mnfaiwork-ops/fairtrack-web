@@ -5,7 +5,7 @@ namespace App\Lead;
 /**
  * Penulisan ulang ringan SQL dialek SQLite dari kode Lead supaya jalan di Postgres lewat PDO.
  * Fungsi tanggal dan operator ada di skema sqlite_compat; di sini hanya hal yang harus berubah di
- * teks SQL-nya: placeholder $N, LIKE (SQLite tidak membedakan huruf besar/kecil), CAST AS REAL/INTEGER,
+ * teks SQL-nya: placeholder $N, LIKE (SQLite tidak membedakan huruf besar/kecil), CAST AS REAL/INTEGER, char(),
  * alias kolom di HAVING/ORDER BY, dan identifier camelCase (Postgres melipatnya jadi huruf kecil, padahal kode Lead membaca `row.orderCount`).
  * Isi string '...', identifier "..." dan komentar tidak pernah diubah.
  */
@@ -36,6 +36,7 @@ final class SqliteSql
             }, $text);
             $text = preg_replace('/\bLIKE\b/i', 'ILIKE', $text);
             $text = preg_replace('/\bAS\s+REAL\b/i', 'AS DOUBLE PRECISION', $text);
+            $text = preg_replace('/(?<![\w.$])char\s*\(/i', 'sqlite_compat.char_codes(', $text);
             $text = preg_replace('/(?<![\w$])([a-z_][a-z0-9_]*[A-Z][A-Za-z0-9_]*)\b/', '"$1"', $text);
             $out .= $text;
         }

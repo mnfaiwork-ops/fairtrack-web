@@ -65,6 +65,13 @@ class LeadQueryApiTest extends TestCase
             ->assertExactJson(['rows' => [['sisaBersih' => 86500, 'n' => null, 'bulan' => '2026-10']]]);
     }
 
+    public function test_trim_dengan_char_seperti_sqlite(): void
+    {
+        $this->query("SELECT trim(\$1, ' '||char(9)||char(10)||char(13)) AS isi, char(72, 105) AS hi", ["\t  halo\r\n"])
+            ->assertOk()
+            ->assertExactJson(['rows' => [['isi' => 'halo', 'hi' => 'Hi']]]);
+    }
+
     public function test_tabel_akun_tidak_bisa_dibaca(): void
     {
         $this->query('SELECT username, password_hash FROM users')
