@@ -21,7 +21,8 @@ for (const line of lines) {
 
 const desktop = sqliteTransport(env('PARITY_SQLITE'))
 const web = gatewayTransport(env('PARITY_BASE'), env('PARITY_COOKIE'), env('PARITY_XSRF'))
-const sortRows = (rows: unknown[]) => rows.map(r => JSON.stringify(r)).sort()
+// Diurutkan menurut JSON-nya, tapi yang dibandingkan tetap barisnya supaya toleransi angka diff() berlaku.
+const sortRows = (rows: unknown[]) => rows.map(r => [JSON.stringify(r), r] as const).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)).map(([, r]) => r)
 // ORDER BY di luar kurung saja: ORDER BY di dalam OVER (...) atau subquery tidak mengatur urutan hasil.
 function hasTopLevelOrderBy(sql: string): boolean {
   let s = sql.replace(/--[^\n]*/g, ' ').replace(/'(?:[^']|'')*'/g, "''")

@@ -14,22 +14,24 @@ const require = createRequire(import.meta.url)
 const { chromium } = require(process.env.PLAYWRIGHT_DIR)
 const [pageArg, outPath] = process.argv.slice(2)
 const base = process.env.PARITY_BASE
-const IDLE_MS = 120_000
+// Laporan > Performa CS mengirim ±7 query per CS berurutan (N+1) dan bisa jalan beberapa menit.
+const IDLE_MS = Number(process.env.PARITY_IDLE_MS ?? 120_000)
 
 // waitForLoadState('networkidle') hanya melihat navigasi, bukan fetch setelah klik. Tunggu sampai
 // tidak ada request /api/ yang berjalan selama QUIET_MS (query halaman sering berantai).
 const QUIET_MS = 800
-let inflight = 0
+const pending = new Set()
 async function idle() {
   const deadline = Date.now() + IDLE_MS
   let quietSince = null
   while (Date.now() < deadline) {
     await new Promise(r => setTimeout(r, 100))
-    if (inflight > 0) { quietSince = null; continue }
+    if (pending.size > 0) { quietSince = null; continue }
     quietSince ??= Date.now()
     if (Date.now() - quietSince >= QUIET_MS) return
   }
-  throw new Error(`masih ada ${inflight} request /api/ setelah ${IDLE_MS} ms`)
+  const list = [...pending].map(r => `  ${r.method()} ${new URL(r.url()).pathname} ${(r.postData() ?? '').replace(/\s+/g, ' ').slice(0, 300)}`)
+  throw new Error(`masih ada ${pending.size} request /api/ setelah ${IDLE_MS} ms:\n${list.join('\n')}`)
 }
 
 async function clickButton(page, name) {
@@ -102,8 +104,8 @@ page.on('request', req => {
   if (req.method() === 'POST' && req.url().endsWith('/api/lead/query')) captured.push({ page: current, ...req.postDataJSON() })
 })
 const isApi = req => new URL(req.url()).pathname.startsWith('/api/')
-page.on('request', req => { if (isApi(req)) inflight++ })
-for (const ev of ['requestfinished', 'requestfailed']) page.on(ev, req => { if (isApi(req)) inflight-- })
+page.on('request', req => { if (isApi(req)) pending.add(req) })
+for (const ev of ['requestfinished', 'requestfailed']) page.on(ev, req => pending.delete(req))
 page.on('pageerror', e => problems.push(`${current}: ${String(e).slice(0, 300)}`))
 page.on('response', res => {
   if (res.url().includes('/api/') && res.status() >= 400 && !/\/auth\/me|login-stats/.test(res.url())) {
