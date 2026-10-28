@@ -22,9 +22,10 @@ export interface CustomerListRow {
 
 // A customer can only have one "current" CS at a time, even if they've been handled by
 // several over time (e.g. after a leads->retention handoff) — we take whichever CS is on
-// their most recent order, since that's who's actually responsible for them now.
+// their most recent order, since that's who's actually responsible for them now. Two orders at the
+// same order_at go to the later id, as SQLite picked them (184 customers on 2026-10-21 data).
 const CURRENT_CS_SUBQUERY = `(SELECT COALESCE(o.cs_new_name, o.cs_retention_name, o.cs_raw)
-   FROM orders o WHERE o.customer_id = c.id ORDER BY o.order_at DESC LIMIT 1)`
+   FROM orders o WHERE o.customer_id = c.id ORDER BY o.order_at DESC, o.id DESC LIMIT 1)`
 
 export interface CustomerSearchFilters {
   brand?: 'amura' | 'reglow'
@@ -182,10 +183,10 @@ export async function getCustomerDetail(id: number): Promise<CustomerDetail | nu
   if (!customer) return null
 
   const onboarding = await d.select<CustomerDetail['onboarding']>(
-    `SELECT stage, status, scheduled_date, channel FROM onboarding WHERE customer_id=$1 ORDER BY stage`, [id]
+    `SELECT stage, status, scheduled_date, channel FROM onboarding WHERE customer_id=$1 ORDER BY stage, scheduled_date, id`, [id]
   )
   const followUps = await d.select<CustomerDetail['followUps']>(
-    `SELECT stage, status, scheduled_date, channel, last_organic_contact FROM follow_ups WHERE customer_id=$1 ORDER BY stage`, [id]
+    `SELECT stage, status, scheduled_date, channel, last_organic_contact FROM follow_ups WHERE customer_id=$1 ORDER BY stage, scheduled_date, id`, [id]
   )
   const orders = await d.select<OrderHistoryItem[]>(
     `SELECT order_id, order_at, product_summary, total, status_order, status_fulfillment
@@ -210,6 +211,7 @@ export async function getCustomerDetail(id: number): Promise<CustomerDetail | nu
   }
   // Kirimdev rows stay labelled as Kirimdev: blasts per message, chats rolled up to one line per CS per day.
   // Kirimdev logs a blank text a second before each image message (blast or chat); it carries nothing, so it is left out.
+  // Grouped on a.phone_number_id (the accounts primary key, equal to m's by the join) so Postgres accepts the bare a.cs_name.
   const kdBlasts = await d.select<{ sent_at: string, campaign: string }[]>(
     `SELECT datetime(m.created_at, '+7 hours') AS sent_at,
        a.cs_name || ' - ' || m.template_name || ' ' || strftime('%d/%m/%Y', datetime(m.created_at, '+7 hours')) AS campaign
@@ -224,7 +226,7 @@ export async function getCustomerDetail(id: number): Promise<CustomerDetail | nu
      FROM kirimdev_messages m JOIN kirimdev_accounts a ON a.phone_number_id = m.phone_number_id
      WHERE m.customer_id=$1 AND m.template_name IS NULL
        AND NOT (m.type='text' AND trim(COALESCE(m.content,''), ' '||char(9)||char(10)||char(13))='')
-     GROUP BY m.phone_number_id, date(m.created_at, '+7 hours')`, [id]
+     GROUP BY a.phone_number_id, date(m.created_at, '+7 hours')`, [id]
   )
   for (const c of kdChats) {
     contactHistory.push({ date: c.last_at, channel: 'kirimdev', broadcast_name: null, stage: `Kirimdev Chat dengan ${c.cs_name}: ${c.n} pesan`, note: null })

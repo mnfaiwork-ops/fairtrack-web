@@ -93,6 +93,25 @@ const PAGES = {
     await clickButton(page, 'Import .db & Verifikasi')
     console.log(`  laporan: CS terpilih ${cs}`)
   },
+  pelanggan: async page => {
+    const next = async () => { await page.getByRole('button', { name: 'Next' }).click(); await idle(page) }
+    await page.goto(`${base}/#/pelanggan`); await idle(page)
+    await next()
+    await pickOption(page, 'Urutkan: Total spend', 1); await next()
+    const segment = await pickOption(page, 'Semua Segmen', 2)
+    const cs = await pickOption(page, 'Semua CS', 1)
+    for (const t of ['Ada Return Alert', 'Ada Onboarding Aktif']) { await clickButton(page, t); await clickButton(page, t) }
+    // Filter gabungan di atas bisa kosong; pencarian, Detail, dan ekspor dimulai dari halaman bersih.
+    await page.reload(); await idle(page)
+    await page.getByPlaceholder('Cari nama, HP, atau alamat...').fill('siti')
+    await new Promise(r => setTimeout(r, 500)); await idle(page)
+    await page.getByRole('button', { name: 'Detail', exact: true }).first().click(); await idle(page)
+    // Drawer ditutup lewat overlay di kiri (tidak menangkap Escape).
+    await page.mouse.click(50, 450); await idle(page)
+    // Ekspor hasil pencarian (bukan seluruh pelanggan): menguji query ekspor per batch.
+    await clickButton(page, 'Export .xlsx')
+    console.log(`  pelanggan: segmen ${segment}, CS ${cs}`)
+  },
 }
 
 const browser = await chromium.launch({ executablePath: process.env.PARITY_CHROME ?? '/usr/bin/google-chrome', args: ['--no-sandbox'] })
