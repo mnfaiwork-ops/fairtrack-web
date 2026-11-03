@@ -51,6 +51,13 @@ class SqliteSqlTest extends TestCase
         $this->assertSame("SELECT trim(x, ' '||sqlite_compat.char_codes(9)||sqlite_compat.char_codes(10, 13)), t.char_count, 'char(9)' FROM t", $sql);
     }
 
+    public function test_collate_binary_jadi_collation_c(): void
+    {
+        [$sql] = SqliteSql::prepare("SELECT name FROM t ORDER BY name collate  binary, 'COLLATE BINARY'", []);
+
+        $this->assertSame("SELECT name FROM t ORDER BY name COLLATE \"C\", 'COLLATE BINARY'", $sql);
+    }
+
     public function test_cast_integer_jadi_fungsi_pemotong_seperti_sqlite(): void
     {
         [$sql] = SqliteSql::prepare("SELECT CAST(strftime('%H', t) AS INTEGER), MAX(0, CAST(julianday(a) - julianday(b) AS int)), CAST(x AS TEXT) FROM t", []);

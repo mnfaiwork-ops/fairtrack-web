@@ -112,6 +112,27 @@ const PAGES = {
     await clickButton(page, 'Export .xlsx')
     console.log(`  pelanggan: segmen ${segment}, CS ${cs}`)
   },
+  segmentasi: async page => {
+    await page.goto(`${base}/#/segmentasi`); await idle(page)
+    // Kartu segmen (7, termasuk At-Risk dan Lost terpisah sejak Lead 1.20.0): drilldown per segmen.
+    const cards = ['New Customer', 'Developing', 'Active', 'Loyal', 'At-Risk', 'Lost', 'Belum Tersegmentasi']
+    for (const label of cards) {
+      await page.locator('div[style*="cursor: pointer"]').filter({ has: page.getByText(label, { exact: true }) }).first().click()
+      await idle(page)
+    }
+    await page.locator('div[style*="cursor: pointer"]').filter({ has: page.getByText('Active', { exact: true }) }).first().click(); await idle(page)
+    const cs = await pickOption(page, 'Semua CS', 1)
+    await page.getByRole('button', { name: 'Export', exact: true }).first().click(); await idle(page)
+    // Segmen tersimpan: hitungannya sudah jalan saat halaman dibuka; Load menjalankan preview builder.
+    await clickButton(page, 'Buat Filter Kustom ▼')
+    const loads = page.getByRole('button', { name: 'Load', exact: true })
+    const n = await loads.count()
+    for (let i = 0; i < n; i++) {
+      await loads.nth(i).click()
+      await new Promise(r => setTimeout(r, 700)); await idle(page)
+    }
+    console.log(`  segmentasi: CS ${cs}, ${n} segmen tersimpan di-Load`)
+  },
 }
 
 const browser = await chromium.launch({ executablePath: process.env.PARITY_CHROME ?? '/usr/bin/google-chrome', args: ['--no-sandbox'] })

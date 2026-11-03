@@ -20,14 +20,18 @@ const LAST_ORDER_TEAM_COL = `(
 
 // Every retention CS the customer ever had, which is what the cs_retention_name filter matches on.
 // CS_RETENTION_COL above shows only the latest one, so a filter for one CS can list another there.
+// Web: diurutkan di luar UNION dengan COLLATE BINARY (gateway menulisnya COLLATE "C"), supaya urutan
+// nama sama dengan SQLite; collation bawaan Postgres en_US menaruh "Maudy Fitri" sebelum "M Maudy".
 const CS_RETENTION_ALL_COL = `(
   SELECT group_concat(name, ', ') FROM (
-    SELECT o.cs_retention_name AS name FROM orders o WHERE o.customer_id=c.id AND o.cs_retention_name <> ''
-    UNION
-    SELECT m.cs_retention_name FROM orders o JOIN cs_new_mappings m ON m.cs_new_name=o.cs_new_name AND m.is_active=1
-    WHERE o.customer_id=c.id AND m.cs_retention_name <> ''
-    ORDER BY 1
-  )
+    SELECT name FROM (
+      SELECT o.cs_retention_name AS name FROM orders o WHERE o.customer_id=c.id AND o.cs_retention_name <> ''
+      UNION
+      SELECT m.cs_retention_name FROM orders o JOIN cs_new_mappings m ON m.cs_new_name=o.cs_new_name AND m.is_active=1
+      WHERE o.customer_id=c.id AND m.cs_retention_name <> ''
+    ) u
+    ORDER BY name COLLATE BINARY
+  ) cra
 ) as cs_retention_all`
 
 // CLTV figures on every segment-builder row: the To Do file carries the first three (spec "FairTrack
@@ -158,7 +162,7 @@ export async function getCustomersBySegment(segment: string, brand?: string, cs?
       ${LAST_ORDER_TEAM_COL}
      FROM customers c
      WHERE ${segmentClause} ${brandClause} ${csClause} ${deadClause}
-     ORDER BY c.total_spend DESC`,
+     ORDER BY c.total_spend DESC, c.id`,
     params
   )
 }
@@ -193,7 +197,7 @@ export async function executeSegmentBuilder(conditions: SegmentCondition[], logi
      FROM customers c
      ${CLTV_CUSTOMER_JOIN_SQL}
      WHERE ${clause}
-     ORDER BY c.total_spend DESC`,
+     ORDER BY c.total_spend DESC, c.id`,
     params
   )
 }
@@ -205,7 +209,8 @@ export async function countSegmentBuilder(conditions: SegmentCondition[], logic:
 }
 
 export async function getSavedSegments(): Promise<SavedSegment[]> {
-  return getDB().select<SavedSegment[]>('SELECT * FROM saved_segments ORDER BY updated_at DESC, created_at DESC')
+  // Web: `updated_at IS NULL` dulu karena NULL di DESC jatuh paling akhir di SQLite, paling awal di Postgres.
+  return getDB().select<SavedSegment[]>('SELECT * FROM saved_segments ORDER BY updated_at IS NULL, updated_at DESC, created_at DESC')
 }
 
 export async function saveSegment(name: string, description: string, conditionsJson: string, brand: string | null): Promise<void> {
