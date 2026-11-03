@@ -4,6 +4,8 @@ import { api, ApiError } from '../web/api'
 import { resetActiveBrand } from './brandStore'
 import { BTYD_SCHEMA_SQL } from './btyd/btydSql'
 import { GMV_TARGETS_SCHEMA_SQL, CS_TARGETS_SCHEMA_SQL } from './gmvValue'
+import { KIRIMDEV_BLASTS_VIEW } from './kirimdevBlastsView'
+import { LEAD_CS_ACHIEVEMENTS_SCHEMA_SQL, LEAD_CS_ACHIEVEMENT_TARGETS_SCHEMA_SQL } from './csAchievementsSql'
 
 let db: Database | null = null
 
@@ -171,6 +173,39 @@ export async function backfillCsMappingBrand(): Promise<void> {
     SELECT COUNT(DISTINCT o.brand) FROM orders o
     WHERE o.brand IS NOT NULL AND TRIM(o.cs_new_name) = TRIM(cs_new_mappings.cs_new_name)
   ) = 1`)
+}
+
+// The November 2026 Team New reshuffle (Fai, 2026-11-02): from 31 Oct 2026 the warehouse writes the
+// New CS as "CS <first name>". FT CS adds these names to each retention CS's own list
+// (fairtrack-cs csNewScope.ts NOV_2026_RULES); this is the same pairing for Lead's mappings. Without
+// it the new names are unmapped here, and loadRetentionRoster() cannot tell that "CS Euis" is a
+// CS New. Runs once per install; a name already mapped (any case) is left as it is, and a mapping
+// removed later in Pengaturan is not brought back.
+const CS_NEW_NOV_2026: [string, string][] = [
+  ['CS Nabila', 'Siti Asiah'],
+  ['CS Dilla', 'Siti Asiah'],
+  ['CS Euis', 'Dwi Lestari'],
+  ['CS Agnes', 'Maudy Fitri Fazriani'],
+  ['CS Salwa', 'Melisa'],
+  ['CS Eli', 'Nurul Khadijah'],
+  ['CS Eni', 'Nurul Khadijah'],
+  ['CS Femi', 'Putri Fauziah'],
+  ['CS Rossita', 'Fetiya Rahmawati'],
+]
+
+export async function seedCsNewNov2026Mappings(): Promise<void> {
+  if (await getConfig('cs_new_nov_2026_done')) return
+  const d = db!
+  for (const [csNew, retention] of CS_NEW_NOV_2026) {
+    await d.execute(
+      `INSERT INTO cs_new_mappings (cs_new_name, cs_retention_name, brand, is_active)
+       SELECT $1, $2, 'amura', 1
+       WHERE NOT EXISTS (SELECT 1 FROM cs_new_mappings
+         WHERE brand = 'amura' AND LOWER(TRIM(cs_new_name)) = LOWER($1))`,
+      [csNew, retention]
+    )
+  }
+  await setConfig('cs_new_nov_2026_done', '1')
 }
 
 // One-time backfill for import_batches.brand on warehouse batches imported before that column's
@@ -408,6 +443,29 @@ async function createTables(): Promise<void> {
   )`)
   // 1 once the matcher has looked at the row; reset when a number's templates change.
   try { await d.execute(`ALTER TABLE kirimdev_messages ADD COLUMN template_checked INTEGER DEFAULT 0`) } catch { /* column already exists */ }
+  // Broadcast campaigns from GET /v1/broadcasts. Sends made through a broadcast have no row in
+  // kirimdev_messages, so before this API existed FT could only see blasts the template matcher
+  // happened to find among chat messages.
+  await d.execute(`CREATE TABLE IF NOT EXISTS kirimdev_broadcasts (
+    id TEXT PRIMARY KEY, brand TEXT NOT NULL, name TEXT, status TEXT,
+    phone_number_id TEXT, phone_number TEXT, template_name TEXT, template_language TEXT,
+    failure_reason TEXT, total_count INTEGER, sent_count INTEGER, failed_count INTEGER,
+    scheduled_at TEXT, created_at TEXT, updated_at TEXT, synced_at TEXT, recipients_synced_at TEXT
+  )`)
+  // id is broadcast_id:contact_id. Times are UTC ISO as the API returns them; phone_number is normalised (62...).
+  await d.execute(`CREATE TABLE IF NOT EXISTS kirimdev_broadcast_recipients (
+    id TEXT PRIMARY KEY, broadcast_id TEXT NOT NULL, contact_id TEXT, contact_name TEXT,
+    phone_number TEXT, bsuid TEXT, status TEXT, wamid TEXT,
+    error_code TEXT, error_message TEXT, provider_code INTEGER,
+    sent_at TEXT, delivered_at TEXT, read_at TEXT, failed_at TEXT, created_at TEXT,
+    customer_id INTEGER, synced_at TEXT
+  )`)
+  // Every Kirimdev blast in one shape: broadcast recipients, plus template sends the matcher found
+  // among chat messages (CS sending a template one by one, outside the Broadcast feature). The two
+  // never overlap: a broadcast send has no kirimdev_messages row. Recreated on every start so a
+  // changed definition reaches existing installs.
+  await d.execute(`DROP VIEW IF EXISTS kirimdev_blasts`)
+  await d.execute(KIRIMDEV_BLASTS_VIEW)
   await d.execute(`CREATE TABLE IF NOT EXISTS kirimdev_sync_state (
     phone_number_id TEXT NOT NULL, resource TEXT NOT NULL,
     high_water TEXT, last_run_at TEXT, last_error TEXT,
@@ -520,6 +578,9 @@ async function createTables(): Promise<void> {
     customer_count INTEGER DEFAULT 0,
     exported_at TEXT DEFAULT (datetime('now','localtime'))
   )`)
+  // Daily badges from FT CS DB files (Monitor CS › Achievement).
+  await d.execute(LEAD_CS_ACHIEVEMENTS_SCHEMA_SQL)
+  await d.execute(LEAD_CS_ACHIEVEMENT_TARGETS_SCHEMA_SQL)
   await d.execute(`CREATE TABLE IF NOT EXISTS cs_db_imports (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     cs_name TEXT,
@@ -632,6 +693,9 @@ async function createTables(): Promise<void> {
   await d.execute(`CREATE INDEX IF NOT EXISTS idx_kd_msg_account_time ON kirimdev_messages(phone_number_id, created_at)`)
   await d.execute(`CREATE INDEX IF NOT EXISTS idx_kd_msg_conversation ON kirimdev_messages(conversation_id)`)
   await d.execute(`CREATE INDEX IF NOT EXISTS idx_kd_msg_template ON kirimdev_messages(template_name)`)
+  await d.execute(`CREATE INDEX IF NOT EXISTS idx_kd_bc_recipient_customer ON kirimdev_broadcast_recipients(customer_id)`)
+  await d.execute(`CREATE INDEX IF NOT EXISTS idx_kd_bc_recipient_broadcast ON kirimdev_broadcast_recipients(broadcast_id)`)
+  await d.execute(`CREATE INDEX IF NOT EXISTS idx_kd_bc_brand ON kirimdev_broadcasts(brand)`)
   await d.execute(`CREATE INDEX IF NOT EXISTS idx_kd_conv_customer ON kirimdev_conversations(customer_id)`)
   await d.execute(`CREATE INDEX IF NOT EXISTS idx_kd_conv_phone ON kirimdev_conversations(contact_phone)`)
   await d.execute(`CREATE UNIQUE INDEX IF NOT EXISTS idx_todos_source_key ON todos(source_key)`)

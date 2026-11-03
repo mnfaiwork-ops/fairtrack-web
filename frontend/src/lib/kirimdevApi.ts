@@ -46,6 +46,36 @@ export interface KdMessage {
   error?: { code: string } | null
 }
 
+export interface KdBroadcast {
+  id: string
+  name: string
+  status: 'draft' | 'scheduled' | 'running' | 'completed' | 'failed' | 'cancelled'
+  template: { id: string, name: string | null, language: string | null } | null
+  whatsapp_account: { phone_number: string | null, phone_number_id: string | null } | null
+  scheduled_at: string | null
+  failure_reason: string | null
+  total_count: number
+  sent_count: number
+  failed_count: number
+  created_at: string
+  updated_at: string
+}
+
+export interface KdBroadcastRecipient {
+  contact_id: string
+  contact_name: string | null
+  phone_number: string | null
+  bsuid: string | null
+  status: 'pending' | 'queued' | 'sent' | 'delivered' | 'read' | 'failed'
+  wamid: string | null
+  error: { code: string | null, message: string | null, provider_code: number | null } | null
+  sent_at: string | null
+  delivered_at: string | null
+  read_at: string | null
+  failed_at: string | null
+  created_at: string
+}
+
 interface Page<T> {
   data: T[]
   has_more: boolean
@@ -106,4 +136,13 @@ export function listConversations(apiKey: string, phoneNumberId: string, updated
 
 export function listMessages(apiKey: string, phoneNumberId: string, createdAfter?: string) {
   return paginate<KdMessage>(apiKey, `/${phoneNumberId}/messages`, { created_after: createdAfter })
+}
+
+/** Every broadcast in the organisation, across all of its WhatsApp numbers, newest first. */
+export function listBroadcasts(apiKey: string) {
+  return paginate<KdBroadcast>(apiKey, '/broadcasts', {})
+}
+
+export function listBroadcastRecipients(apiKey: string, broadcastId: string) {
+  return paginate<KdBroadcastRecipient>(apiKey, `/broadcasts/${broadcastId}/recipients`, {})
 }

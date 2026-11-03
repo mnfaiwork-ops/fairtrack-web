@@ -18,6 +18,7 @@ import ReturHandlingPanel from '../components/ReturHandlingPanel'
 import ProblemEscalationPanel from '../components/ProblemEscalationPanel'
 import CsActivityPanel from '../components/CsActivityPanel'
 import FollowUpRecapPanel from '../components/FollowUpRecapPanel'
+import CsAchievementPanel from '../components/CsAchievementPanel'
 import { cardStyle, ghostBtnStyle } from '../lib/styles'
 
 function rupiah(n: number): string {
@@ -30,13 +31,14 @@ function rupiah(n: number): string {
  * (what CS did vs what happened to the returns) interleaved, so neither read cleanly. The tabs
  * split by question, not by data source.
  */
-type Mode = 'aktivitas' | 'retur' | 'performa' | 'compare'
+type Mode = 'aktivitas' | 'retur' | 'performa' | 'compare' | 'achievement'
 
 const MODE_LABEL: Record<Mode, string> = {
   aktivitas: 'Aktivitas',
   retur: 'Retur',
   performa: 'Performa',
   compare: 'Compare CS',
+  achievement: 'Achievement',
 }
 
 type TrackerSource = 'manual' | 'onboarding' | 'follow_up' | 'return_alert'
@@ -486,7 +488,7 @@ export default function MonitorCS() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--color-border)' }}>
-        {(['aktivitas', 'retur', 'performa', 'compare'] as Mode[]).map(m => (
+        {(['aktivitas', 'retur', 'performa', 'compare', 'achievement'] as Mode[]).map(m => (
           <button key={m} onClick={() => setMode(m)} style={{
             border: 'none', background: 'transparent', cursor: 'pointer', fontFamily: 'inherit',
             padding: '10px 16px', fontSize: 13, fontWeight: 600,
@@ -498,7 +500,7 @@ export default function MonitorCS() {
 
       {/* One CS selector for all three data tabs — Compare CS brings its own, and leaving this
           one on screen there gave the page two competing pickers. */}
-      {mode !== 'compare' && (
+      {mode !== 'compare' && mode !== 'achievement' && (
         <div style={{ display: 'flex', gap: 10 }}>
           <Select value={selectedCs} onChange={setSelectedCs} style={{ width: 220 }}>
             <option value="semua">Semua CS</option>
@@ -506,6 +508,8 @@ export default function MonitorCS() {
           </Select>
         </div>
       )}
+
+      {mode === 'achievement' && <CsAchievementPanel />}
 
       {mode === 'compare' && <CsPerformanceCompare brand={brand} initialCs={deepLinkCs} initialMonth={deepLinkMonth} />}
 

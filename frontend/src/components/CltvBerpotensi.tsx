@@ -72,7 +72,7 @@ export default function CltvBerpotensi({ brand, kind, onKind }: {
     setTodoBusy(true)
     try {
       const createdAt = new Date().toISOString().slice(0, 10)
-      const { skuPrices, csTargets } = await loadCsTodoReferenceData(brand)
+      const { skuPrices, csTargets, kirimdevBlasts } = await loadCsTodoReferenceData(brand)
       const payload = buildCsTodoExportPayload({
         exportId: crypto.randomUUID(),
         title: fields.title,
@@ -85,6 +85,7 @@ export default function CltvBerpotensi({ brand, kind, onKind }: {
         customers: picked,
         skuPrices,
         csTargets,
+        kirimdevBlasts,
       })
       if (await saveCsTodoFile(payload, buildCsTodoExportFilename(fields.title, createdAt, fields.deadline))) {
         setTodoOpen(false)

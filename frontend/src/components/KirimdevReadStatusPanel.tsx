@@ -95,7 +95,7 @@ export default function KirimdevReadStatusPanel({ brand, refreshKey }: { brand: 
     }))), 'Per CS')
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.map(r => ({
       CS: r.cs, Kampanye: r.campaign, Customer: r.customer_name ?? '', HP: r.customer_phone ?? '',
-      Status: KD_STATUS_LABEL[r.status] ?? r.status, 'Alasan Gagal': r.error_code ?? '', 'Waktu Blast (WIB)': r.sent_at,
+      Status: KD_STATUS_LABEL[r.status] ?? r.status, 'Alasan Gagal': r.error_message ?? r.error_code ?? '', 'Waktu Blast (WIB)': r.sent_at,
       'Segmen RFM': r.rfm_segment ?? '', 'Last Purchase': r.last_order_at?.slice(0, 10) ?? '',
     }))), 'Detail')
     const dest = await save({ defaultPath: 'kirimdev_status_baca.xlsx', filters: [{ name: 'Excel', extensions: ['xlsx'] }] })
@@ -187,7 +187,7 @@ export default function KirimdevReadStatusPanel({ brand, refreshKey }: { brand: 
                       <td className="font-mono" style={{ padding: '10px', color: 'var(--color-text-secondary)' }}>{r.customer_phone ?? '-'}</td>
                       <td style={{ padding: '10px' }}>
                         <StatusBadge status={r.status} />
-                        {r.error_code && <div style={{ fontSize: 11, color: 'var(--color-text-muted)', marginTop: 4 }}>{r.error_code}</div>}
+                        {(r.error_message ?? r.error_code) && <div style={{ fontSize: 11, color: 'var(--color-text-muted)', marginTop: 4 }}>{r.error_message ?? r.error_code}</div>}
                       </td>
                       <td style={{ padding: '10px', color: 'var(--color-text-secondary)', whiteSpace: 'nowrap' }}>{r.sent_at}</td>
                       <td style={{ padding: '10px', color: 'var(--color-text-secondary)' }}>{r.rfm_segment ?? '-'}</td>

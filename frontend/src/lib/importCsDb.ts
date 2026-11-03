@@ -1,4 +1,5 @@
 import Database from '@tauri-apps/plugin-sql'
+import { mergeCsAchievements } from './csAchievements'
 import { getDB } from './db'
 import { calculateRFM } from './rfm'
 import { refreshCltvSafely } from './cltvEngine'
@@ -431,6 +432,9 @@ export async function importCsDb(
     const destTrackerCols = await getTableColumns('daily_tracker')
     const trackerCols = trackerToInsert.length > 0 ? Object.keys(trackerToInsert[0]).filter(c => destTrackerCols.has(c) && c !== 'id') : []
     await batchInsert('daily_tracker', trackerCols, trackerToInsert)
+
+    // 5b. Daily badges (FT CS 1.0.43+). Absent in older files; replaced per (cs, day, badge).
+    if (csName) await mergeCsAchievements(src, csName)
 
     // 6. everpro_blasts — dedupe by (to_number, created_at_wib, broadcast_name), insert-only.
     const blasts = await src.select<Row[]>('SELECT * FROM everpro_blasts')

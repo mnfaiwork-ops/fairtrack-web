@@ -59,12 +59,12 @@ async function tableExists(db: Database, name: string): Promise<boolean> {
 }
 
 /** Upsert on `id`, letting an incoming row replace ours only when it was synced more recently. */
-async function upsertNewerSync(table: 'kirimdev_conversations' | 'kirimdev_messages', rows: Row[]): Promise<void> {
+async function upsertNewerSync(table: 'kirimdev_conversations' | 'kirimdev_messages' | 'kirimdev_broadcasts' | 'kirimdev_broadcast_recipients', rows: Row[]): Promise<void> {
   if (rows.length === 0) return
   const destCols = await getTableColumns(table)
   const cols = Object.keys(rows[0]).filter(c => destCols.has(c))
   const updates = cols.filter(c => c !== 'id' && c !== 'customer_id').map(c => `${c}=excluded.${c}`)
-  updates.push(`customer_id=COALESCE(excluded.customer_id, ${table}.customer_id)`)
+  if (cols.includes('customer_id')) updates.push(`customer_id=COALESCE(excluded.customer_id, ${table}.customer_id)`)
   for (const part of chunk(rows, CHUNK_SIZE)) {
     const values: unknown[] = []
     const tuples = part.map(row => {
@@ -808,6 +808,10 @@ export async function importLeadDb(filePath: string, filename: string): Promise<
       const remap = (r: Row) => ({ ...r, customer_id: r.customer_id ? customerIdMap.get(r.customer_id as number) ?? null : null })
       for (const table of ['kirimdev_conversations', 'kirimdev_messages'] as const) {
         await upsertNewerSync(table, (await src.select<Row[]>(`SELECT * FROM ${table}`)).map(remap))
+      }
+      // A sender on an older version has no broadcast tables yet.
+      for (const table of ['kirimdev_broadcasts', 'kirimdev_broadcast_recipients'] as const) {
+        if (await tableExists(src, table)) await upsertNewerSync(table, (await src.select<Row[]>(`SELECT * FROM ${table}`)).map(remap))
       }
     }
 

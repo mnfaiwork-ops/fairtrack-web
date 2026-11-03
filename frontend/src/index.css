@@ -77,6 +77,21 @@
   --color-geo-5: #4F46E5;
   --color-geo-empty: #F1F5F9;
 
+  /* Stock cover bands: text colours pass 4.5:1 on their own tint and on the surface. */
+  --color-stock-critical: #B91C1C;
+  --color-stock-critical-subtle: #FEE2E2;
+  --color-stock-low: #B45309;
+  --color-stock-low-subtle: #FEF3C7;
+  --color-stock-ok: #047857;
+  --color-stock-ok-subtle: #D1FAE5;
+  --color-stock-over: #6D28D9;
+  --color-stock-over-subtle: #EDE9FE;
+  --color-stock-none: #475569;
+  --color-stock-none-subtle: #F1F5F9;
+  /* Non-text edges (bar marks, track outline, tab card border) at 3:1 or more against their ground. */
+  --color-stock-mark: #64748B;
+  --color-stock-edge: #7C8BA1;
+
   --shadow-sm: 0 1px 2px rgba(15,23,42,0.04);
   --shadow: 0 1px 3px rgba(15,23,42,0.08), 0 1px 2px rgba(15,23,42,0.04);
 }
@@ -119,6 +134,19 @@
   --color-geo-4: #6366F1;
   --color-geo-5: #A5B4FC;
   --color-geo-empty: #334155;
+
+  --color-stock-critical: #FCA5A5;
+  --color-stock-critical-subtle: #450A0A;
+  --color-stock-low: #FCD34D;
+  --color-stock-low-subtle: #451A03;
+  --color-stock-ok: #6EE7B7;
+  --color-stock-ok-subtle: #022C22;
+  --color-stock-over: #C4B5FD;
+  --color-stock-over-subtle: #2E1065;
+  --color-stock-none: #CBD5E1;
+  --color-stock-none-subtle: #334155;
+  --color-stock-mark: #94A3B8;
+  --color-stock-edge: #64748B;
 
   --shadow-sm: 0 1px 2px rgba(0,0,0,0.2);
   --shadow: 0 1px 3px rgba(0,0,0,0.4), 0 1px 2px rgba(0,0,0,0.3);

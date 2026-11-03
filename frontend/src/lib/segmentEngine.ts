@@ -224,10 +224,11 @@ function productMatch(value: unknown): CompiledFragment {
 
 // everpro_blasts.created_at_wib is stored as 'DD-MM-YYYY HH:MM:SS' (not ISO), so it must be
 // reformatted before any date comparison or MAX() — otherwise both sort and comparisons are wrong.
-// Kirimdev blasts are template-matched outbound messages; times are UTC ISO, compared in WIB.
+// Kirimdev blasts come from the kirimdev_blasts view (broadcast recipients plus template sends
+// found among chat messages); times are UTC ISO, compared in WIB.
 // Scoped to the active workspace's Kirimdev account so a Reglow segment never counts an Amura blast.
 const KD_WIB = `datetime(created_at, '+7 hours')`
-const KD_BLAST = `direction='outbound' AND template_name IS NOT NULL`
+const KD_BLAST = `status NOT IN ('pending','queued')`
 const KD_REACHED = `${KD_BLAST} AND status IN ('sent','delivered','read')`
 function kdBrand(): { sql: string, params: unknown[] } {
   const brand = getActiveBrand()
@@ -590,12 +591,12 @@ function compileOne(cond: SegmentCondition): CompiledFragment {
 
     case 'blasted_kirimdev': {
       const b = kdBrand()
-      return { sql: `EXISTS (SELECT 1 FROM kirimdev_messages WHERE customer_id=c.id AND ${KD_REACHED}${b.sql})`, params: b.params }
+      return { sql: `EXISTS (SELECT 1 FROM kirimdev_blasts WHERE customer_id=c.id AND ${KD_REACHED}${b.sql})`, params: b.params }
     }
     case 'not_blasted_kirimdev_days': {
       const b = kdBrand()
       return {
-        sql: `NOT EXISTS (SELECT 1 FROM kirimdev_messages WHERE customer_id=c.id AND ${KD_REACHED}${b.sql} AND ${KD_WIB} >= ${DAYS_AGO('?')})`,
+        sql: `NOT EXISTS (SELECT 1 FROM kirimdev_blasts WHERE customer_id=c.id AND ${KD_REACHED}${b.sql} AND ${KD_WIB} >= ${DAYS_AGO('?')})`,
         params: [...b.params, value],
       }
     }
@@ -603,9 +604,9 @@ function compileOne(cond: SegmentCondition): CompiledFragment {
       const b = kdBrand()
       return {
         sql: `(
-          EXISTS (SELECT 1 FROM kirimdev_messages WHERE customer_id=c.id AND ${KD_REACHED}${b.sql} AND ${KD_WIB} >= ${DAYS_AGO('?')})
+          EXISTS (SELECT 1 FROM kirimdev_blasts WHERE customer_id=c.id AND ${KD_REACHED}${b.sql} AND ${KD_WIB} >= ${DAYS_AGO('?')})
           AND (c.last_closing_at IS NULL OR c.last_closing_at < (
-            SELECT MAX(${KD_WIB}) FROM kirimdev_messages WHERE customer_id=c.id AND ${KD_REACHED}${b.sql}
+            SELECT MAX(${KD_WIB}) FROM kirimdev_blasts WHERE customer_id=c.id AND ${KD_REACHED}${b.sql}
           ))
         )`,
         params: [...b.params, value, ...b.params],
@@ -615,7 +616,7 @@ function compileOne(cond: SegmentCondition): CompiledFragment {
       const { days, window_days } = value
       const b = kdBrand()
       const blastDate = `(
-        SELECT MAX(${KD_WIB}) FROM kirimdev_messages
+        SELECT MAX(${KD_WIB}) FROM kirimdev_blasts
         WHERE customer_id=c.id AND ${KD_REACHED}${b.sql} AND ${KD_WIB} <= ${DAYS_AGO('?')}
       )`
       const bd = [...b.params, days]
@@ -643,7 +644,7 @@ function compileOne(cond: SegmentCondition): CompiledFragment {
       } else if (value?.days) {
         parts.push(`${KD_WIB} >= ${DAYS_AGO('?')}`); params.push(value.days)
       }
-      return { sql: `EXISTS (SELECT 1 FROM kirimdev_messages WHERE customer_id=c.id AND ${parts.join(' AND ')})`, params }
+      return { sql: `EXISTS (SELECT 1 FROM kirimdev_blasts WHERE customer_id=c.id AND ${parts.join(' AND ')})`, params }
     }
 
     // ---- Moved over from Blast List Builder's own engine (2026-10-06) ----

@@ -4,7 +4,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 
-import { buildCsTodoExportPayload } from './csTodoExport.ts'
+import { buildCsTodoExportPayload, KIRIMDEV_BLASTS_SQL, buildKirimdevCsCsv } from './csTodoExport.ts'
 import { CLTV_CUSTOMER_COLS_SQL, CLTV_CUSTOMER_JOIN_SQL } from './segmentasiQueries.ts'
 import { customerCltvTableSql } from './cltvSql.ts'
 
@@ -67,4 +67,33 @@ test('a To Do with no reference data stays the old shape (no empty arrays)', () 
   const legacy = buildCsTodoExportPayload(params(undefined))
   assert.equal('sku_prices' in legacy, false)
   assert.equal('cs_targets' in legacy, false)
+})
+
+test('Kirimdev blasts for CP3: brand only, no failed sends, WIB time, recent only', () => {
+  const db = new DatabaseSync(':memory:')
+  db.exec(`CREATE TABLE kirimdev_blasts (id TEXT PRIMARY KEY, source TEXT, brand TEXT, campaign TEXT, status TEXT, created_at TEXT, to_number TEXT)`)
+  const ins = db.prepare('INSERT INTO kirimdev_blasts VALUES (?,?,?,?,?,?,?)')
+  const recent = new Date(Date.now() - 2 * 86400000).toISOString()
+  ins.run('a', 'broadcast', 'amura', 'Nurul - First Customer', 'delivered', recent, '62811')
+  ins.run('b', 'template', 'amura', 'Dwi - dwi_first', 'sent', recent, '62812')
+  ins.run('c', 'broadcast', 'amura', 'Nurul - First Customer', 'failed', recent, '62813')
+  ins.run('d', 'broadcast', 'reglow', 'Gita - Churn', 'read', recent, '62814')
+  ins.run('e', 'broadcast', 'amura', 'Old', 'read', '2020-01-01T00:00:00.000Z', '62815')
+  const rows = db.prepare(KIRIMDEV_BLASTS_SQL.replace('$1', '?').replace('$2', '?')).all('amura', '-60 days')
+  assert.deepEqual(rows.map(r => r.id), ['a', 'b'])
+  const utc = new Date(recent)
+  utc.setUTCHours(utc.getUTCHours() + 7)
+  assert.equal(rows[0].sent_at_wib, utc.toISOString().slice(0, 19).replace('T', ' '))
+
+  const p = buildCsTodoExportPayload({ ...params(undefined), kirimdevBlasts: rows.map(r => ({ ...r })) })
+  assert.equal(p.kirimdev_blasts.length, 2)
+  assert.equal('kirimdev_blasts' in buildCsTodoExportPayload({ ...params(undefined), kirimdevBlasts: [] }), false)
+})
+
+test('the Kirimdev CSV for FT CS: fixed header, brand on every row, quoted', () => {
+  const rows = [{ id: 'bcst_1:ctc_2', to_number: '62811', campaign: 'Nurul - First, Customer', status: 'read', sent_at_wib: '2026-10-29 10:36:43' }]
+  const csv = buildKirimdevCsCsv('amura', rows)
+  assert.equal(csv.split('\n')[0], '"kirimdev_id","brand","to_number","campaign","status","sent_at_wib"')
+  assert.equal(csv.split('\n')[1], '"bcst_1:ctc_2","amura","62811","Nurul - First, Customer","read","2026-10-29 10:36:43"')
+  assert.equal(buildKirimdevCsCsv('reglow', []).trim(), '"kirimdev_id","brand","to_number","campaign","status","sent_at_wib"')
 })

@@ -134,37 +134,55 @@ function WarehouseTab() {
   )
 }
 
-function EverproTab() {
-  const { importing, count, result, error } = useSyncExternalStore(subscribeEverproImport, getEverproImportState)
+function EverproTab({ onImported }: { onImported: () => void }) {
+  const { importing, count, files, result, error } = useSyncExternalStore(subscribeEverproImport, getEverproImportState)
 
   async function handlePick() {
-    const selected = await open({ multiple: false, filters: [{ name: 'CSV', extensions: ['csv'] }] })
-    if (!selected || Array.isArray(selected)) return
-    const filename = selected.split(/[/\\]/).pop() ?? selected
+    const selected = await open({ multiple: true, filters: [{ name: 'CSV', extensions: ['csv'] }] })
+    if (!selected) return
+    const paths = Array.isArray(selected) ? selected : [selected]
+    if (paths.length === 0) return
     try {
-      await startEverproImport(selected, filename)
+      await startEverproImport(paths.map(path => ({ path, filename: path.split(/[/\\]/).pop() ?? path })))
     } catch (e) {
       window.alert(String(e))
     }
+    onImported()
   }
+
+  const current = files.findIndex(f => f.status === 'importing')
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div style={{ ...infoBoxStyle, background: 'var(--color-warning-subtle)' }}>
         <AlertTriangle size={15} color="var(--color-warning)" />
-        <span style={{ fontSize: 13, color: 'var(--color-warning)' }}>File bisa sangat besar (&gt;70MB). Proses mungkin beberapa menit.</span>
+        <span style={{ fontSize: 13, color: 'var(--color-warning)' }}>File bisa sangat besar (&gt;70MB). Proses mungkin beberapa menit per file.</span>
       </div>
 
       <div style={{ ...cardStyle, padding: 40, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14, border: '2px dashed var(--color-border)' }}>
         <FileText size={32} color="var(--color-text-secondary)" />
         <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--color-text-primary)' }}>Import Everpro Broadcast (.csv)</div>
+        <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>Bisa pilih beberapa file sekaligus</div>
         <button onClick={handlePick} disabled={importing} style={primaryBtnStyle}>{importing ? <Loader2 size={16} className="spin" /> : <FileText size={16} />} Pilih File</button>
       </div>
 
       {importing && (
         <div style={infoBoxStyle}>
           <Loader2 size={15} className="spin" color="var(--color-primary)" />
-          <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>{count} baris diproses...</span>
+          <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
+            {files.length > 1 && current >= 0 ? `File ${current + 1} dari ${files.length}: ` : ''}{count} baris diproses...
+          </span>
+        </div>
+      )}
+      {files.length > 1 && (
+        <div style={{ ...cardStyle, padding: 16, display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {files.map((f, i) => (
+            <BatchItemRow
+              key={i}
+              item={f}
+              detail={f.status === 'success' && f.result ? `${f.result.total.toLocaleString('id-ID')} baris, ${f.result.matched.toLocaleString('id-ID')} cocok` : undefined}
+            />
+          ))}
         </div>
       )}
       {error && (
@@ -348,7 +366,7 @@ function DbImportTab({ onImported }: { onImported: () => void }) {
   )
 }
 
-function BatchItemRow({ item }: { item: DbBatchItem }) {
+function BatchItemRow({ item, detail }: { item: Pick<DbBatchItem, 'filename' | 'status' | 'error'>, detail?: string }) {
   const icon = item.status === 'importing' ? <Loader2 size={15} className="spin" color="var(--color-primary)" />
     : item.status === 'success' ? <CheckCircle2 size={15} color="var(--color-success)" />
     : item.status === 'failed' ? <XCircle size={15} color="var(--color-danger)" />
@@ -358,6 +376,7 @@ function BatchItemRow({ item }: { item: DbBatchItem }) {
       {icon}
       <span style={{ color: item.status === 'failed' ? 'var(--color-danger)' : 'var(--color-text-primary)' }}>{item.filename}</span>
       {item.status === 'failed' && item.error && <span style={{ color: 'var(--color-text-secondary)', fontSize: 12 }}>— {item.error}</span>}
+      {detail && <span style={{ color: 'var(--color-text-secondary)', fontSize: 12 }}>· {detail}</span>}
     </div>
   )
 }
@@ -418,7 +437,7 @@ export default function ImportData() {
       </div>
 
       {tab === 'Warehouse' && <WarehouseTab />}
-      {tab === 'Everpro' && <EverproTab />}
+      {tab === 'Everpro' && <EverproTab onImported={refreshHistory} />}
       {tab === 'Import .db dari CS' && <DbImportTab onImported={refreshHistory} />}
 
       <div style={{ ...cardStyle, padding: 16 }}>

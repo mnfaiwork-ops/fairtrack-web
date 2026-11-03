@@ -48,8 +48,16 @@ export async function startWarehouseImport(
   }
 }
 
-interface EverproState { importing: boolean, count: number, result: EverproImportResult | null, error: string | null }
-let everproState: EverproState = { importing: false, count: 0, result: null, error: null }
+export interface EverproFileItem {
+  filename: string
+  status: 'pending' | 'importing' | 'success' | 'failed'
+  result?: EverproImportResult
+  error?: string
+}
+// `result` is the sum over the files that succeeded; `count` is the row counter of the file being
+// read right now.
+interface EverproState { importing: boolean, count: number, files: EverproFileItem[], result: EverproImportResult | null, error: string | null }
+let everproState: EverproState = { importing: false, count: 0, files: [], result: null, error: null }
 const everproListeners = new Set<() => void>()
 function setEverproState(patch: Partial<EverproState>) {
   everproState = { ...everproState, ...patch }
@@ -62,15 +70,41 @@ export function subscribeEverproImport(cb: () => void): () => void {
 export function getEverproImportState(): EverproState {
   return everproState
 }
-export async function startEverproImport(filePath: string, filename: string): Promise<void> {
+/**
+ * Imports the picked Everpro CSVs one after another. Each file gets its own import batch, so a
+ * wrong file can still be deleted on its own from Riwayat Import, and a file that fails does not
+ * stop the ones after it.
+ */
+export async function startEverproImport(files: { path: string, filename: string }[]): Promise<void> {
   if (anyImportRunning) throw new Error('Ada proses import lain yang masih berjalan, tunggu sampai selesai.')
+  if (files.length === 0) return
   anyImportRunning = true
-  setEverproState({ importing: true, count: 0, result: null, error: null })
+  let items: EverproFileItem[] = files.map(f => ({ filename: f.filename, status: 'pending' }))
+  const setItem = (i: number, patch: Partial<EverproFileItem>) => {
+    items = items.map((it, j) => j === i ? { ...it, ...patch } : it)
+    setEverproState({ files: items })
+  }
+  setEverproState({ importing: true, count: 0, files: items, result: null, error: null })
+  const total: EverproImportResult = { total: 0, matched: 0, unmatched: 0 }
   try {
-    const res = await importEverproCsv(filePath, filename, count => setEverproState({ count }))
-    setEverproState({ result: res })
-  } catch (e) {
-    setEverproState({ error: String(e) })
+    for (let i = 0; i < files.length; i++) {
+      setItem(i, { status: 'importing' })
+      setEverproState({ count: 0 })
+      try {
+        const res = await importEverproCsv(files[i].path, files[i].filename, count => setEverproState({ count }))
+        total.total += res.total
+        total.matched += res.matched
+        total.unmatched += res.unmatched
+        setItem(i, { status: 'success', result: res })
+      } catch (e) {
+        setItem(i, { status: 'failed', error: String(e) })
+      }
+    }
+    const failed = items.filter(it => it.status === 'failed').length
+    setEverproState({
+      result: total,
+      error: failed > 0 ? `${failed} dari ${files.length} file gagal diimport.` : null,
+    })
   } finally {
     anyImportRunning = false
     setEverproState({ importing: false })

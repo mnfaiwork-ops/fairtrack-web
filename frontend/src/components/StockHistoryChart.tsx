@@ -25,7 +25,8 @@ export default function StockHistoryChart({ points }: { points: StockHistoryPoin
     byWh.set(p.warehouse, m)
   }
 
-  const maxVal = Math.max(...points.map(p => p.available), 1) * 1.1
+  // Scale on the plotted (per warehouse per date, summed over variations) values, not the raw rows.
+  const maxVal = Math.max(...Array.from(byWh.values()).flatMap(m => Array.from(m.values())), 1) * 1.1
   const plotW = W - PAD_L - PAD_R
   const plotH = H - PAD_T - PAD_B
   const n = Math.max(dates.length, 1)

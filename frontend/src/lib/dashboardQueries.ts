@@ -16,25 +16,27 @@ const OWNER_CS = `COALESCE(o.cs_retention_name,
 // ── RFM breakdown per CS ──────────────────────────────────────────────────────
 
 /**
- * The five buckets the Dashboard grades a CS's book on. at_risk and lost are folded into one
- * 'churn' column (confirmed 2026-09-14) — the distinction between "cooling" and "gone" belongs on
- * the Segmentasi page, not in a five-number summary.
+ * The buckets the Dashboard grades a CS's book on, named and split exactly like the RFM segments on
+ * the Segmentasi page (rfmSegment.ts). at_risk and lost used to be folded into one 'churn' column
+ * (2026-09-14); Fai asked for them apart again on 2026-11-02, because "cooling" (91-180 days) can
+ * still be won back while "gone" (>180 days) mostly cannot.
  *
- * 'unsegmented' is not one of the five: it means the customer has no rfm_segment yet (never
+ * 'unsegmented' is not one of them: it means the customer has no rfm_segment yet (never
  * ordered under a resolvable customer_id, or RFM has not been recalculated since their first
  * order). It is reported separately so a stale RFM run reads as a stale RFM run rather than
  * shrinking every real bucket.
  */
-export type SegmentBucket = 'new' | 'developing' | 'active' | 'loyal' | 'churn' | 'unsegmented'
+export type SegmentBucket = 'new' | 'developing' | 'active' | 'loyal' | 'at_risk' | 'lost' | 'unsegmented'
 
-export const SEGMENT_BUCKETS: SegmentBucket[] = ['new', 'developing', 'active', 'loyal', 'churn']
+export const SEGMENT_BUCKETS: SegmentBucket[] = ['new', 'developing', 'active', 'loyal', 'at_risk', 'lost']
 
 export const SEGMENT_BUCKET_LABEL: Record<SegmentBucket, string> = {
   new: 'New Customer',
   developing: 'Developing',
   active: 'Active',
   loyal: 'Loyal',
-  churn: 'Churn',
+  at_risk: 'At-Risk',
+  lost: 'Lost',
   unsegmented: 'Belum tersegmentasi',
 }
 
@@ -52,8 +54,8 @@ const BUCKET_CASE = `CASE c.rfm_segment
     WHEN 'developing' THEN 'developing'
     WHEN 'active' THEN 'active'
     WHEN 'loyal' THEN 'loyal'
-    WHEN 'at_risk' THEN 'churn'
-    WHEN 'lost' THEN 'churn'
+    WHEN 'at_risk' THEN 'at_risk'
+    WHEN 'lost' THEN 'lost'
     ELSE 'unsegmented'
   END`
 

@@ -57,7 +57,7 @@ const PAGES = {
   'monitor-cs': async page => {
     await page.goto(`${base}/#/monitor-cs`); await idle(page)
     await page.locator('div[title^="2026-10-15:"]').click(); await idle(page)
-    for (const mode of ['Retur', 'Performa', 'Compare CS', 'Aktivitas']) await clickButton(page, mode)
+    for (const mode of ['Retur', 'Performa', 'Compare CS', 'Achievement', 'Aktivitas']) await clickButton(page, mode)
     const cs = await pickOption(page, 'Semua CS', 1)
     await page.locator('div[title^="2026-10-15:"]').click(); await idle(page)
     for (const mode of ['Retur', 'Performa']) await clickButton(page, mode)

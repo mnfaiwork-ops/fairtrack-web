@@ -1,5 +1,5 @@
 // Locks the Stock metrics arithmetic — the part most exposed to divide-by-zero (a SKU with no
-// sales, a zero available) and to the off-by-one flag boundaries (<7 / 7..14 / >14). Pure functions
+// sales, a zero available) and to the off-by-one flag boundaries (<14 / 14..30 / 31..90 / >90). Pure functions
 // only; the SQL lives in stockQueries.ts and is exercised end-to-end by scripts/stock-check.mjs.
 //
 // Run (from the repo root) — the `--import` hook is REQUIRED; without it the import of
@@ -11,7 +11,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { computeStockMetrics, aggregateSalesBySku } from './stockQueries.ts'
+import {
+  computeStockMetrics, aggregateSalesBySku, pivotStock, restockQty, promoSurplus, warehouseIssues, isGiftSku,
+} from './stockQueries.ts'
 
 // ── computeStockMetrics ──────────────────────────────────────────────────────────────────────
 
@@ -28,30 +30,27 @@ test('zero available with sales -> 0 days -> critical', () => {
   assert.equal(m.flag, 'critical')
 })
 
-test('under 7 days is critical', () => {
-  // 60 stock, 30 sold over 3 days -> avg 10/day -> 6 days
-  const m = computeStockMetrics(60, 30, 3)
-  assert.equal(m.avgDailySales, 10)
-  assert.equal(m.daysRemaining, 6)
+test('under 14 days is critical', () => {
+  const m = computeStockMetrics(130, 100, 10)  // 10/day -> 13 days
+  assert.equal(m.daysRemaining, 13)
   assert.equal(m.flag, 'critical')
 })
 
-test('boundary: exactly 7 days is low, not critical', () => {
-  const m = computeStockMetrics(70, 30, 3)  // avg 10, 7 days
-  assert.equal(m.daysRemaining, 7)
-  assert.equal(m.flag, 'low')
+test('boundary: exactly 14 days is low, not critical', () => {
+  assert.equal(computeStockMetrics(140, 100, 10).flag, 'low')
 })
 
-test('boundary: exactly 14 days is low', () => {
-  const m = computeStockMetrics(140, 30, 3)  // avg 10, 14 days
-  assert.equal(m.daysRemaining, 14)
-  assert.equal(m.flag, 'low')
+test('boundary: exactly 30 days is low', () => {
+  assert.equal(computeStockMetrics(300, 100, 10).flag, 'low')
 })
 
-test('over 14 days is ok', () => {
-  const m = computeStockMetrics(150, 30, 3)  // avg 10, 15 days
-  assert.equal(m.daysRemaining, 15)
-  assert.equal(m.flag, 'ok')
+test('31 to 90 days is ok, exactly 90 included', () => {
+  assert.equal(computeStockMetrics(310, 100, 10).flag, 'ok')
+  assert.equal(computeStockMetrics(900, 100, 10).flag, 'ok')
+})
+
+test('over 90 days is overstock', () => {
+  assert.equal(computeStockMetrics(910, 100, 10).flag, 'overstock')
 })
 
 test('never divides by zero and stays finite', () => {
@@ -88,4 +87,53 @@ test('blank product summaries are skipped', () => {
     { day: '2026-10-01', productSummary: '' },
   ])
   assert.equal(m.size, 0)
+})
+
+// ── pivotStock: totals from the 4 selling warehouses only ────────────────────────────────────
+
+test('totals and days remaining ignore warehouses outside the 4 main ones', () => {
+  const raw = [
+    { sku: 'AM-TS-20', product_name: 'Tinted', warehouse: 'Gudang FG', available: 30, on_order: 2, reserved: 0 },
+    { sku: 'AM-TS-20', product_name: 'Tinted', warehouse: 'Gudang Medan', available: 10, on_order: 0, reserved: 0 },
+    { sku: 'AM-TS-20', product_name: 'Tinted', warehouse: 'Gudang Karadenan B', available: 5000, on_order: 50, reserved: 0 },
+    { sku: 'AM-TS-20', product_name: 'Tinted', warehouse: 'Gudang BS', available: 70, on_order: 0, reserved: 0 },
+  ]
+  const sales = new Map([['AM-TS-20', { qty: 100, dayCount: 10 }]])   // 10/day
+  const [row] = pivotStock('2026-10-27', raw, sales)
+  assert.equal(row.availableTotal, 40)        // FG 30 + Medan 10, not 5,110
+  assert.equal(row.otherTotal, 5070)          // Karadenan B + BS, shown apart
+  assert.equal(row.onOrderTotal, 2)
+  assert.equal(row.daysRemaining, 4)
+  assert.equal(row.flag, 'critical')
+  assert.equal(row.byWarehouse['Gudang FG'], 30)
+})
+
+// ── restock, promo surplus, warehouse checks ─────────────────────────────────────────────────
+
+test('restock covers the target days net of stock and on order, rounded up to 10', () => {
+  assert.equal(restockQty(48.8, 164, 0), 2040)   // 48.8 × 45 = 2196 − 164 = 2032 → 2040
+  assert.equal(restockQty(10, 400, 0), 50)       // 450 − 400
+  assert.equal(restockQty(10, 400, 60), 0)       // on order already covers it
+  assert.equal(restockQty(10, 400, -1), 50)      // a negative on order adds nothing
+  assert.equal(restockQty(0, 0, 0), 0)           // no sales, no suggestion
+})
+
+test('promo surplus is stock above 60 days, or all of it when nothing sells', () => {
+  assert.equal(promoSurplus(10, 1000), 400)
+  assert.equal(promoSurplus(10, 500), 0)
+  assert.equal(promoSurplus(0, 235), 235)
+})
+
+test('warehouse issues flag empty and thin main warehouses for a selling SKU', () => {
+  const w = { 'Gudang FG': 72, 'Gudang Surabaya': 30, 'Gudang Medan': 0, 'Gudang Makassar': 200, 'Gudang BS': 0 }
+  // 40/day → a quarter is 10/day, thin under 70.
+  assert.deepEqual(warehouseIssues(w, 40), { 'Gudang Surabaya': 'thin', 'Gudang Medan': 'empty' })
+  assert.deepEqual(warehouseIssues(w, 0), {})
+})
+
+test('gift detection covers bags, mirrors and pouches but not products', () => {
+  assert.equal(isGiftSku('TAS', 'Free Gift Amura Tas Hijau Pita (TAS)-TAS'), true)
+  assert.equal(isGiftSku('AM-CMN', 'Amura Cermin-AM-CMN'), true)
+  assert.equal(isGiftSku('AM-PCH', 'Pouch Amura'), true)
+  assert.equal(isGiftSku('AM-TS-20', 'Amura Tinted Sunscreen 20ml-AM-TS-20'), false)
 })

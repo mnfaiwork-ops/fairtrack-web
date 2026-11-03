@@ -28,6 +28,7 @@ import Laporan from '../pages/Laporan'
 import MomRunrate from '../pages/MomRunrate'
 import Forecast from '../pages/Forecast'
 import Stock from '../pages/Stock'
+import PageErrorBoundary from './PageErrorBoundary'
 import AnalisisKombinasi from '../pages/AnalisisKombinasi'
 import FollowUpBulanan from '../pages/FollowUpBulanan'
 import BuyingPattern from '../pages/BuyingPattern'
@@ -302,6 +303,7 @@ export default function AppShell({ onLogout, onSwitchWorkspace }: { onLogout: ()
 
         <div style={{ flex: 1, overflow: 'auto' }}>
           <div style={{ maxWidth: 1400, margin: '0 auto', padding: 24 }}>
+            <PageErrorBoundary key={location.pathname}>
             <Routes>
               <Route path="/dashboard" element={<Dashboard />} />
               <Route path="/kpi-watch" element={<KpiWatch />} />
@@ -330,6 +332,7 @@ export default function AppShell({ onLogout, onSwitchWorkspace }: { onLogout: ()
               <Route path="/pengaturan" element={<Pengaturan />} />
               <Route path="*" element={<Dashboard />} />
             </Routes>
+            </PageErrorBoundary>
           </div>
         </div>
       </main>

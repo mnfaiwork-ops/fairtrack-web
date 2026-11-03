@@ -213,10 +213,9 @@ export async function getCustomerDetail(id: number): Promise<CustomerDetail | nu
   // Kirimdev logs a blank text a second before each image message (blast or chat); it carries nothing, so it is left out.
   // Grouped on a.phone_number_id (the accounts primary key, equal to m's by the join) so Postgres accepts the bare a.cs_name.
   const kdBlasts = await d.select<{ sent_at: string, campaign: string }[]>(
-    `SELECT datetime(m.created_at, '+7 hours') AS sent_at,
-       a.cs_name || ' - ' || m.template_name || ' ' || strftime('%d/%m/%Y', datetime(m.created_at, '+7 hours')) AS campaign
-     FROM kirimdev_messages m JOIN kirimdev_accounts a ON a.phone_number_id = m.phone_number_id
-     WHERE m.customer_id=$1 AND m.direction='outbound' AND m.template_name IS NOT NULL AND m.status IN ('sent','delivered','read')`, [id]
+    `SELECT datetime(m.created_at, '+7 hours') AS sent_at, m.campaign
+     FROM kirimdev_blasts m
+     WHERE m.customer_id=$1 AND m.status IN ('sent','delivered','read')`, [id]
   )
   for (const b of kdBlasts) {
     contactHistory.push({ date: b.sent_at, channel: 'kirimdev', broadcast_name: b.campaign, stage: `Kirimdev Blast: ${b.campaign}`, note: null })

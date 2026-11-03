@@ -1,15 +1,17 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import * as XLSX from 'xlsx'
 import { save } from '@tauri-apps/plugin-dialog'
-import { writeFile } from '@tauri-apps/plugin-fs'
+import { writeFile, writeTextFile } from '@tauri-apps/plugin-fs'
+import Papa from 'papaparse'
 import { Download } from 'lucide-react'
 import {
   getKirimdevSummary, getKirimdevCampaigns, getKirimdevCsOptions, getKirimdevBlastedNotClosing,
-  computeKirimdevRoas, getKirimdevDataRange,
+  computeKirimdevRoas, getKirimdevDataRange, getKirimdevEverproRows,
   type KirimdevSummary, type KirimdevCampaignRow, type KirimdevCsOption, type KirimdevNotClosingRow, type KirimdevRoas,
 } from '../lib/kirimdevQueries'
 import { subscribeActiveBrand, getActiveBrand } from '../lib/brandStore'
 import { getKirimdevSyncStatus, subscribeKirimdevSync } from '../lib/kirimdevSync'
+import { buildKirimdevCsCsv, loadKirimdevBlastsForCs, KIRIMDEV_BLAST_DAYS } from '../lib/csTodoExport'
 import Select from '../components/Select'
 import DatePicker from '../components/DatePicker'
 import Pager, { pageSlice } from '../components/Pager'
@@ -80,9 +82,48 @@ function SemuaBlast({ brand, csOptions, syncKey }: { brand: 'amura' | 'reglow', 
     return () => { cancelled = true }
   }, [brand, cs, dateFrom, dateTo, template, syncKey])
 
+  const [exportingCsv, setExportingCsv] = useState(false)
+
+  async function handleExportEverpro() {
+    setExportingCsv(true)
+    try {
+      const rows = await getKirimdevEverproRows({ brand, phoneNumberId: cs || undefined, dateFrom: dateFrom || undefined, dateTo: dateTo || undefined, template: template || undefined })
+      const csv = Papa.unparse({ fields: ['broadcast', 'from', 'to', 'status', 'reason', 'msg', 'created_at_wib'], data: rows.map(r => [r.broadcast, r.from, r.to, r.status, r.reason, r.msg, r.created_at_wib]) }, { quotes: true, newline: '\n' })
+      const first = rows[0]?.created_at_wib.slice(0, 10).split('-').reverse().join('-') ?? today()
+      const last = rows[rows.length - 1]?.created_at_wib.slice(0, 10).split('-').reverse().join('-') ?? today()
+      const dest = await save({ defaultPath: `kirimdev_${brand}_${first}_${last}.csv`, filters: [{ name: 'CSV', extensions: ['csv'] }] })
+      if (dest) await writeTextFile(dest, csv + '\n')
+    } finally {
+      setExportingCsv(false)
+    }
+  }
+
+  const [exportingCs, setExportingCs] = useState(false)
+  const [csExportNote, setCsExportNote] = useState<string | null>(null)
+
+  // The file FT CS uploads on Import Data › Everpro & Kirimdev: this brand's blasts of the last
+  // KIRIMDEV_BLAST_DAYS days, failed sends left out, so CS knows when each CP3 broadcast went out.
+  // Ignores the filters above on purpose: CS needs every CS's blasts to match its own customers.
+  async function handleExportForCs() {
+    setExportingCs(true)
+    setCsExportNote(null)
+    try {
+      const rows = await loadKirimdevBlastsForCs(brand)
+      const stamp = today()
+      const dest = await save({ defaultPath: `kirimdev_ftcs_${brand}_${stamp}.csv`, filters: [{ name: 'CSV', extensions: ['csv'] }] })
+      if (!dest) return
+      await writeTextFile(dest, buildKirimdevCsCsv(brand, rows))
+      setCsExportNote(`${rows.length.toLocaleString('id-ID')} blast ${KIRIMDEV_BLAST_DAYS} hari terakhir tersimpan. Upload di FT CS › Import Data › Everpro & Kirimdev.`)
+    } catch (e) {
+      setCsExportNote(`Gagal export: ${e instanceof Error ? e.message : String(e)}`)
+    } finally {
+      setExportingCs(false)
+    }
+  }
+
   function handleExport() {
     exportSheet(campaigns.map(c => ({
-      Kampanye: c.campaign, CS: c.cs_name, Template: c.template_name, Kategori: c.category ?? '', 'Tanggal Kirim': c.send_date,
+      Kampanye: c.campaign, Sumber: c.source === 'broadcast' ? 'Broadcast' : 'Template manual', CS: c.cs_name, Template: c.template_name ?? '', Kategori: c.category ?? '', 'Tanggal Kirim': c.send_date,
       Total: c.total, Read: c.read, 'Delivered (belum read)': c.delivered, 'Terkirim (belum delivered)': c.sent, Gagal: c.failed,
       'Cocok ke Customer': c.matched,
     })), 'Kampanye', 'kirimdev_kampanye.xlsx')
@@ -101,11 +142,19 @@ function SemuaBlast({ brand, csOptions, syncKey }: { brand: 'amura' | 'reglow', 
         </Select>
         <DatePicker value={dateFrom} onChange={setDateFrom} style={{ height: 38, width: 150 }} placeholder="Blast dari" />
         <DatePicker value={dateTo} onChange={setDateTo} style={{ height: 38, width: 150 }} placeholder="Blast s.d." />
-        <input value={template} onChange={e => setTemplate(e.target.value)} placeholder="Cari nama template" style={{ ...inputStyle, height: 38, width: 220, fontSize: 14 }} />
-        <button onClick={handleExport} disabled={campaigns.length === 0} style={{ ...ghostBtnStyle, height: 38, marginLeft: 'auto', opacity: campaigns.length === 0 ? 0.5 : 1, cursor: campaigns.length === 0 ? 'not-allowed' : 'pointer' }}>
+        <input value={template} onChange={e => setTemplate(e.target.value)} placeholder="Cari kampanye atau template" style={{ ...inputStyle, height: 38, width: 220, fontSize: 14 }} />
+        <button onClick={handleExportEverpro} disabled={campaigns.length === 0 || exportingCsv} title="Satu baris per penerima, kolom sama dengan export Everpro" style={{ ...ghostBtnStyle, height: 38, marginLeft: 'auto', opacity: campaigns.length === 0 ? 0.5 : 1, cursor: campaigns.length === 0 ? 'not-allowed' : 'pointer' }}>
+          <Download size={14} /> {exportingCsv ? 'Menyiapkan…' : 'CSV format Everpro'}
+        </button>
+        <button onClick={handleExportForCs} disabled={exportingCs} title={`Semua blast ${brand} ${KIRIMDEV_BLAST_DAYS} hari terakhir, untuk diupload di FT CS (tanggal broadcast CP3)`} style={{ ...ghostBtnStyle, height: 38 }}>
+          <Download size={14} /> {exportingCs ? 'Menyiapkan…' : 'File untuk FT CS'}
+        </button>
+        <button onClick={handleExport} disabled={campaigns.length === 0} style={{ ...ghostBtnStyle, height: 38, opacity: campaigns.length === 0 ? 0.5 : 1, cursor: campaigns.length === 0 ? 'not-allowed' : 'pointer' }}>
           <Download size={14} /> Export ({campaigns.length})
         </button>
       </div>
+
+      {csExportNote && <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{csExportNote}</div>}
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 14 }}>
         <StatCard label="Total Blast" value={fmt(summary?.total)} loading={loading} />
@@ -135,7 +184,7 @@ function SemuaBlast({ brand, csOptions, syncKey }: { brand: 'amura' | 'reglow', 
       <div style={{ ...cardStyle, padding: 4 }}>
         <div style={{ padding: '12px 10px 4px', fontSize: 14, fontWeight: 700, color: 'var(--color-text-primary)' }}>Kampanye</div>
         <div style={{ fontSize: 11, color: 'var(--color-text-muted)', padding: '0 10px 8px' }}>
-          Kirimdev belum menyediakan nama broadcast lewat API, jadi kampanye disusun dari CS, nama template, dan tanggal kirim (WIB).
+          Broadcast memakai nama dari Kirimdev. Template yang dikirim CS satu per satu dari chat dikelompokkan per CS, template, dan tanggal kirim (WIB).
         </div>
         {!loading && campaigns.length === 0 ? (
           <div style={{ padding: 40, textAlign: 'center', color: 'var(--color-text-muted)', fontSize: 13 }}>
@@ -154,8 +203,11 @@ function SemuaBlast({ brand, csOptions, syncKey }: { brand: 'amura' | 'reglow', 
                 </thead>
                 <tbody>
                   {loading ? <SkeletonTableRows cols={8} /> : pageSlice(campaigns, page).map(c => (
-                    <tr key={c.campaign} style={{ borderTop: '1px solid var(--color-border)' }}>
-                      <td style={{ padding: '10px', fontWeight: 600 }}>{c.campaign}</td>
+                    <tr key={c.campaign_key} style={{ borderTop: '1px solid var(--color-border)' }}>
+                      <td style={{ padding: '10px' }}>
+                        <div style={{ fontWeight: 600 }}>{c.campaign}</div>
+                        {c.source === 'template' && <div style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>Template manual dari chat</div>}
+                      </td>
                       <td style={{ padding: '10px', color: 'var(--color-text-secondary)' }}>{c.category ? c.category.toLowerCase() : '-'}</td>
                       <td style={num}>{c.total}</td>
                       <td style={num}>{c.read}</td>

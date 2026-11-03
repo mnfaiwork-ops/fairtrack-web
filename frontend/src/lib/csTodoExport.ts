@@ -1,3 +1,4 @@
+import Papa from 'papaparse'
 import type { SegmentCondition } from './segmentEngine'
 import type { CustomerRow } from './segmentasiQueries'
 import { getDB } from './db'
@@ -39,6 +40,39 @@ export interface CsTodoTarget {
   amount: number
 }
 
+// Kirimdev blasts (broadcasts and templates) Lead has synced, so FairTrack CS knows when the CP3
+// (Day 30) broadcast actually reached each customer. The CS app has no Kirimdev access of its own;
+// EverPro reaches it through its own CSV import. Added in Lead 1.19.0; older CS builds ignore it.
+export interface CsTodoKirimdevBlast {
+  id: string
+  to_number: string
+  campaign: string | null
+  status: string
+  /** WIB, 'YYYY-MM-DD HH:MM:SS', the same shape CS stores EverPro's created_at_wib in. */
+  sent_at_wib: string
+}
+
+/** How far back the Kirimdev blasts in a To Do file reach. CP3 needs the last one per customer. */
+export const KIRIMDEV_BLAST_DAYS = 60
+
+/**
+ * The Kirimdev CSV FairTrack CS imports on Import Data › Everpro & Kirimdev, one per brand. CS tells
+ * it apart from an EverPro export by the header: EverPro starts `broadcast,from,to,...`, this one
+ * `kirimdev_id,...`. CS 1.0.43+ reads it. Keep the column names; CS matches on them.
+ */
+export const KIRIMDEV_CS_CSV_FIELDS = ['kirimdev_id', 'brand', 'to_number', 'campaign', 'status', 'sent_at_wib'] as const
+
+export function buildKirimdevCsCsv(brand: string, rows: CsTodoKirimdevBlast[]): string {
+  return Papa.unparse({
+    fields: [...KIRIMDEV_CS_CSV_FIELDS],
+    data: rows.map(r => [r.id, brand, r.to_number, r.campaign ?? '', r.status, r.sent_at_wib]),
+  }, { quotes: true, newline: '\n' }) + '\n'
+}
+
+export async function loadKirimdevBlastsForCs(brand: Brand): Promise<CsTodoKirimdevBlast[]> {
+  return getDB().select<CsTodoKirimdevBlast[]>(KIRIMDEV_BLASTS_SQL, [brand, `-${KIRIMDEV_BLAST_DAYS} days`])
+}
+
 export interface CsTodoExportPayload {
   schema_version: 1
   export_id: string
@@ -55,6 +89,7 @@ export interface CsTodoExportPayload {
   // non-empty, so a file from a brand with no prices yet stays exactly the old shape.
   sku_prices?: CsTodoSkuPrice[]
   cs_targets?: CsTodoTarget[]
+  kirimdev_blasts?: CsTodoKirimdevBlast[]
 }
 
 export function slugify(text: string): string {
@@ -81,6 +116,7 @@ export function buildCsTodoExportPayload(params: {
   customers?: CustomerRow[]
   skuPrices?: CsTodoSkuPrice[]
   csTargets?: CsTodoTarget[]
+  kirimdevBlasts?: CsTodoKirimdevBlast[]
 }): CsTodoExportPayload {
   const payload: CsTodoExportPayload = {
     schema_version: 1,
@@ -111,6 +147,7 @@ export function buildCsTodoExportPayload(params: {
   }
   if (params.skuPrices && params.skuPrices.length > 0) payload.sku_prices = params.skuPrices
   if (params.csTargets && params.csTargets.length > 0) payload.cs_targets = params.csTargets
+  if (params.kirimdevBlasts && params.kirimdevBlasts.length > 0) payload.kirimdev_blasts = params.kirimdevBlasts
   return payload
 }
 
@@ -118,8 +155,8 @@ export function buildCsTodoExportPayload(params: {
 // for the file's brand only: CS is a brand-agnostic shared login and must not receive the other
 // brand's list. Extracted here so every To Do export (Segmentasi and Berpotensi) ships the same
 // reference data without each caller remembering to.
-export async function loadCsTodoReferenceData(brand: Brand | null): Promise<{ skuPrices: CsTodoSkuPrice[], csTargets: CsTodoTarget[] }> {
-  if (!brand) return { skuPrices: [], csTargets: [] }
+export async function loadCsTodoReferenceData(brand: Brand | null): Promise<{ skuPrices: CsTodoSkuPrice[], csTargets: CsTodoTarget[], kirimdevBlasts: CsTodoKirimdevBlast[] }> {
+  if (!brand) return { skuPrices: [], csTargets: [], kirimdevBlasts: [] }
   const d = getDB()
   const skuPrices = await d.select<CsTodoSkuPrice[]>(
     `SELECT brand, sku, product_name, end_user_price, is_gift FROM sku_prices
@@ -128,5 +165,15 @@ export async function loadCsTodoReferenceData(brand: Brand | null): Promise<{ sk
   const csTargets = await d.select<CsTodoTarget[]>(
     `SELECT brand, month, cs_name, amount FROM cs_targets WHERE brand = $1 ORDER BY month, cs_name`, [brand]
   )
-  return { skuPrices, csTargets }
+  const kirimdevBlasts = await loadKirimdevBlastsForCs(brand)
+  return { skuPrices, csTargets, kirimdevBlasts }
 }
+
+// Failed sends never reached the customer, so they do not count as the CP3 broadcast.
+// created_at is UTC ISO from the Kirimdev API; +7 hours gives WIB.
+export const KIRIMDEV_BLASTS_SQL = `SELECT id, to_number, campaign, status,
+    datetime(created_at, '+7 hours') AS sent_at_wib
+  FROM kirimdev_blasts
+  WHERE brand = $1 AND status IN ('sent', 'delivered', 'read') AND to_number IS NOT NULL AND to_number != ''
+    AND datetime(created_at) >= datetime('now', $2)
+  ORDER BY created_at`

@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Loader2 } from 'lucide-react'
 import type { Brand } from '../lib/brandStore'
-import { loadKirimdevKeys, saveKirimdevKey, isValidKirimdevKey, maskKey, type KirimdevKeys } from '../lib/kirimdevKeys'
+import { loadKirimdevKeys, loadSavedKirimdevKeys, builtInKirimdevKey, saveKirimdevKey, isValidKirimdevKey, maskKey, type KirimdevKeys } from '../lib/kirimdevKeys'
 import { getMe, type KdMe } from '../lib/kirimdevApi'
 import { syncKirimdev, getKirimdevSyncStatus, subscribeKirimdevSync } from '../lib/kirimdevSync'
 import { getKirimdevAccountStats, type KirimdevAccountStat } from '../lib/kirimdevQueries'
@@ -24,6 +24,8 @@ function errorText(e: unknown): string {
 function BrandKeyRow({ brand, label, savedKey, onChanged }: {
   brand: Brand, label: string, savedKey: string | undefined, onChanged: () => void
 }) {
+  const builtInKey = builtInKirimdevKey(brand)
+  const activeKey = savedKey ?? builtInKey
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
   const [me, setMe] = useState<KdMe | null>(null)
@@ -47,9 +49,9 @@ function BrandKeyRow({ brand, label, savedKey, onChanged }: {
   }
 
   async function handleTest() {
-    if (!savedKey) return
+    if (!activeKey) return
     setBusy(true); setError(null)
-    try { setMe(await getMe(savedKey)) } catch (e) { setMe(null); setError(`Koneksi gagal: ${errorText(e)}`) } finally { setBusy(false) }
+    try { setMe(await getMe(activeKey)) } catch (e) { setMe(null); setError(`Koneksi gagal: ${errorText(e)}`) } finally { setBusy(false) }
   }
 
   async function handleRemove() {
@@ -64,12 +66,21 @@ function BrandKeyRow({ brand, label, savedKey, onChanged }: {
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <span className="font-mono" style={{ fontSize: 13, color: 'var(--color-text-primary)' }}>{maskKey(savedKey)}</span>
           <button onClick={handleTest} disabled={busy} style={ghostBtnStyle}>{busy ? 'Mengecek…' : 'Tes koneksi'}</button>
-          <button onClick={handleRemove} disabled={busy} style={{ ...ghostBtnStyle, color: 'var(--color-danger)' }}>Hapus key</button>
+          <button onClick={handleRemove} disabled={busy} style={{ ...ghostBtnStyle, color: 'var(--color-danger)' }}>
+            {builtInKey ? 'Kembali ke key bawaan' : 'Hapus key'}
+          </button>
         </div>
       ) : (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          {builtInKey && (
+            <>
+              <span className="font-mono" style={{ fontSize: 13, color: 'var(--color-text-primary)' }}>{maskKey(builtInKey)}</span>
+              <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>bawaan aplikasi</span>
+              <button onClick={handleTest} disabled={busy} style={ghostBtnStyle}>{busy ? 'Mengecek…' : 'Tes koneksi'}</button>
+            </>
+          )}
           <input
-            type="password" value={draft} onChange={e => setDraft(e.target.value)} placeholder="kdv_live_…"
+            type="password" value={draft} onChange={e => setDraft(e.target.value)} placeholder={builtInKey ? 'Ganti dengan key lain (kdv_live_…)' : 'kdv_live_…'}
             autoComplete="off" spellCheck={false}
             style={{ ...inputStyle, height: 40, fontSize: 13, textAlign: 'left', width: 320, maxWidth: '100%' }}
           />
@@ -92,7 +103,11 @@ export default function KirimdevSettings() {
   const [syncError, setSyncError] = useState<string | null>(null)
   const sync = useSyncExternalStore(subscribeKirimdevSync, getKirimdevSyncStatus)
 
-  const reloadKeys = () => { loadKirimdevKeys().then(setKeys) }
+  const [activeKeys, setActiveKeys] = useState<KirimdevKeys>({})
+  const reloadKeys = () => {
+    loadSavedKirimdevKeys().then(setKeys)
+    loadKirimdevKeys().then(setActiveKeys)
+  }
   const reloadStats = () => { getKirimdevAccountStats().then(setStats).catch(e => setSyncError(errorText(e))) }
 
   useEffect(reloadKeys, [])
@@ -104,7 +119,7 @@ export default function KirimdevSettings() {
     try { await syncKirimdev() } catch (e) { setSyncError(errorText(e)) }
   }
 
-  const hasKey = !!keys && Object.keys(keys).length > 0
+  const hasKey = Object.keys(activeKeys).length > 0
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -112,7 +127,7 @@ export default function KirimdevSettings() {
         <h2 style={{ fontSize: 16, fontWeight: 600, color: 'var(--color-text-primary)', margin: '0 0 6px' }}>API Key Kirimdev</h2>
         <p style={{ fontSize: 12, color: 'var(--color-text-muted)', margin: '0 0 4px' }}>
           Satu key per brand, dibuat di dashboard Kirimdev bagian Settings, API Keys.
-          Key disimpan di komputer ini saja dan tidak ikut file backup maupun transfer laporan.
+          Aplikasi sudah membawa key bawaan untuk kedua brand. Key yang disimpan di sini hanya berlaku di komputer ini dan dipakai menggantikan key bawaan.
         </p>
         {keys === null
           ? <div style={{ fontSize: 12, color: 'var(--color-text-muted)', paddingTop: 12 }}>Memuat key…</div>
@@ -138,6 +153,11 @@ export default function KirimdevSettings() {
             {r.brand === 'amura' ? 'Amura' : 'Reglow'}: daftar nomor gagal diambil ({r.error}).
           </div>
         ))}
+        {sync.lastResults.filter(r => r.broadcastError).map(r => (
+          <div key={`${r.brand}-bc`} role="alert" style={{ fontSize: 12, color: 'var(--color-danger)', marginBottom: 10 }}>
+            {r.brand === 'amura' ? 'Amura' : 'Reglow'}: data broadcast gagal diambil ({r.broadcastError}).
+          </div>
+        ))}
         {stats === null ? (
           <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>Memuat status…</div>
         ) : stats.length === 0 ? (
@@ -149,7 +169,7 @@ export default function KirimdevSettings() {
             <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
               <thead>
                 <tr style={{ textAlign: 'left', color: 'var(--color-text-muted)' }}>
-                  {['Brand', 'CS', 'Nomor', 'Pesan', 'Percakapan', 'Terakhir sinkron', 'Status'].map(h => (
+                  {['Brand', 'CS', 'Nomor', 'Pesan', 'Percakapan', 'Broadcast', 'Penerima broadcast', 'Terakhir sinkron', 'Status'].map(h => (
                     <th key={h} style={{ padding: '6px 8px', fontWeight: 600, whiteSpace: 'nowrap' }}>{h}</th>
                   ))}
                 </tr>
@@ -162,6 +182,8 @@ export default function KirimdevSettings() {
                     <td style={{ padding: '6px 8px', whiteSpace: 'nowrap' }} className="font-mono">{s.phone_number ?? '-'}</td>
                     <td style={{ padding: '6px 8px', textAlign: 'right' }}>{s.messages.toLocaleString('id-ID')}</td>
                     <td style={{ padding: '6px 8px', textAlign: 'right' }}>{s.conversations.toLocaleString('id-ID')}</td>
+                    <td style={{ padding: '6px 8px', textAlign: 'right' }}>{s.broadcasts.toLocaleString('id-ID')}</td>
+                    <td style={{ padding: '6px 8px', textAlign: 'right' }}>{s.broadcast_recipients.toLocaleString('id-ID')}</td>
                     <td style={{ padding: '6px 8px', whiteSpace: 'nowrap' }}>{formatTime(s.last_run_at)}</td>
                     <td style={{ padding: '6px 8px', color: s.last_error ? 'var(--color-danger)' : 'var(--color-text-secondary)' }}>
                       {s.last_error ? `Gagal: ${s.last_error}` : s.last_run_at ? 'OK' : 'Menunggu'}

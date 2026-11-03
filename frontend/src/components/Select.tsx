@@ -5,26 +5,33 @@ import { selectStyle } from '../lib/styles'
 
 interface FlatOption { value: string, label: string, group?: string }
 
+// Option values and labels arrive as whatever JSX was written: a numeric id ({i.id}) or a label
+// split into several children ({date} · {name}). Normalise both to strings here, otherwise the
+// .toLowerCase() calls below throw and, with no error boundary above, blank the whole app.
+function optionText(children: ReactNode): string {
+  return Children.toArray(children).map(c => (typeof c === 'string' || typeof c === 'number' ? String(c) : '')).join('')
+}
+
 function extractOptions(children: ReactNode): FlatOption[] {
   const out: FlatOption[] = []
   Children.forEach(children, child => {
     if (!isValidElement(child)) return
-    const el = child as ReactElement<{ value?: string, label?: string, children?: ReactNode }>
+    const el = child as ReactElement<{ value?: string | number, label?: string, children?: ReactNode }>
     if (el.type === 'optgroup') {
       const group = el.props.label
       Children.forEach(el.props.children, opt => {
         if (!isValidElement(opt)) return
-        const optEl = opt as ReactElement<{ value?: string, children?: ReactNode }>
-        out.push({ value: optEl.props.value ?? '', label: String(optEl.props.children), group })
+        const optEl = opt as ReactElement<{ value?: string | number, children?: ReactNode }>
+        out.push({ value: String(optEl.props.value ?? ''), label: optionText(optEl.props.children), group })
       })
     } else if (el.type === 'option') {
-      out.push({ value: el.props.value ?? '', label: String(el.props.children) })
+      out.push({ value: String(el.props.value ?? ''), label: optionText(el.props.children) })
     }
   })
   return out
 }
 
-export default function Select({ value, onChange, children, style, searchable, allowCustom, placeholder }: {
+export default function Select({ value, onChange, children, style, searchable, allowCustom, placeholder, ariaLabel }: {
   value: string
   onChange: (value: string) => void
   children: ReactNode
@@ -32,6 +39,8 @@ export default function Select({ value, onChange, children, style, searchable, a
   searchable?: boolean
   allowCustom?: boolean
   placeholder?: string
+  /** Accessible name for a select with no visible label; the button reads as label plus value. */
+  ariaLabel?: string
 }) {
   const options = extractOptions(children)
   const [open, setOpen] = useState(false)
@@ -83,6 +92,7 @@ export default function Select({ value, onChange, children, style, searchable, a
       <button
         ref={triggerRef}
         type="button"
+        aria-label={ariaLabel ? `${ariaLabel}: ${selected?.label ?? value}` : undefined}
         onClick={() => (open ? setOpen(false) : openPanel())}
         style={{ ...selectStyle, ...style, display: 'flex', alignItems: 'center', justifyContent: 'space-between', textAlign: 'left' }}
       >

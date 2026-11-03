@@ -36,12 +36,25 @@ export async function loadRetentionRoster(): Promise<RetentionRoster> {
   //
   // Measured on the 2026-09-04 snapshot: this adds exactly one name (reglow 'Maudy Fitri
   // Fazriani', whose single order is already attributed) and moves 0 rows / Rp 0 in both brands.
+  //
+  // Source (2) leaks the other way too, so a name mapped as a CS New in the same brand never joins
+  // the roster. One 2023 amura order by "CS EUIS" carried Leads = REPEAT, the leads rule stored it as
+  // retention, and from then on (2) put "cs euis" on the roster. When the warehouse started writing
+  // Team New as "CS <first name>" on 31 Oct 2026, every "CS Euis" order was classified as retention
+  // and she showed up as her own bar in Breakdown per CS (41 orders by 2 Nov 2026).
   const rows = await getDB().select<{ brand: string | null, cs_retention_name: string | null }[]>(
-    `SELECT brand, cs_retention_name FROM cs_new_mappings WHERE is_active = 1
-     UNION
-     SELECT brand, cs_retention_name FROM orders
-     WHERE brand IS NOT NULL AND cs_retention_name IS NOT NULL
-       AND TRIM(cs_retention_name) <> '' AND cs_retention_name NOT LIKE '%&%'`
+    `SELECT brand, cs_retention_name FROM (
+       SELECT brand, cs_retention_name FROM cs_new_mappings WHERE is_active = 1
+       UNION
+       SELECT brand, cs_retention_name FROM orders
+       WHERE brand IS NOT NULL AND cs_retention_name IS NOT NULL
+         AND TRIM(cs_retention_name) <> '' AND cs_retention_name NOT LIKE '%&%'
+     ) r
+     WHERE NOT EXISTS (
+       SELECT 1 FROM cs_new_mappings m
+       WHERE m.is_active = 1 AND m.brand = r.brand
+         AND LOWER(TRIM(m.cs_new_name)) = LOWER(TRIM(r.cs_retention_name))
+     )`
   )
   const roster: RetentionRoster = new Map()
   for (const r of rows) {

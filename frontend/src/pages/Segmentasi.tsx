@@ -376,7 +376,7 @@ export default function Segmentasi() {
     const createdAt = new Date().toISOString().slice(0, 10)
     // The price list and CS targets ride along so FairTrack CS reaches Finance-basis GMV/CLTV with
     // no separate file to copy (CLTV spec release 4).
-    const { skuPrices, csTargets } = await loadCsTodoReferenceData(activeBrand)
+    const { skuPrices, csTargets, kirimdevBlasts } = await loadCsTodoReferenceData(activeBrand)
     const payload = buildCsTodoExportPayload({
       exportId: crypto.randomUUID(),
       title: fields.title,
@@ -391,6 +391,7 @@ export default function Segmentasi() {
       customers: previewRows,
       skuPrices,
       csTargets,
+      kirimdevBlasts,
     })
     const filename = buildCsTodoExportFilename(fields.title, createdAt, fields.deadline)
     if (await saveCsTodoFile(payload, filename)) setCsTodoDialogOpen(false)

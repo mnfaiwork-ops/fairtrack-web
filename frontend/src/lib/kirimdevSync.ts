@@ -3,7 +3,10 @@ import { normalizePhone } from './parser'
 import type { Brand } from './brandStore'
 import { loadKirimdevKeys } from './kirimdevKeys'
 import { templateMatchKey, templateShingles, matchTemplate } from './kirimdevMatch'
-import { listAccounts, listConversations, listMessages, listTemplates, type KdAccount, type KdConversation, type KdMessage, type KdTemplate } from './kirimdevApi'
+import {
+  listAccounts, listBroadcasts, listBroadcastRecipients, listConversations, listMessages, listTemplates,
+  type KdAccount, type KdBroadcast, type KdConversation, type KdMessage, type KdTemplate,
+} from './kirimdevApi'
 
 // Message status keeps moving after the first pull (sent → delivered → read), so every run re-reads this window.
 const STATUS_REFRESH_DAYS = 7
@@ -23,7 +26,10 @@ export interface KirimdevAccountResult {
 export interface KirimdevBrandResult {
   brand: Brand
   accounts: KirimdevAccountResult[]
+  broadcasts: number
+  broadcastRecipients: number
   error: string | null
+  broadcastError: string | null
 }
 
 export interface KirimdevSyncStatus {
@@ -206,13 +212,66 @@ async function syncMessages(brand: Brand, apiKey: string, pnid: string, customer
   return count
 }
 
+/** True when a broadcast's recipient rows may have changed since they were last pulled. */
+function recipientsStale(b: KdBroadcast, stored: { updated_at: string | null, recipients_synced_at: string | null } | undefined): boolean {
+  if (b.status === 'draft') return false
+  if (!stored?.recipients_synced_at || stored.updated_at !== b.updated_at) return true
+  if (b.status === 'running' || b.status === 'scheduled') return true
+  // Delivered and read receipts keep arriving for days after the campaign itself is completed.
+  return Date.now() - new Date(b.created_at).getTime() < STATUS_REFRESH_DAYS * 86_400_000
+}
+
+/**
+ * Pulls broadcast campaigns and their recipients. The list covers every number in the
+ * organisation, so this runs once per brand, not per account.
+ */
+async function syncBroadcasts(brand: Brand, apiKey: string, customers: Map<string, number>): Promise<{ broadcasts: number, recipients: number }> {
+  const d = getDB()
+  const all: KdBroadcast[] = []
+  for await (const page of listBroadcasts(apiKey)) all.push(...page)
+  const stored = new Map((await d.select<{ id: string, updated_at: string | null, recipients_synced_at: string | null }[]>(
+    'SELECT id, updated_at, recipients_synced_at FROM kirimdev_broadcasts WHERE brand=$1', [brand])).map(r => [r.id, r]))
+  const syncedAt = nowIso()
+  await upsertChunked('kirimdev_broadcasts',
+    ['id', 'brand', 'name', 'status', 'phone_number_id', 'phone_number', 'template_name', 'template_language', 'failure_reason',
+      'total_count', 'sent_count', 'failed_count', 'scheduled_at', 'created_at', 'updated_at', 'synced_at'],
+    'id',
+    'name=excluded.name, status=excluded.status, phone_number_id=COALESCE(excluded.phone_number_id, kirimdev_broadcasts.phone_number_id), phone_number=COALESCE(excluded.phone_number, kirimdev_broadcasts.phone_number), template_name=COALESCE(excluded.template_name, kirimdev_broadcasts.template_name), template_language=COALESCE(excluded.template_language, kirimdev_broadcasts.template_language), failure_reason=excluded.failure_reason, total_count=excluded.total_count, sent_count=excluded.sent_count, failed_count=excluded.failed_count, scheduled_at=excluded.scheduled_at, updated_at=excluded.updated_at, synced_at=excluded.synced_at',
+    all.map(b => [b.id, brand, b.name, b.status, b.whatsapp_account?.phone_number_id ?? null,
+      b.whatsapp_account?.phone_number ? normalizePhone(b.whatsapp_account.phone_number) : null,
+      b.template?.name ?? null, b.template?.language ?? null, b.failure_reason,
+      b.total_count, b.sent_count, b.failed_count, b.scheduled_at, b.created_at, b.updated_at, syncedAt]))
+
+  let recipients = 0
+  for (const b of all) {
+    if (!recipientsStale(b, stored.get(b.id))) continue
+    for await (const page of listBroadcastRecipients(apiKey, b.id)) {
+      const rows = page.map(r => {
+        const phone = r.phone_number ? normalizePhone(r.phone_number) : null
+        return [`${b.id}:${r.contact_id}`, b.id, r.contact_id, r.contact_name, phone, r.bsuid, r.status, r.wamid,
+          r.error?.code ?? null, r.error?.message ?? null, r.error?.provider_code ?? null,
+          r.sent_at, r.delivered_at, r.read_at, r.failed_at, r.created_at, phone ? customers.get(phone) ?? null : null, syncedAt]
+      })
+      await upsertChunked('kirimdev_broadcast_recipients',
+        ['id', 'broadcast_id', 'contact_id', 'contact_name', 'phone_number', 'bsuid', 'status', 'wamid',
+          'error_code', 'error_message', 'provider_code', 'sent_at', 'delivered_at', 'read_at', 'failed_at', 'created_at', 'customer_id', 'synced_at'],
+        'id',
+        'contact_name=excluded.contact_name, phone_number=excluded.phone_number, status=excluded.status, wamid=excluded.wamid, error_code=excluded.error_code, error_message=excluded.error_message, provider_code=excluded.provider_code, sent_at=excluded.sent_at, delivered_at=excluded.delivered_at, read_at=excluded.read_at, failed_at=excluded.failed_at, customer_id=COALESCE(excluded.customer_id, kirimdev_broadcast_recipients.customer_id), synced_at=excluded.synced_at',
+        rows)
+      recipients += rows.length
+    }
+    await d.execute('UPDATE kirimdev_broadcasts SET recipients_synced_at=$1 WHERE id=$2', [syncedAt, b.id])
+  }
+  return { broadcasts: all.length, recipients }
+}
+
 async function syncBrand(brand: Brand, apiKey: string): Promise<KirimdevBrandResult> {
   let accounts: KdAccount[]
   try {
     accounts = await listAccounts(apiKey)
     await syncAccounts(brand, accounts)
   } catch (e) {
-    return { brand, accounts: [], error: e instanceof Error ? e.message : String(e) }
+    return { brand, accounts: [], broadcasts: 0, broadcastRecipients: 0, error: e instanceof Error ? e.message : String(e), broadcastError: null }
   }
   const customers = await loadCustomerByPhone()
   const results: KirimdevAccountResult[] = []
@@ -231,13 +290,19 @@ async function syncBrand(brand: Brand, apiKey: string): Promise<KirimdevBrandRes
     }
     results.push(r)
   }
+  let broadcasts = 0, broadcastRecipients = 0, broadcastError: string | null = null
+  try {
+    ({ broadcasts, recipients: broadcastRecipients } = await syncBroadcasts(brand, apiKey, customers))
+  } catch (e) {
+    broadcastError = e instanceof Error ? e.message : String(e)
+  }
   // Inbound messages often carry only a bsuid, so the customer comes from the conversation instead.
   await getDB().execute(
     `UPDATE kirimdev_messages SET customer_id = (SELECT c.customer_id FROM kirimdev_conversations c WHERE c.id = kirimdev_messages.conversation_id)
      WHERE customer_id IS NULL AND brand=$1 AND conversation_id IN (SELECT id FROM kirimdev_conversations WHERE customer_id IS NOT NULL)`,
     [brand]
   )
-  return { brand, accounts: results, error: null }
+  return { brand, accounts: results, broadcasts, broadcastRecipients, error: null, broadcastError }
 }
 
 /** Syncs every brand that has a key. Concurrent callers share the run already in progress. */

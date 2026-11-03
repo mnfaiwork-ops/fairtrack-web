@@ -11,6 +11,8 @@ export interface KirimdevAccountStat {
   status: string | null
   messages: number
   conversations: number
+  broadcasts: number
+  broadcast_recipients: number
   last_run_at: string | null
   last_error: string | null
 }
@@ -20,6 +22,9 @@ export async function getKirimdevAccountStats(): Promise<KirimdevAccountStat[]> 
     `SELECT a.phone_number_id, a.brand, a.cs_name, a.phone_number, a.status,
             (SELECT COUNT(*) FROM kirimdev_messages m WHERE m.phone_number_id = a.phone_number_id) AS messages,
             (SELECT COUNT(*) FROM kirimdev_conversations c WHERE c.phone_number_id = a.phone_number_id) AS conversations,
+            (SELECT COUNT(*) FROM kirimdev_broadcasts b WHERE b.phone_number_id = a.phone_number_id) AS broadcasts,
+            (SELECT COUNT(*) FROM kirimdev_broadcast_recipients r JOIN kirimdev_broadcasts b ON b.id = r.broadcast_id
+              WHERE b.phone_number_id = a.phone_number_id) AS broadcast_recipients,
             s.last_run_at, s.last_error
      FROM kirimdev_accounts a
      LEFT JOIN kirimdev_sync_state s ON s.phone_number_id = a.phone_number_id AND s.resource = 'messages'
@@ -27,11 +32,13 @@ export async function getKirimdevAccountStats(): Promise<KirimdevAccountStat[]> 
   )
 }
 
-// A blast is an outbound message the matcher tied to a template. Times are stored as UTC ISO; reports run in WIB.
+// Blasts come from the kirimdev_blasts view (db.ts): broadcast recipients plus template sends found
+// among chat messages. Times are stored as UTC ISO; reports run in WIB. Pending and queued sends
+// have not left Kirimdev yet, so they are not blasts.
 const WIB = (alias = 'm') => `datetime(${alias}.created_at, '+7 hours')`
-const IS_BLAST = (alias = 'm') => `${alias}.direction = 'outbound' AND ${alias}.template_name IS NOT NULL AND ${alias}.status <> 'pending'`
+const IS_BLAST = (alias = 'm') => `${alias}.status NOT IN ('pending','queued')`
 const DELIVERED_OR_BETTER = `('sent','delivered','read')`
-const CAMPAIGN = `a.cs_name || ' - ' || m.template_name || ' ' || strftime('%d/%m/%Y', ${WIB()})`
+const CAMPAIGN = 'm.campaign'
 
 export type KirimdevStatus = 'read' | 'delivered' | 'sent' | 'failed'
 
@@ -50,7 +57,7 @@ function blastWhere(f: KirimdevFilters, params: unknown[], withStatus = true): s
   if (f.phoneNumberId) { params.push(f.phoneNumberId); conds.push(`m.phone_number_id = $${params.length}`) }
   if (f.dateFrom) { params.push(f.dateFrom); conds.push(`${WIB()} >= $${params.length}`) }
   if (f.dateTo) { params.push(f.dateTo); conds.push(`date(${WIB()}) <= $${params.length}`) }
-  if (f.template) { params.push(`%${f.template}%`); conds.push(`m.template_name LIKE $${params.length}`) }
+  if (f.template) { params.push(`%${f.template}%`); conds.push(`(m.template_name LIKE $${params.length} OR m.campaign LIKE $${params.length})`) }
   if (withStatus && f.status) { params.push(f.status); conds.push(`m.status = $${params.length}`) }
   return `WHERE ${conds.join(' AND ')}`
 }
@@ -71,16 +78,18 @@ export async function getKirimdevSummary(f: KirimdevFilters): Promise<KirimdevSu
        COALESCE(SUM(m.status IN ${DELIVERED_OR_BETTER}),0) AS terkirim,
        COALESCE(SUM(m.status = 'failed'),0) AS gagal,
        COALESCE(SUM(m.customer_id IS NOT NULL),0) AS cocok
-     FROM kirimdev_messages m ${blastWhere(f, params)}`,
+     FROM kirimdev_blasts m ${blastWhere(f, params)}`,
     params
   )
   return row ?? { total: 0, terkirim: 0, gagal: 0, cocok: 0 }
 }
 
 export interface KirimdevCampaignRow {
+  campaign_key: string
+  source: 'broadcast' | 'template'
   campaign: string
   cs_name: string
-  template_name: string
+  template_name: string | null
   category: string | null
   send_date: string
   total: number
@@ -94,17 +103,17 @@ export interface KirimdevCampaignRow {
 export async function getKirimdevCampaigns(f: KirimdevFilters): Promise<KirimdevCampaignRow[]> {
   const params: unknown[] = []
   return getDB().select<KirimdevCampaignRow[]>(
-    `SELECT ${CAMPAIGN} AS campaign, a.cs_name, m.template_name,
+    `SELECT m.campaign_key, m.source, ${CAMPAIGN} AS campaign, a.cs_name, m.template_name,
        (SELECT t.category FROM kirimdev_templates t WHERE t.phone_number_id = m.phone_number_id AND t.name = m.template_name LIMIT 1) AS category,
-       date(${WIB()}) AS send_date,
+       MIN(date(${WIB()})) AS send_date,
        COUNT(*) AS total,
        SUM(m.status = 'read') AS read, SUM(m.status = 'delivered') AS delivered,
        SUM(m.status = 'sent') AS sent, SUM(m.status = 'failed') AS failed,
        SUM(m.customer_id IS NOT NULL) AS matched
-     FROM kirimdev_messages m JOIN kirimdev_accounts a ON a.phone_number_id = m.phone_number_id
+     FROM kirimdev_blasts m JOIN kirimdev_accounts a ON a.phone_number_id = m.phone_number_id
      ${blastWhere(f, params)}
-     GROUP BY m.phone_number_id, m.template_name, send_date
-     ORDER BY send_date DESC, a.cs_name`,
+     GROUP BY m.campaign_key
+     ORDER BY MAX(m.created_at) DESC`,
     params
   )
 }
@@ -117,7 +126,7 @@ export async function getKirimdevReadByCs(f: KirimdevFilters): Promise<KirimdevR
     `SELECT a.cs_name AS cs, COUNT(*) AS total,
        SUM(m.status = 'read') AS read, SUM(m.status = 'delivered') AS delivered,
        SUM(m.status = 'sent') AS sent, SUM(m.status = 'failed') AS failed
-     FROM kirimdev_messages m JOIN kirimdev_accounts a ON a.phone_number_id = m.phone_number_id
+     FROM kirimdev_blasts m JOIN kirimdev_accounts a ON a.phone_number_id = m.phone_number_id
      ${blastWhere(f, params, false)}
      GROUP BY m.phone_number_id
      ORDER BY total DESC`,
@@ -133,6 +142,7 @@ export interface KirimdevBlastRow {
   customer_phone: string | null
   status: string
   error_code: string | null
+  error_message: string | null
   sent_at: string
   rfm_segment: string | null
   last_order_at: string | null
@@ -142,13 +152,42 @@ export async function getKirimdevBlastRows(f: KirimdevFilters): Promise<Kirimdev
   const params: unknown[] = []
   return getDB().select<KirimdevBlastRow[]>(
     `SELECT m.id, a.cs_name AS cs, ${CAMPAIGN} AS campaign, c.customer_name,
-       COALESCE(m.to_number, c.customer_phone) AS customer_phone, m.status, m.error_code,
+       COALESCE(m.to_number, c.customer_phone) AS customer_phone, m.status, m.error_code, m.error_message,
        ${WIB()} AS sent_at, c.rfm_segment, c.last_order_at
-     FROM kirimdev_messages m
+     FROM kirimdev_blasts m
      JOIN kirimdev_accounts a ON a.phone_number_id = m.phone_number_id
      LEFT JOIN customers c ON c.id = m.customer_id
      ${blastWhere(f, params)}
      ORDER BY m.created_at DESC`,
+    params
+  )
+}
+
+/** One row per recipient in the Everpro export layout, so the same scripts and sheets can read both. */
+export interface KirimdevEverproRow {
+  broadcast: string
+  from: string
+  to: string
+  status: string
+  reason: string
+  msg: string
+  created_at_wib: string
+}
+
+export async function getKirimdevEverproRows(f: KirimdevFilters): Promise<KirimdevEverproRow[]> {
+  const params: unknown[] = []
+  // Everpro calls "accepted by Meta, no receipt yet" success; it writes the literal NULL when there is no reason.
+  // A cell must not hold a line break: FT Lead's Everpro importer reads the file line by line.
+  return getDB().select<KirimdevEverproRow[]>(
+    `SELECT m.campaign AS broadcast, replace(replace(replace(COALESCE(a.phone_number, ''), '+', ''), ' ', ''), '-', '') AS "from", COALESCE(m.to_number, '') AS "to",
+       CASE m.status WHEN 'sent' THEN 'success' ELSE m.status END AS status,
+       COALESCE(m.error_message, m.error_code, 'NULL') AS reason,
+       COALESCE(replace(replace((SELECT t.content FROM kirimdev_templates t WHERE t.phone_number_id = m.phone_number_id AND t.name = m.template_name LIMIT 1),
+         char(13), ''), char(10), ' '), '') AS msg,
+       strftime('%d-%m-%Y %H:%M:%S', ${WIB()}) AS created_at_wib
+     FROM kirimdev_blasts m JOIN kirimdev_accounts a ON a.phone_number_id = m.phone_number_id
+     ${blastWhere(f, params)}
+     ORDER BY m.created_at, m.campaign`,
     params
   )
 }
@@ -171,12 +210,11 @@ export async function getKirimdevBlastedNotClosing(f: KirimdevFilters & { closin
   // A failed send never reached the customer, so it cannot be the blast they did not answer.
   return getDB().select<KirimdevNotClosingRow[]>(
     `SELECT c.customer_name, c.customer_phone, c.rfm_segment, MAX(${WIB()}) AS last_blast, c.last_closing_at,
-       (SELECT a2.cs_name || ' - ' || m2.template_name || ' ' || strftime('%d/%m/%Y', ${WIB('m2')})
-          FROM kirimdev_messages m2 JOIN kirimdev_accounts a2 ON a2.phone_number_id = m2.phone_number_id
+       (SELECT m2.campaign FROM kirimdev_blasts m2
           WHERE m2.customer_id = c.id AND ${IS_BLAST('m2')} AND m2.status IN ${DELIVERED_OR_BETTER} AND m2.brand = m.brand
           ORDER BY m2.created_at DESC LIMIT 1) AS campaign,
        CASE WHEN c.last_closing_at IS NULL THEN 'belum_pernah_beli' ELSE 'belum_closing_lagi' END AS status
-     FROM kirimdev_messages m JOIN customers c ON c.id = m.customer_id
+     FROM kirimdev_blasts m JOIN customers c ON c.id = m.customer_id
      ${where} AND m.status IN ${DELIVERED_OR_BETTER}
      GROUP BY c.id
      HAVING ${having.join(' AND ')}
@@ -205,7 +243,7 @@ export async function computeKirimdevRoas(p: { from: string, to: string, windowD
   const costRows = await d.select<{ category: string | null, cnt: number }[]>(
     `SELECT (SELECT t.category FROM kirimdev_templates t WHERE t.phone_number_id = m.phone_number_id AND t.name = m.template_name LIMIT 1) AS category,
             COUNT(*) AS cnt
-     FROM kirimdev_messages m
+     FROM kirimdev_blasts m
      WHERE ${IS_BLAST()} AND m.status IN ${DELIVERED_OR_BETTER} AND m.brand = $3
        AND ${WIB()} >= $1 AND ${WIB()} < date($2, '+1 day')
      GROUP BY category`,
@@ -222,12 +260,12 @@ export async function computeKirimdevRoas(p: { from: string, to: string, windowD
      FROM orders o
      WHERE o.status_fulfillment = 'complete' AND o.brand = $4
      AND EXISTS (
-       SELECT 1 FROM kirimdev_messages m
+       SELECT 1 FROM kirimdev_blasts m
        WHERE m.customer_id = o.customer_id AND m.brand = $4 AND ${IS_BLAST()} AND m.status IN ${DELIVERED_OR_BETTER}
          AND ${WIB()} <= o.order_at AND ${WIB()} >= date(o.order_at, '-' || $3 || ' days')
          AND ${WIB()} >= $1 AND ${WIB()} < date($2, '+1 day')
          AND m.created_at = (
-           SELECT MAX(m2.created_at) FROM kirimdev_messages m2
+           SELECT MAX(m2.created_at) FROM kirimdev_blasts m2
            WHERE m2.customer_id = o.customer_id AND m2.brand = $4 AND ${IS_BLAST('m2')} AND m2.status IN ${DELIVERED_OR_BETTER}
              AND ${WIB('m2')} <= o.order_at
          )
@@ -240,6 +278,6 @@ export async function computeKirimdevRoas(p: { from: string, to: string, windowD
 
 export async function getKirimdevDataRange(brand: BrandId): Promise<{ minDate: string | null, maxDate: string | null }> {
   const [row] = await getDB().select<{ minDate: string | null, maxDate: string | null }[]>(
-    `SELECT MIN(date(${WIB()})) AS minDate, MAX(date(${WIB()})) AS maxDate FROM kirimdev_messages m WHERE m.brand = $1`, [brand])
+    `SELECT MIN(date(${WIB()})) AS minDate, MAX(date(${WIB()})) AS maxDate FROM kirimdev_blasts m WHERE m.brand = $1`, [brand])
   return row ?? { minDate: null, maxDate: null }
 }

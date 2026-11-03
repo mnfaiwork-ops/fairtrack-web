@@ -110,33 +110,55 @@ export async function importStockFile(
   return persistSnapshot(brand, filePath.split(/[\\/]/).pop() ?? 'stock.xlsx', snapshotDate, rows, ignored)
 }
 
+function localToday(): string {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+// 11 parameters per row; 200 rows stays far below SQLite's bound-parameter limit.
+const SNAPSHOT_CHUNK = 200
+
 /** Write the parsed rows as one snapshot. Separated so it can be tested with an in-memory DB. */
 export async function persistSnapshot(
   brand: string, filename: string, snapshotDate: string | undefined,
   rows: ParsedStockRow[], ignored: number,
 ): Promise<StockImportResult> {
   const d = getDB()
-  const date = snapshotDate ?? new Date().toISOString().slice(0, 10)
+  // An emptied date input arrives as '' (not undefined), so `??` alone would store a blank date.
+  const date = snapshotDate || localToday()
 
-  await d.execute(
+  const inserted = await d.execute(
     `INSERT INTO stock_imports (brand, filename, snapshot_date, sku_count, ignored_count)
      VALUES ($1, $2, $3, $4, $5)`,
     [brand, filename, date, rows.length, ignored]
   )
-  const [{ id }] = await d.select<{ id: number }[]>(
-    `SELECT id FROM stock_imports WHERE brand = $1 ORDER BY id DESC LIMIT 1`, [brand]
-  )
+  const id = Number(inserted.lastInsertId)
 
-  for (const r of rows) {
-    await d.execute(
-      `INSERT INTO stock_snapshots
-        (snapshot_id, brand, sku, product_name, variation_label, variation_value,
-         warehouse, available, on_order, reserved, total)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-      [id, brand, r.sku, r.productName, r.variationLabel, r.variationValue,
-        r.warehouse, r.available, r.onOrder, r.reserved, r.total]
-    )
+  // Multi-row inserts, one execute() per chunk: tauri-plugin-sql cannot hold a BEGIN/COMMIT across
+  // calls (see rfm.ts), so a failed chunk removes the half-written snapshot instead.
+  try {
+    for (let start = 0; start < rows.length; start += SNAPSHOT_CHUNK) {
+      const part = rows.slice(start, start + SNAPSHOT_CHUNK)
+      const values: (string | number | null)[] = []
+      const placeholders = part.map(r => {
+        const base = values.length
+        values.push(id, brand, r.sku, r.productName, r.variationLabel, r.variationValue,
+          r.warehouse, r.available, r.onOrder, r.reserved, r.total)
+        return `(${Array.from({ length: 11 }, (_, i) => `$${base + i + 1}`).join(',')})`
+      })
+      await d.execute(
+        `INSERT INTO stock_snapshots
+          (snapshot_id, brand, sku, product_name, variation_label, variation_value,
+           warehouse, available, on_order, reserved, total)
+         VALUES ${placeholders.join(',')}`,
+        values
+      )
+    }
+  } catch (e) {
+    await d.execute(`DELETE FROM stock_snapshots WHERE snapshot_id = $1`, [id])
+    await d.execute(`DELETE FROM stock_imports WHERE id = $1`, [id])
+    throw e
   }
 
-  return { importedCount: rows.length, ignoredCount: ignored, snapshotId: Number(id), snapshotDate: date }
+  return { importedCount: rows.length, ignoredCount: ignored, snapshotId: id, snapshotDate: date }
 }
