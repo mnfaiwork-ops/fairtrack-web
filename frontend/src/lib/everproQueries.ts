@@ -1,11 +1,15 @@
 import { getDB } from './db'
 
-// everpro_blasts.created_at_wib is stored `DD-MM-YYYY HH:MM:SS`, not ISO — comparing/sorting it
-// as a raw string is wrong (lexicographic day-first order, and DatePicker filters pass ISO
-// `YYYY-MM-DD`). Reformats to a real datetime, same fix already applied in segmentEngine.ts/
-// blastListEngine.ts (as WIB_NORM) but missing from this file until now.
+// everpro_blasts.created_at_wib punya dua format: `DD-MM-YYYY HH:MM:SS` dan `YYYY-MM-DD HH:MM:SS`, jam
+// kadang satu digit. Desktop hanya membaca yang pertama, jadi baris format kedua hilang dari filter
+// tanggal dan "belum closing". Web membaca keduanya lewat fungsi Postgres everpro_wib.
 function wibNorm(col: string): string {
-  return `datetime(substr(${col},7,4)||'-'||substr(${col},4,2)||'-'||substr(${col},1,2)||' '||substr(${col},12))`
+  return `to_char(everpro_wib(${col}), 'YYYY-MM-DD HH24:MI:SS')`
+}
+
+// Waktu yang tampil di tabel dan export: satu format untuk semua baris.
+function wibDisplay(col: string): string {
+  return `COALESCE(to_char(everpro_wib(${col}), 'DD-MM-YYYY HH24:MI:SS'), ${col})`
 }
 
 export interface EverproBlastRow {
@@ -52,7 +56,7 @@ export async function getEverproBlasts(filters: EverproFilters = {}): Promise<Ev
   const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
 
   return d.select<EverproBlastRow[]>(
-    `SELECT b.id, b.broadcast_name, c.customer_name, b.to_number as customer_phone, b.blast_status, b.created_at_wib,
+    `SELECT b.id, b.broadcast_name, c.customer_name, b.to_number as customer_phone, b.blast_status, ${wibDisplay('b.created_at_wib')} AS created_at_wib,
       COALESCE(
         (SELECT o.cs_retention_name FROM orders o WHERE o.customer_id=b.customer_id AND o.brand=c.brand AND o.cs_retention_name IS NOT NULL ORDER BY o.order_at DESC LIMIT 1),
         (SELECT m.cs_retention_name FROM orders o JOIN cs_new_mappings m ON m.cs_new_name=o.cs_new_name AND m.is_active=1
@@ -61,7 +65,7 @@ export async function getEverproBlasts(filters: EverproFilters = {}): Promise<Ev
       c.rfm_segment, c.last_order_at, c.total_orders, c.total_spend
      FROM everpro_blasts b LEFT JOIN customers c ON c.id = b.customer_id
      ${whereClause}
-     ORDER BY ${wibNorm('b.created_at_wib')} DESC
+     ORDER BY ${wibNorm('b.created_at_wib')} DESC NULLS LAST
      LIMIT 500`,
     params
   )
@@ -145,7 +149,7 @@ export async function getBlastedNotClosing(filters: BelumClosingFilters = {}): P
       MAX(${wibNorm('b.created_at_wib')}) as last_blast, c.last_closing_at,
       (SELECT b2.broadcast_name FROM everpro_blasts b2
         WHERE b2.customer_id=c.id AND ${subqueryClause}
-        ORDER BY ${wibNorm('b2.created_at_wib')} DESC LIMIT 1) as broadcast_name,
+        ORDER BY ${wibNorm('b2.created_at_wib')} DESC NULLS LAST LIMIT 1) as broadcast_name,
       CASE WHEN c.last_closing_at IS NULL THEN 'belum_pernah_beli' ELSE 'belum_closing_lagi' END as status
      FROM customers c
      JOIN everpro_blasts b ON b.customer_id = c.id AND ${joinClause}
@@ -250,10 +254,10 @@ export async function getReadStatusRows(filters: ReadStatusFilters = {}): Promis
   const where = readStatusWhere(filters, params, true)
   return d.select<ReadStatusRow[]>(
     `SELECT b.id, ${CS_PREFIX_EXPR} as cs, b.broadcast_name, c.customer_name, b.to_number as customer_phone,
-      b.blast_status, b.created_at_wib, c.rfm_segment, c.last_order_at
+      b.blast_status, ${wibDisplay('b.created_at_wib')} AS created_at_wib, c.rfm_segment, c.last_order_at
      FROM everpro_blasts b LEFT JOIN customers c ON c.id = b.customer_id
      ${where}
-     ORDER BY ${wibNorm('b.created_at_wib')} DESC`,
+     ORDER BY ${wibNorm('b.created_at_wib')} DESC NULLS LAST`,
     params
   )
 }

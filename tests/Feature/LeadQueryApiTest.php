@@ -42,6 +42,21 @@ class LeadQueryApiTest extends TestCase
         $this->query('SELECT o.order_id FROM orders o ORDER BY o.rowid DESC LIMIT 1')->assertOk()->assertJsonPath('rows', [['order_id' => 'B']]);
     }
 
+    public function test_tanggal_everpro_dua_format_terbaca_lewat_gateway(): void
+    {
+        DB::table('everpro_blasts')->insert([
+            ['to_number' => '1', 'broadcast_name' => 'A', 'created_at_wib' => '07-10-2026 8:00:10'],
+            ['to_number' => '2', 'broadcast_name' => 'B', 'created_at_wib' => '2026-10-08 09:00:00'],
+            ['to_number' => '3', 'broadcast_name' => 'C', 'created_at_wib' => ''],
+        ]);
+        $norm = "to_char(everpro_wib(created_at_wib), 'YYYY-MM-DD HH24:MI:SS')";
+
+        $this->query("SELECT broadcast_name FROM everpro_blasts WHERE date({$norm}) >= $1 AND {$norm} >= $1 ORDER BY {$norm} DESC NULLS LAST", ['2026-10-07'])
+            ->assertOk()->assertJsonPath('rows', [['broadcast_name' => 'B'], ['broadcast_name' => 'A']]);
+        $this->query("SELECT COALESCE(to_char(everpro_wib(created_at_wib), 'DD-MM-YYYY HH24:MI:SS'), created_at_wib) AS t FROM everpro_blasts WHERE broadcast_name = $1", ['B'])
+            ->assertOk()->assertJsonPath('rows', [['t' => '08-10-2026 09:00:00']]);
+    }
+
     public function test_hasil_berbentuk_seperti_sqlite(): void
     {
         $id = DB::table('orders')->insertGetId([
