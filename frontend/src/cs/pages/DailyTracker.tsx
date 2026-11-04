@@ -29,6 +29,7 @@ const SOURCE_LABEL: Record<TrackerEntry['source'], string> = {
   manual: 'Manual',
   onboarding: 'Onboarding',
   follow_up: 'Follow Up',
+  todo: 'To Do',
 }
 
 function EntryTable({ entries, onEdit, onDelete }: {

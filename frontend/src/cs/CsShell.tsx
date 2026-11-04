@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { NavLink, Route, Routes, useLocation } from 'react-router-dom'
-import { ChevronLeft, ChevronRight, ClipboardList, LogOut, MessageCircle, Moon, Repeat, Sun, UserCheck, type LucideIcon } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ClipboardList, ListTodo, LogOut, MessageCircle, Moon, Repeat, Sun, UserCheck, type LucideIcon } from 'lucide-react'
 import { clearSession, getCurrentUser } from '../lib/db'
 import { getActiveBrand, subscribeActiveBrand } from '../lib/brandStore'
 import { FairTrackLogo } from '../components/FairTrackLogo'
@@ -8,6 +8,7 @@ import PageErrorBoundary from '../components/PageErrorBoundary'
 import DailyTracker from './pages/DailyTracker'
 import Onboarding from './pages/Onboarding'
 import FollowUp from './pages/FollowUp'
+import ToDo from './pages/ToDo'
 import { getActivityCountForDate, todayStr } from './lib/trackerQueries'
 import { getScheduleCounts } from './lib/scheduleQueries'
 
@@ -15,6 +16,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/onboarding': 'Onboarding',
   '/follow-up': 'Follow Up',
   '/daily-tracker': 'Daily Tracker',
+  '/todo': 'To Do',
 }
 
 interface NavItem { to: string, label: string, icon: LucideIcon, badge?: { text: string, bg: string } | null }
@@ -65,6 +67,7 @@ export default function CsShell({ onLogout, onSwitchWorkspace }: { onLogout: () 
         ? { text: String(trackerCount), bg: 'var(--color-success)' }
         : new Date().getHours() >= 9 ? { text: '!', bg: 'var(--color-danger)' } : null,
     },
+    { to: '/todo', label: 'To Do', icon: ListTodo },
   ]
   const pageTitle = PAGE_TITLES[location.pathname] ?? 'Daily Tracker'
 
@@ -160,6 +163,7 @@ export default function CsShell({ onLogout, onSwitchWorkspace }: { onLogout: () 
               <Routes>
                 <Route path="/onboarding" element={<Onboarding />} />
                 <Route path="/follow-up" element={<FollowUp />} />
+                <Route path="/todo" element={<ToDo />} />
                 <Route path="*" element={<DailyTracker />} />
               </Routes>
             </PageErrorBoundary>

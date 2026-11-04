@@ -74,6 +74,8 @@ class FairtrackSchemaTest extends TestCase
             'onboarding->users',
             'onboarding->users',
             'stock_snapshots->stock_imports',
+            'todo_customers->users',
+            'todos->users',
             'todos->users',
             'user_preferences->users',
         ], $fks);

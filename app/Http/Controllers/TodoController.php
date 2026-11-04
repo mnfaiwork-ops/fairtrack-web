@@ -1,0 +1,241 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Cs\CsScope;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+
+/** To Do sisi CS (todosQueries.ts + todoImport.ts FT CS). Tiap akun hanya To Do miliknya. */
+class TodoController extends Controller
+{
+    private const STATUSES = ['belum', 'dalam_proses', 'selesai'];
+
+    private const PRIORITIES = ['rendah', 'sedang', 'tinggi'];
+
+    public function index(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'status' => ['nullable', Rule::in(self::STATUSES)],
+            'priority' => ['nullable', Rule::in(self::PRIORITIES)],
+            'brand' => ['nullable', 'in:amura,reglow'],
+            'page' => ['nullable', 'integer', 'min:0'],
+            'page_size' => ['nullable', 'integer', 'min:1', 'max:5000'],
+        ]);
+        $query = DB::table('todos as t')->where('t.user_id', $request->user()->id);
+        foreach (['status', 'priority', 'brand'] as $col) {
+            if (! empty($data[$col])) {
+                $query->where("t.{$col}", $data[$col]);
+            }
+        }
+        $total = (clone $query)->count();
+        $size = $data['page_size'] ?? 50;
+
+        $rows = $query
+            ->selectRaw("t.id, t.title, t.description, t.source_segment, t.deadline, t.priority, t.status, t.brand,
+                to_char(t.created_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI:SS') AS created_at,
+                (SELECT count(*) FROM todo_customers tc WHERE tc.todo_id = t.id) AS customer_count")
+            ->orderByRaw('t.deadline IS NULL, t.deadline ASC, t.created_at DESC, t.id DESC')
+            ->limit($size)->offset(($data['page'] ?? 0) * $size)
+            ->get();
+
+        return response()->json(['rows' => $rows, 'total' => $total]);
+    }
+
+    public function customers(Request $request, int $todo): JsonResponse
+    {
+        $this->ownedTodo($request, $todo);
+
+        $rows = DB::table('todo_customers as tc')->join('customers as c', 'c.id', '=', 'tc.customer_id')
+            ->where('tc.todo_id', $todo)
+            ->selectRaw("tc.id, tc.todo_id, tc.customer_id, tc.note, tc.status, tc.channel,
+                to_char(tc.contacted_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI:SS') AS contacted_at,
+                c.customer_name, c.customer_phone, c.rfm_segment, c.total_orders,
+                to_char(c.last_followup_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI:SS') AS global_last_followup_at,
+                c.last_followup_channel AS global_last_followup_channel")
+            ->orderBy('c.customer_name')->orderBy('tc.id')->get();
+
+        $history = $this->productHistory($rows->pluck('customer_id')->unique()->all());
+        foreach ($rows as $row) {
+            $row->product_history = $history[$row->customer_id] ?? null;
+        }
+
+        return response()->json(['rows' => $rows]);
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'title' => ['required', 'string', 'max:500'],
+            'description' => ['present', 'nullable', 'string', 'max:5000'],
+            'deadline' => ['present', 'nullable', 'date_format:Y-m-d'],
+            'priority' => ['required', Rule::in(self::PRIORITIES)],
+            'brand' => ['present', 'nullable', 'in:amura,reglow'],
+            'source_segment' => ['present', 'nullable', 'string', 'max:500'],
+            'customer_ids' => ['required', 'array', 'min:1', 'max:5000'],
+            'customer_ids.*' => ['integer'],
+        ]);
+        $ids = array_values(array_unique($data['customer_ids']));
+        abort_if(DB::table('customers')->whereIn('id', $ids)->count() !== count($ids), 422, 'Ada customer yang tidak ditemukan');
+        unset($data['customer_ids']);
+
+        return response()->json(['id' => $this->createTodo($request, $data, $ids)], 201);
+    }
+
+    public function updateStatus(Request $request, int $todo): JsonResponse
+    {
+        $data = $request->validate(['status' => ['required', Rule::in(self::STATUSES)]]);
+        $this->ownedTodo($request, $todo);
+        DB::table('todos')->where('id', $todo)->update([
+            'status' => $data['status'], 'updated_at' => Carbon::now(), 'updated_by' => $request->user()->id,
+        ]);
+
+        return response()->json(['id' => $todo]);
+    }
+
+    public function addContact(Request $request, int $todoCustomer): JsonResponse
+    {
+        $data = $request->validate([
+            'channel' => ['required', Rule::in(TrackerController::CHANNELS)],
+            'status' => ['required', Rule::in(TrackerController::STATUSES)],
+            'note' => ['present', 'nullable', 'string', 'max:5000'],
+        ]);
+        $row = DB::table('todo_customers as tc')->join('todos as t', 't.id', '=', 'tc.todo_id')
+            ->where('tc.id', $todoCustomer)->where('t.user_id', $request->user()->id)
+            ->first(['tc.id', 'tc.customer_id']);
+        abort_unless($row, 404);
+        $now = Carbon::now();
+
+        DB::transaction(function () use ($row, $data, $now, $request) {
+            DB::table('todo_customers')->where('id', $row->id)->update([
+                ...$data, 'contacted_at' => $now, 'contacted_by' => $request->user()->id,
+            ]);
+            DB::table('customers')->where('id', $row->customer_id)->update([
+                'last_followup_at' => $now, 'last_followup_channel' => $data['channel'],
+                ...($data['status'] === 'closing' ? ['last_closing_at' => $now] : []),
+            ]);
+        });
+
+        return response()->json(['id' => $row->id]);
+    }
+
+    /**
+     * File To Do dari Lead. Harga SKU, target CS, dan blast Kirimdev di file itu tidak dipakai: di web
+     * datanya sudah satu DB. File tanpa daftar pelanggan ditolak, karena mesin segmen ada di klien Lead.
+     */
+    public function import(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'export_id' => ['required', 'string', 'max:200'],
+            'title' => ['required', 'string', 'max:500'],
+            'description' => ['present', 'nullable', 'string'],
+            'deadline' => ['required', 'string', 'max:30'],
+            'priority' => ['required', Rule::in(self::PRIORITIES)],
+            'brand' => ['required', 'in:amura,reglow'],
+            'customers' => ['required', 'array', 'min:1', 'max:50000'],
+        ]);
+        $user = $request->user();
+        abort_if(
+            DB::table('todos')->where('user_id', $user->id)->where('import_uid', $data['export_id'])->exists(),
+            422, 'File ini sudah pernah diimport'
+        );
+
+        $ids = DB::transaction(function () use ($data) {
+            return $this->customerIds($data['customers'], $data['brand']);
+        });
+        abort_if(! $ids, 422, 'Tidak ada pelanggan bernomor HP di file ini');
+
+        $todoId = $this->createTodo($request, [
+            'title' => $data['title'], 'description' => $data['description'], 'deadline' => $data['deadline'],
+            'priority' => $data['priority'], 'brand' => $data['brand'], 'source_segment' => $data['title'],
+            'import_uid' => $data['export_id'],
+        ], $ids);
+
+        return response()->json(['todoId' => $todoId, 'matchedCount' => count($ids)], 201);
+    }
+
+    private function createTodo(Request $request, array $fields, array $customerIds): int
+    {
+        $user = $request->user();
+
+        return DB::transaction(function () use ($fields, $customerIds, $user) {
+            $id = DB::table('todos')->insertGetId([...$fields, 'user_id' => $user->id, 'cs_name' => CsScope::name($user)]);
+            foreach (array_chunk($customerIds, 500) as $chunk) {
+                DB::table('todo_customers')->insert(array_map(fn ($c) => ['todo_id' => $id, 'customer_id' => $c], $chunk));
+            }
+
+            return $id;
+        });
+    }
+
+    /** Customer per nomor HP (format bebas), yang belum ada dibuat. Satu id per nomor. */
+    private function customerIds(array $customers, string $brand): array
+    {
+        $byKey = [];
+        foreach ($customers as $c) {
+            $key = self::phoneKey((string) ($c['customer_phone'] ?? ''));
+            if ($key !== '' && ! isset($byKey[$key])) {
+                $byKey[$key] = $c;
+            }
+        }
+        $found = [];
+        foreach (array_chunk(array_keys($byKey), 500) as $keys) {
+            $variants = array_merge(...array_map(fn ($k) => ["0{$k}", "62{$k}", "+62{$k}", $k], $keys));
+            foreach (DB::table('customers')->whereIn('customer_phone', $variants)->orderByDesc('id')->get(['id', 'customer_phone']) as $row) {
+                $found[self::phoneKey($row->customer_phone)] = $row->id;
+            }
+        }
+        foreach ($byKey as $key => $c) {
+            $found[$key] ??= DB::table('customers')->insertGetId([
+                'customer_name' => $c['customer_name'] ?? null, 'customer_phone' => $c['customer_phone'],
+                'customer_address' => $c['customer_address'] ?? null, 'customer_district' => $c['customer_district'] ?? null,
+                'brand' => $c['brand'] ?? $brand, 'rfm_segment' => $c['rfm_segment'] ?? null,
+            ]);
+        }
+
+        return array_values(array_unique(array_map(fn ($k) => $found[$k], array_keys($byKey))));
+    }
+
+    /** Nomor tanpa awalan 0, 62, atau +62. */
+    private static function phoneKey(string $phone): string
+    {
+        $digits = preg_replace('/\D/', '', $phone);
+
+        return preg_replace('/^(62|0)/', '', $digits);
+    }
+
+    /** @return array<int, string> SKU unik per customer, terbaru dulu */
+    private function productHistory(array $customerIds): array
+    {
+        $result = [];
+        foreach (array_chunk($customerIds, 1000) as $chunk) {
+            $rows = DB::table('orders')->whereIn('customer_id', $chunk)->whereNotNull('product_summary')
+                ->whereRaw("COALESCE(status_order, '') NOT IN ('cancelled','returned')")
+                ->whereRaw("COALESCE(status_fulfillment, '') NOT IN ('cancelled','request_cancel','request_return')")
+                ->orderByDesc('order_at')->get(['customer_id', 'product_summary']);
+            $seen = [];
+            foreach ($rows as $row) {
+                foreach (explode(',', $row->product_summary) as $item) {
+                    $parts = preg_split('/\s+/', trim($item));
+                    $sku = trim(implode(' ', array_slice($parts, 1)));
+                    if ($sku !== '') {
+                        $seen[$row->customer_id][$sku] = true;
+                    }
+                }
+            }
+            foreach ($seen as $customer => $skus) {
+                $result[$customer] = implode(', ', array_keys($skus));
+            }
+        }
+
+        return $result;
+    }
+
+    private function ownedTodo(Request $request, int $todo): void
+    {
+        abort_unless(DB::table('todos')->where('id', $todo)->where('user_id', $request->user()->id)->exists(), 404);
+    }
+}

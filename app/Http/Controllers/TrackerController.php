@@ -44,8 +44,13 @@ class TrackerController extends Controller
               WHERE dt.user_id = ? AND dt.track_date = ?
              UNION ALL {$schedule('onboarding', 'onboarding')}
              UNION ALL {$schedule('follow_ups', 'follow_up')}
+             UNION ALL SELECT tc.id, 'todo', ?, tc.customer_id, c.customer_name, c.customer_phone, tc.channel, tc.status, tc.note,
+                {$wib('tc.contacted_at')}, c.rfm_segment, tc.contacted_at
+              FROM todo_customers tc JOIN customers c ON c.id = tc.customer_id
+              WHERE tc.contacted_by = ? AND tc.status IS NOT NULL
+                AND to_char(tc.contacted_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD') = ?
              ORDER BY sort_at DESC, id DESC",
-            [$user, $data['date'], $data['date'], $user, $data['date'], $data['date'], $user, $data['date']]
+            [$user, $data['date'], $data['date'], $user, $data['date'], $data['date'], $user, $data['date'], $data['date'], $user, $data['date']]
         );
 
         return response()->json(['entries' => $rows]);
@@ -55,16 +60,16 @@ class TrackerController extends Controller
     {
         $data = $request->validate([
             'q' => ['required', 'string', 'max:100'],
-            'brand' => ['required', 'in:amura,reglow'],
+            'brand' => ['nullable', 'in:amura,reglow'],
         ]);
         $like = '%'.addcslashes(trim($data['q']), '\\%_').'%';
 
         $rows = DB::table('customers')
-            ->where('brand', $data['brand'])
+            ->when($data['brand'] ?? null, fn ($q, $brand) => $q->where('brand', $brand))
             ->where(fn ($q) => $q->where('customer_name', 'ilike', $like)->orWhere('customer_phone', 'like', $like))
             ->orderBy('customer_name')
             ->limit(10)
-            ->get(['id', 'customer_name', 'customer_phone', 'rfm_segment']);
+            ->get(['id', 'customer_name', 'customer_phone', 'rfm_segment', 'brand', 'total_orders', 'total_spend']);
 
         return response()->json(['customers' => $rows]);
     }

@@ -7,6 +7,7 @@ use App\Http\Controllers\LeadShellController;
 use App\Http\Controllers\PreferenceController;
 use App\Http\Controllers\ScheduleController;
 use App\Http\Controllers\SyncController;
+use App\Http\Controllers\TodoController;
 use App\Http\Controllers\TrackerController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
@@ -18,6 +19,8 @@ use Illuminate\Support\Facades\Route;
 Route::pattern('user', '[0-9]+');
 Route::pattern('entry', '[0-9]+');
 Route::pattern('scheduleTable', 'onboarding|follow_ups');
+Route::pattern('todo', '[0-9]+');
+Route::pattern('todoCustomer', '[0-9]+');
 
 Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:login');
 
@@ -53,6 +56,13 @@ Route::middleware(['role:cs', 'password.changed'])->group(function () {
     Route::get('/schedules/{scheduleTable}/counts', [ScheduleController::class, 'counts']);
     Route::post('/schedules/{scheduleTable}/done', [ScheduleController::class, 'markDone']);
     Route::post('/schedules/{scheduleTable}/skip', [ScheduleController::class, 'skip']);
+
+    Route::get('/todos', [TodoController::class, 'index']);
+    Route::post('/todos', [TodoController::class, 'store']);
+    Route::post('/todos/import', [TodoController::class, 'import']);
+    Route::get('/todos/{todo}/customers', [TodoController::class, 'customers']);
+    Route::put('/todos/{todo}/status', [TodoController::class, 'updateStatus']);
+    Route::post('/todo-customers/{todoCustomer}/contact', [TodoController::class, 'addContact']);
 });
 
 Route::middleware(['role:admin', 'password.changed'])->group(function () {
