@@ -1,7 +1,6 @@
 // Padanan trackerQueries.ts FT CS, nama fungsinya sama supaya halaman tetap identik. Beda: data lewat
-// endpoint /api/tracker, dan hanya baris manual milik akun yang login. Enam sumber lain di feed
-// desktop (onboarding, follow up, todo, return alert, everpro, cltv) belum mencatat CS yang
-// mengerjakan, jadi belum bisa dibatasi per akun; masuk bersama penulisannya di Fase 3 berikutnya.
+// endpoint /api/tracker dan hanya aktivitas akun yang login. Sumber lain di feed desktop bertambah
+// saat penulisannya dipindah ke server, karena baru saat itu tercatat CS yang mengerjakan.
 import { api, qs } from '../../web/api'
 import { getActiveBrand } from '../../lib/brandStore'
 
@@ -9,7 +8,7 @@ export type TrackerStatus =
   | 'closing' | 'konsultasi' | 'follow_up_resi' | 'follow_up_promo' | 'janji_transfer'
   | 'tidak_respon' | 'komplain_retur' | 'lain_lain'
 
-export type TrackerSource = 'manual'
+export type TrackerSource = 'manual' | 'onboarding' | 'follow_up'
 
 export interface TrackerEntry {
   id: string
@@ -48,10 +47,10 @@ export function todayStr(): string {
 }
 
 export async function getEntriesByDate(date: string): Promise<TrackerEntry[]> {
-  const { entries } = await api.get<{ entries: (Omit<TrackerEntry, 'id' | 'raw_id' | 'source'> & { id: number })[] }>(
+  const { entries } = await api.get<{ entries: (Omit<TrackerEntry, 'id' | 'raw_id'> & { id: number })[] }>(
     `/tracker/entries${qs({ date })}`
   )
-  return entries.map(e => ({ ...e, id: `manual-${e.id}`, raw_id: e.id, source: 'manual' }))
+  return entries.map(e => ({ ...e, id: `${e.source}-${e.id}`, raw_id: e.id }))
 }
 
 export async function getTodayEntries(): Promise<TrackerEntry[]> {

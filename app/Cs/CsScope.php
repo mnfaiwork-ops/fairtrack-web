@@ -1,0 +1,42 @@
+<?php
+
+namespace App\Cs;
+
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Order milik seorang CS: dia CS retensinya, atau CS New order itu ada di daftarnya pada hari bisnis
+ * order tersebut (csNewScope.ts FT CS). Hari bisnis berakhir 14.00 WIB; Minggu pindah ke Senin.
+ */
+class CsScope
+{
+    public static function name(User $user): string
+    {
+        return $user->display_name ?: $user->username;
+    }
+
+    /** @return array{0:string, 1:list<string>} predikat SQL atas orders beralias $o + binding-nya */
+    public static function orders(User $user, string $o = 'o'): array
+    {
+        $shifted = "(({$o}.order_at AT TIME ZONE 'Asia/Jakarta') + interval '10 hours')::date";
+        $day = "to_char({$shifted} + CASE WHEN extract(dow FROM {$shifted}) = 0 THEN 1 ELSE 0 END, 'YYYY-MM-DD')";
+        $name = self::name($user);
+
+        // Nama dimasukkan langsung sebagai daftar supaya Postgres memakai indeks, bukan memindai orders.
+        $names = DB::table('cs_new_list')->where('is_active', true)->where('cs_retention_name', $name)
+            ->selectRaw('DISTINCT lower(trim(cs_new_name)) AS n')->pluck('n')->all();
+        if (! $names) {
+            return ["{$o}.cs_retention_name = ?", [$name]];
+        }
+        $marks = implode(',', array_fill(0, count($names), '?'));
+
+        return ["({$o}.cs_retention_name = ? OR (lower(trim({$o}.cs_new_name)) IN ({$marks}) AND EXISTS (
+            SELECT 1 FROM cs_new_list l
+             WHERE l.is_active AND l.cs_retention_name = ?
+               AND lower(trim(l.cs_new_name)) = lower(trim({$o}.cs_new_name))
+               AND (l.brand IS NULL OR l.brand = 'both' OR l.brand = {$o}.brand)
+               AND (l.valid_from IS NULL OR {$day} >= l.valid_from)
+               AND (l.valid_until IS NULL OR {$day} <= l.valid_until))))", [$name, ...$names, $name]];
+    }
+}

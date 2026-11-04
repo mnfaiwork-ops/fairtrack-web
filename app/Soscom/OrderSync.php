@@ -2,6 +2,7 @@
 
 namespace App\Soscom;
 
+use App\Cs\ScheduleGenerator;
 use App\Support\CustomerStats;
 use Illuminate\Support\Facades\DB;
 
@@ -11,14 +12,14 @@ use Illuminate\Support\Facades\DB;
  * status/resi/catatan/alasan retur, order baru ikut membuat atau menautkan customer lewat no. HP,
  * lalu alert retur per tahap dan statistik customer yang tersentuh dihitung ulang.
  *
- * Belum di sini: RFM, CLTV, dan jadwal onboarding/follow-up untuk order baru (belum diport).
+ * Jadwal CP1-CP3 order ikut dibuat di sini. Belum di sini: RFM dan CLTV (belum diport).
  */
 class OrderSync
 {
     /** Kolom order lama yang boleh berubah saat ditarik ulang. */
     private const MUTABLE = ['status_order', 'status_fulfillment', 'awb', 'note', 'reason_return'];
 
-    public function __construct(private OrderMapper $mapper)
+    public function __construct(private OrderMapper $mapper, private ScheduleGenerator $schedule)
     {
     }
 
@@ -58,6 +59,9 @@ class OrderSync
 
                 if ($customerId !== null) {
                     $touched[$customerId] = true;
+                }
+                if ($isNewOrChanged) {
+                    $this->schedule->forOrder($orderRowId);
                 }
                 $category = $this->returnCategory($o['status_order'], $o['status_fulfillment']);
                 if ($category && $isNewOrChanged && $this->upsertReturnAlert($orderRowId, $customerId, $category, $o['reason_return'])) {

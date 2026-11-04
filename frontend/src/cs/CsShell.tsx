@@ -1,12 +1,23 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { NavLink, Route, Routes, useLocation } from 'react-router-dom'
-import { ChevronLeft, ChevronRight, ClipboardList, LogOut, Moon, Repeat, Sun } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ClipboardList, LogOut, MessageCircle, Moon, Repeat, Sun, UserCheck, type LucideIcon } from 'lucide-react'
 import { clearSession, getCurrentUser } from '../lib/db'
 import { getActiveBrand, subscribeActiveBrand } from '../lib/brandStore'
 import { FairTrackLogo } from '../components/FairTrackLogo'
 import PageErrorBoundary from '../components/PageErrorBoundary'
 import DailyTracker from './pages/DailyTracker'
+import Onboarding from './pages/Onboarding'
+import FollowUp from './pages/FollowUp'
 import { getActivityCountForDate, todayStr } from './lib/trackerQueries'
+import { getScheduleCounts } from './lib/scheduleQueries'
+
+const PAGE_TITLES: Record<string, string> = {
+  '/onboarding': 'Onboarding',
+  '/follow-up': 'Follow Up',
+  '/daily-tracker': 'Daily Tracker',
+}
+
+interface NavItem { to: string, label: string, icon: LucideIcon, badge?: { text: string, bg: string } | null }
 
 const BRAND_LABELS: Record<string, string> = { amura: 'Amura', reglow: 'Reglow' }
 const WS_COLOR: Record<string, { solid: string, subtle: string }> = {
@@ -19,6 +30,8 @@ export default function CsShell({ onLogout, onSwitchWorkspace }: { onLogout: () 
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const [dark, setDark] = useState(false)
   const [trackerCount, setTrackerCount] = useState(0)
+  const [onboardingCount, setOnboardingCount] = useState(0)
+  const [followUpCount, setFollowUpCount] = useState(0)
   const location = useLocation()
   const activeBrand = useSyncExternalStore(subscribeActiveBrand, getActiveBrand)
   const user = getCurrentUser()
@@ -27,8 +40,11 @@ export default function CsShell({ onLogout, onSwitchWorkspace }: { onLogout: () 
   const initials = displayName.split(' ').map(p => p[0]).slice(0, 2).join('').toUpperCase() || 'CS'
 
   useEffect(() => {
-    getActivityCountForDate(todayStr()).then(setTrackerCount).catch(console.error)
-  }, [location.pathname])
+    const today = todayStr()
+    getActivityCountForDate(today).then(setTrackerCount).catch(console.error)
+    getScheduleCounts('onboarding', { statuses: ['belum'], dateTo: today }).then(c => setOnboardingCount(c.all)).catch(console.error)
+    getScheduleCounts('follow_ups', { statuses: ['belum'], dateTo: today }).then(c => setFollowUpCount(c.all)).catch(console.error)
+  }, [location.pathname, activeBrand])
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark)
@@ -39,9 +55,18 @@ export default function CsShell({ onLogout, onSwitchWorkspace }: { onLogout: () 
     onLogout()
   }
 
-  const badge = trackerCount > 0
-    ? { text: String(trackerCount), bg: 'var(--color-success)' }
-    : new Date().getHours() >= 9 ? { text: '!', bg: 'var(--color-danger)' } : null
+  const countBadge = (n: number) => n > 0 ? { text: n > 99 ? '99+' : String(n), bg: 'var(--color-danger)' } : null
+  const navItems: NavItem[] = [
+    { to: '/onboarding', label: 'Onboarding', icon: UserCheck, badge: countBadge(onboardingCount) },
+    { to: '/follow-up', label: 'Follow Up', icon: MessageCircle, badge: countBadge(followUpCount) },
+    {
+      to: '/daily-tracker', label: 'Daily Tracker', icon: ClipboardList,
+      badge: trackerCount > 0
+        ? { text: String(trackerCount), bg: 'var(--color-success)' }
+        : new Date().getHours() >= 9 ? { text: '!', bg: 'var(--color-danger)' } : null,
+    },
+  ]
+  const pageTitle = PAGE_TITLES[location.pathname] ?? 'Daily Tracker'
 
   return (
     <div style={{ display: 'flex', height: '100%', width: '100%' }}>
@@ -65,22 +90,27 @@ export default function CsShell({ onLogout, onSwitchWorkspace }: { onLogout: () 
         </button>
 
         <nav style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', padding: '12px 10px', display: 'flex', flexDirection: 'column', gap: 3 }}>
-          <NavLink to="/daily-tracker" title="Daily Tracker" style={({ isActive }) => ({
-            display: 'flex', alignItems: 'center', gap: 11, height: 38, padding: '0 11px',
-            borderRadius: 9, textDecoration: 'none', cursor: 'pointer', flexShrink: 0,
-            background: isActive ? 'var(--color-primary-subtle)' : 'transparent',
-            color: isActive ? 'var(--color-primary)' : 'var(--color-text-secondary)',
-            fontWeight: isActive ? 600 : 500, fontSize: 13,
-          })}>
-            <span style={{ display: 'flex', flexShrink: 0 }}><ClipboardList size={17} /></span>
-            {sidebarOpen && <span style={{ flex: 1, textAlign: 'left', whiteSpace: 'nowrap', overflow: 'hidden' }}>Daily Tracker</span>}
-            {sidebarOpen && badge && (
-              <span style={{
-                minWidth: 18, height: 18, borderRadius: 9, padding: '0 5px', fontSize: 11, fontWeight: 700,
-                display: 'flex', alignItems: 'center', justifyContent: 'center', background: badge.bg, color: '#fff',
-              }}>{badge.text}</span>
-            )}
-          </NavLink>
+          {navItems.map(item => {
+            const Icon = item.icon
+            return (
+              <NavLink key={item.to} to={item.to} title={item.label} style={({ isActive }) => ({
+                display: 'flex', alignItems: 'center', gap: 11, height: 38, padding: '0 11px',
+                borderRadius: 9, textDecoration: 'none', cursor: 'pointer', flexShrink: 0,
+                background: isActive ? 'var(--color-primary-subtle)' : 'transparent',
+                color: isActive ? 'var(--color-primary)' : 'var(--color-text-secondary)',
+                fontWeight: isActive ? 600 : 500, fontSize: 13,
+              })}>
+                <span style={{ display: 'flex', flexShrink: 0 }}><Icon size={17} /></span>
+                {sidebarOpen && <span style={{ flex: 1, textAlign: 'left', whiteSpace: 'nowrap', overflow: 'hidden' }}>{item.label}</span>}
+                {sidebarOpen && item.badge && (
+                  <span style={{
+                    minWidth: 18, height: 18, borderRadius: 9, padding: '0 5px', fontSize: 11, fontWeight: 700,
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', background: item.badge.bg, color: '#fff',
+                  }}>{item.badge.text}</span>
+                )}
+              </NavLink>
+            )
+          })}
         </nav>
 
         <div style={{ borderTop: '1px solid var(--color-border)', padding: '12px 10px', flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -114,9 +144,9 @@ export default function CsShell({ onLogout, onSwitchWorkspace }: { onLogout: () 
         }}>
           <div style={{ minWidth: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12, color: 'var(--color-text-muted)', marginBottom: 2 }}>
-              <span>FairTrack CS</span><span>/</span><span style={{ color: 'var(--color-text-secondary)' }}>Daily Tracker</span>
+              <span>FairTrack CS</span><span>/</span><span style={{ color: 'var(--color-text-secondary)' }}>{pageTitle}</span>
             </div>
-            <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--color-text-primary)', margin: 0, letterSpacing: '-0.01em', lineHeight: 1 }}>Daily Tracker</h1>
+            <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--color-text-primary)', margin: 0, letterSpacing: '-0.01em', lineHeight: 1 }}>{pageTitle}</h1>
           </div>
           <button onClick={handleLogout} title="Keluar" style={{
             width: 38, height: 38, borderRadius: 10, border: '1px solid var(--color-border)', background: 'var(--color-surface)',
@@ -128,6 +158,8 @@ export default function CsShell({ onLogout, onSwitchWorkspace }: { onLogout: () 
           <div style={{ maxWidth: 1400, margin: '0 auto', padding: 24 }}>
             <PageErrorBoundary key={location.pathname}>
               <Routes>
+                <Route path="/onboarding" element={<Onboarding />} />
+                <Route path="/follow-up" element={<FollowUp />} />
                 <Route path="*" element={<DailyTracker />} />
               </Routes>
             </PageErrorBoundary>

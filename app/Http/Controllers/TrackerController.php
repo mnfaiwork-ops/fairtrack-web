@@ -15,9 +15,9 @@ use Illuminate\Validation\Rule;
  */
 class TrackerController extends Controller
 {
-    private const CHANNELS = ['organic_wa', 'everpro'];
+    public const CHANNELS = ['organic_wa', 'everpro'];
 
-    private const STATUSES = [
+    public const STATUSES = [
         'closing', 'konsultasi', 'follow_up_resi', 'follow_up_promo', 'janji_transfer',
         'tidak_respon', 'komplain_retur', 'lain_lain',
     ];
@@ -26,21 +26,27 @@ class TrackerController extends Controller
     {
         $data = $request->validate(['date' => ['required', 'date_format:Y-m-d']]);
 
-        $rows = DB::table('daily_tracker as dt')
-            ->leftJoin('customers as c', 'c.id', '=', 'dt.customer_id')
-            ->where('dt.user_id', $request->user()->id)
-            ->where('dt.track_date', $data['date'])
-            ->orderByDesc('dt.created_at')
-            ->orderByDesc('dt.id')
-            ->get([
-                'dt.id', 'dt.track_date', 'dt.customer_id', 'dt.customer_name', 'dt.customer_phone',
-                'dt.channel', 'dt.status', 'dt.note', 'dt.created_at', 'c.rfm_segment',
-            ])
-            ->map(function ($row) {
-                $row->created_at = Carbon::parse($row->created_at)->setTimezone('Asia/Jakarta')->format('Y-m-d H:i:s');
+        $user = $request->user()->id;
+        $wib = fn (string $col) => "to_char({$col} AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI:SS')";
+        $schedule = fn (string $table, string $source) => "SELECT t.id, '{$source}' AS source, ? AS track_date, t.customer_id,
+                c.customer_name, c.customer_phone, t.channel, t.contact_status AS status, t.note,
+                {$wib('t.completed_at')} AS created_at, c.rfm_segment, t.completed_at AS sort_at
+              FROM (SELECT DISTINCT ON (order_id, stage) * FROM {$table}
+                     WHERE completed_by = ? AND contact_status IS NOT NULL
+                       AND to_char(completed_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD') = ?
+                     ORDER BY order_id, stage, id DESC) t
+              JOIN customers c ON c.id = t.customer_id";
 
-                return $row;
-            });
+        $rows = DB::select(
+            "SELECT dt.id, 'manual' AS source, dt.track_date, dt.customer_id, dt.customer_name, dt.customer_phone,
+                dt.channel, dt.status, dt.note, {$wib('dt.created_at')} AS created_at, c.rfm_segment, dt.created_at AS sort_at
+              FROM daily_tracker dt LEFT JOIN customers c ON c.id = dt.customer_id
+              WHERE dt.user_id = ? AND dt.track_date = ?
+             UNION ALL {$schedule('onboarding', 'onboarding')}
+             UNION ALL {$schedule('follow_ups', 'follow_up')}
+             ORDER BY sort_at DESC, id DESC",
+            [$user, $data['date'], $data['date'], $user, $data['date'], $data['date'], $user, $data['date']]
+        );
 
         return response()->json(['entries' => $rows]);
     }

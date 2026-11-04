@@ -5,6 +5,7 @@ use App\Http\Controllers\ConfigController;
 use App\Http\Controllers\LeadQueryController;
 use App\Http\Controllers\LeadShellController;
 use App\Http\Controllers\PreferenceController;
+use App\Http\Controllers\ScheduleController;
 use App\Http\Controllers\SyncController;
 use App\Http\Controllers\TrackerController;
 use App\Http\Controllers\UserController;
@@ -16,6 +17,7 @@ use Illuminate\Support\Facades\Route;
 // {user} hanya angka: id non-angka ke kolom bigint Postgres akan jadi error 500, bukan 404.
 Route::pattern('user', '[0-9]+');
 Route::pattern('entry', '[0-9]+');
+Route::pattern('scheduleTable', 'onboarding|follow_ups');
 
 Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:login');
 
@@ -46,6 +48,11 @@ Route::middleware(['role:cs', 'password.changed'])->group(function () {
     Route::put('/tracker/entries/{entry}', [TrackerController::class, 'update']);
     Route::delete('/tracker/entries/{entry}', [TrackerController::class, 'destroy']);
     Route::get('/tracker/customers', [TrackerController::class, 'searchCustomers']);
+
+    Route::get('/schedules/{scheduleTable}', [ScheduleController::class, 'index']);
+    Route::get('/schedules/{scheduleTable}/counts', [ScheduleController::class, 'counts']);
+    Route::post('/schedules/{scheduleTable}/done', [ScheduleController::class, 'markDone']);
+    Route::post('/schedules/{scheduleTable}/skip', [ScheduleController::class, 'skip']);
 });
 
 Route::middleware(['role:admin', 'password.changed'])->group(function () {

@@ -13,3 +13,4 @@ Artisan::command('inspire', function () {
 Schedule::command('fairtrack:soscom-sync hourly')->everyThirtyMinutes()->withoutOverlapping(25);
 Schedule::command('fairtrack:soscom-sync daily')->dailyAt('08:00')->withoutOverlapping(60);
 Schedule::command('fairtrack:soscom-sync weekly')->weeklyOn(1, '08:15')->withoutOverlapping(60);
+Schedule::command('fairtrack:schedule-sync')->hourlyAt(40)->withoutOverlapping(50);

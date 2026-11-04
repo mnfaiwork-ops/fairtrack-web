@@ -27,6 +27,8 @@ function StatChips({ summary }: { summary: Record<string, number> }) {
 
 const SOURCE_LABEL: Record<TrackerEntry['source'], string> = {
   manual: 'Manual',
+  onboarding: 'Onboarding',
+  follow_up: 'Follow Up',
 }
 
 function EntryTable({ entries, onEdit, onDelete }: {
