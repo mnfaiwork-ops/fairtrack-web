@@ -62,8 +62,9 @@ const SOURCE_LABEL: Record<TrackerSource, string> = {
   return_alert: 'Return Alert',
 }
 
+// Tanggal WIB, sama dengan cap track_date di server. UTC membuat entri sebelum 07:00 WIB tidak terlihat di hari ini.
 function dateStr(d: Date): string {
-  return d.toISOString().slice(0, 10)
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(d)
 }
 
 function buildLast35Days(): string[] {

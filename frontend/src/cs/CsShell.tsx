@@ -1,0 +1,139 @@
+import { useEffect, useState, useSyncExternalStore } from 'react'
+import { NavLink, Route, Routes, useLocation } from 'react-router-dom'
+import { ChevronLeft, ChevronRight, ClipboardList, LogOut, Moon, Repeat, Sun } from 'lucide-react'
+import { clearSession, getCurrentUser } from '../lib/db'
+import { getActiveBrand, subscribeActiveBrand } from '../lib/brandStore'
+import { FairTrackLogo } from '../components/FairTrackLogo'
+import PageErrorBoundary from '../components/PageErrorBoundary'
+import DailyTracker from './pages/DailyTracker'
+import { getActivityCountForDate, todayStr } from './lib/trackerQueries'
+
+const BRAND_LABELS: Record<string, string> = { amura: 'Amura', reglow: 'Reglow' }
+const WS_COLOR: Record<string, { solid: string, subtle: string }> = {
+  amura: { solid: 'var(--color-ws-amura)', subtle: 'var(--color-ws-amura-subtle)' },
+  reglow: { solid: 'var(--color-ws-reglow)', subtle: 'var(--color-ws-reglow-subtle)' },
+}
+
+// Shell akun CS. Tampilan mengikuti AppShell FT CS desktop; menu bertambah tiap halaman CS dipindah.
+export default function CsShell({ onLogout, onSwitchWorkspace }: { onLogout: () => void, onSwitchWorkspace: () => void }) {
+  const [sidebarOpen, setSidebarOpen] = useState(true)
+  const [dark, setDark] = useState(false)
+  const [trackerCount, setTrackerCount] = useState(0)
+  const location = useLocation()
+  const activeBrand = useSyncExternalStore(subscribeActiveBrand, getActiveBrand)
+  const user = getCurrentUser()
+  const displayName = user?.display_name || user?.username || 'CS'
+  const ws = activeBrand ? WS_COLOR[activeBrand] : undefined
+  const initials = displayName.split(' ').map(p => p[0]).slice(0, 2).join('').toUpperCase() || 'CS'
+
+  useEffect(() => {
+    getActivityCountForDate(todayStr()).then(setTrackerCount).catch(console.error)
+  }, [location.pathname])
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', dark)
+  }, [dark])
+
+  async function handleLogout() {
+    await clearSession()
+    onLogout()
+  }
+
+  const badge = trackerCount > 0
+    ? { text: String(trackerCount), bg: 'var(--color-success)' }
+    : new Date().getHours() >= 9 ? { text: '!', bg: 'var(--color-danger)' } : null
+
+  return (
+    <div style={{ display: 'flex', height: '100%', width: '100%' }}>
+      <aside style={{
+        width: sidebarOpen ? 240 : 60, flexShrink: 0, display: 'flex', flexDirection: 'column',
+        background: 'var(--color-surface)', borderRight: '1px solid var(--color-border)',
+        transition: 'width 0.15s ease', overflow: 'hidden',
+      }}>
+        <div style={{ display: 'flex', alignItems: 'center', padding: '18px 16px', height: 64, borderBottom: '1px solid var(--color-border)', flexShrink: 0 }}>
+          <FairTrackLogo size={34} showText={sidebarOpen} appLabel="CS" />
+        </div>
+
+        <button onClick={onSwitchWorkspace} title="Ganti workspace" style={{
+          display: 'flex', alignItems: 'center', gap: 8, margin: '10px 10px 0', height: 44, padding: '0 12px',
+          borderRadius: 11, border: `1px solid ${ws?.solid ?? 'var(--color-border)'}`, background: ws?.subtle ?? 'var(--color-primary-subtle)',
+          color: ws?.solid ?? 'var(--color-primary)', cursor: 'pointer', fontFamily: 'inherit', fontSize: 14, fontWeight: 700, flexShrink: 0,
+        }}>
+          <Repeat size={15} />
+          {sidebarOpen && <span style={{ flex: 1, textAlign: 'left' }}>{BRAND_LABELS[activeBrand ?? ''] ?? 'Workspace'}</span>}
+          {sidebarOpen && <span style={{ fontSize: 12, fontWeight: 600 }}>Ganti</span>}
+        </button>
+
+        <nav style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', padding: '12px 10px', display: 'flex', flexDirection: 'column', gap: 3 }}>
+          <NavLink to="/daily-tracker" title="Daily Tracker" style={({ isActive }) => ({
+            display: 'flex', alignItems: 'center', gap: 11, height: 38, padding: '0 11px',
+            borderRadius: 9, textDecoration: 'none', cursor: 'pointer', flexShrink: 0,
+            background: isActive ? 'var(--color-primary-subtle)' : 'transparent',
+            color: isActive ? 'var(--color-primary)' : 'var(--color-text-secondary)',
+            fontWeight: isActive ? 600 : 500, fontSize: 13,
+          })}>
+            <span style={{ display: 'flex', flexShrink: 0 }}><ClipboardList size={17} /></span>
+            {sidebarOpen && <span style={{ flex: 1, textAlign: 'left', whiteSpace: 'nowrap', overflow: 'hidden' }}>Daily Tracker</span>}
+            {sidebarOpen && badge && (
+              <span style={{
+                minWidth: 18, height: 18, borderRadius: 9, padding: '0 5px', fontSize: 11, fontWeight: 700,
+                display: 'flex', alignItems: 'center', justifyContent: 'center', background: badge.bg, color: '#fff',
+              }}>{badge.text}</span>
+            )}
+          </NavLink>
+        </nav>
+
+        <div style={{ borderTop: '1px solid var(--color-border)', padding: '12px 10px', flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 4px' }}>
+            <div style={{ width: 34, height: 34, borderRadius: '50%', background: 'var(--color-primary-subtle)', color: 'var(--color-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700, flexShrink: 0 }}>{initials}</div>
+            {sidebarOpen && (
+              <div style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 600, color: 'var(--color-text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{displayName}</div>
+            )}
+          </div>
+          <div style={{ display: 'flex', flexDirection: sidebarOpen ? 'row' : 'column', gap: 6 }}>
+            <button onClick={() => setDark(d => !d)} title="Tema terang/gelap" style={{
+              flex: sidebarOpen ? 1 : undefined, width: sidebarOpen ? undefined : 36, height: 36, borderRadius: 9,
+              border: '1px solid var(--color-border)', background: 'transparent', flexShrink: 0,
+              color: 'var(--color-text-secondary)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, cursor: 'pointer', fontSize: 12, fontFamily: 'inherit',
+            }}>
+              {dark ? <Sun size={15} /> : <Moon size={15} />}
+              {sidebarOpen && <span>{dark ? 'Terang' : 'Gelap'}</span>}
+            </button>
+            <button onClick={() => setSidebarOpen(o => !o)} title="Lebarkan/ciutkan" style={{
+              width: 36, height: 36, borderRadius: 9, border: '1px solid var(--color-border)', background: 'transparent',
+              color: 'var(--color-text-secondary)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0,
+            }}>{sidebarOpen ? <ChevronLeft size={15} /> : <ChevronRight size={15} />}</button>
+          </div>
+        </div>
+      </aside>
+
+      <main style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, background: 'var(--color-bg)' }}>
+        <header style={{
+          height: 64, flexShrink: 0, borderBottom: '1px solid var(--color-border)', background: 'var(--color-surface)',
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 24px', gap: 16,
+        }}>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12, color: 'var(--color-text-muted)', marginBottom: 2 }}>
+              <span>FairTrack CS</span><span>/</span><span style={{ color: 'var(--color-text-secondary)' }}>Daily Tracker</span>
+            </div>
+            <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--color-text-primary)', margin: 0, letterSpacing: '-0.01em', lineHeight: 1 }}>Daily Tracker</h1>
+          </div>
+          <button onClick={handleLogout} title="Keluar" style={{
+            width: 38, height: 38, borderRadius: 10, border: '1px solid var(--color-border)', background: 'var(--color-surface)',
+            color: 'var(--color-text-secondary)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0,
+          }}><LogOut size={16} /></button>
+        </header>
+
+        <div style={{ flex: 1, overflow: 'auto' }}>
+          <div style={{ maxWidth: 1400, margin: '0 auto', padding: 24 }}>
+            <PageErrorBoundary key={location.pathname}>
+              <Routes>
+                <Route path="*" element={<DailyTracker />} />
+              </Routes>
+            </PageErrorBoundary>
+          </div>
+        </div>
+      </main>
+    </div>
+  )
+}

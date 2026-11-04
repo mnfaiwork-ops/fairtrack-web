@@ -1,0 +1,124 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+
+/**
+ * Daily Tracker sisi CS, penulisan pertama ke server (Fase 3). Tiap akun hanya melihat dan mengubah
+ * barisnya sendiri. Penulis dan tanggal ditentukan server, tidak pernah dari isi request.
+ * cs_name tetap diisi karena Monitor CS dan Laporan Lead masih memfilter kolom itu.
+ */
+class TrackerController extends Controller
+{
+    private const CHANNELS = ['organic_wa', 'everpro'];
+
+    private const STATUSES = [
+        'closing', 'konsultasi', 'follow_up_resi', 'follow_up_promo', 'janji_transfer',
+        'tidak_respon', 'komplain_retur', 'lain_lain',
+    ];
+
+    public function index(Request $request): JsonResponse
+    {
+        $data = $request->validate(['date' => ['required', 'date_format:Y-m-d']]);
+
+        $rows = DB::table('daily_tracker as dt')
+            ->leftJoin('customers as c', 'c.id', '=', 'dt.customer_id')
+            ->where('dt.user_id', $request->user()->id)
+            ->where('dt.track_date', $data['date'])
+            ->orderByDesc('dt.created_at')
+            ->orderByDesc('dt.id')
+            ->get([
+                'dt.id', 'dt.track_date', 'dt.customer_id', 'dt.customer_name', 'dt.customer_phone',
+                'dt.channel', 'dt.status', 'dt.note', 'dt.created_at', 'c.rfm_segment',
+            ])
+            ->map(function ($row) {
+                $row->created_at = Carbon::parse($row->created_at)->setTimezone('Asia/Jakarta')->format('Y-m-d H:i:s');
+
+                return $row;
+            });
+
+        return response()->json(['entries' => $rows]);
+    }
+
+    public function searchCustomers(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'q' => ['required', 'string', 'max:100'],
+            'brand' => ['required', 'in:amura,reglow'],
+        ]);
+        $like = '%'.addcslashes(trim($data['q']), '\\%_').'%';
+
+        $rows = DB::table('customers')
+            ->where('brand', $data['brand'])
+            ->where(fn ($q) => $q->where('customer_name', 'ilike', $like)->orWhere('customer_phone', 'like', $like))
+            ->orderBy('customer_name')
+            ->limit(10)
+            ->get(['id', 'customer_name', 'customer_phone', 'rfm_segment']);
+
+        return response()->json(['customers' => $rows]);
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'customer_id' => ['present', 'nullable', 'integer', 'exists:customers,id'],
+            'customer_name' => ['required', 'string', 'max:255'],
+            'customer_phone' => ['present', 'nullable', 'string', 'max:50'],
+            'channel' => ['required', Rule::in(self::CHANNELS)],
+            'status' => ['required', Rule::in(self::STATUSES)],
+            'note' => ['present', 'nullable', 'string', 'max:5000'],
+        ]);
+        $user = $request->user();
+        $now = Carbon::now();
+
+        $id = DB::transaction(function () use ($data, $user, $now) {
+            $id = DB::table('daily_tracker')->insertGetId([
+                ...$data,
+                'track_date' => $now->copy()->setTimezone('Asia/Jakarta')->toDateString(),
+                'user_id' => $user->id,
+                'cs_name' => $user->display_name ?: $user->username,
+                'created_at' => $now,
+            ]);
+            if ($data['status'] === 'closing' && $data['customer_id']) {
+                DB::table('customers')->where('id', $data['customer_id'])->update(['last_closing_at' => $now]);
+            }
+
+            return $id;
+        });
+
+        return response()->json(['id' => $id], 201);
+    }
+
+    public function update(Request $request, int $entry): JsonResponse
+    {
+        $data = $request->validate([
+            'channel' => ['required', Rule::in(self::CHANNELS)],
+            'status' => ['required', Rule::in(self::STATUSES)],
+            'note' => ['present', 'nullable', 'string', 'max:5000'],
+        ]);
+
+        $updated = DB::table('daily_tracker')
+            ->where('id', $entry)
+            ->where('user_id', $request->user()->id)
+            ->update([...$data, 'updated_by' => $request->user()->id, 'updated_at' => Carbon::now()]);
+        abort_unless($updated, 404);
+
+        return response()->json(['id' => $entry]);
+    }
+
+    public function destroy(Request $request, int $entry): JsonResponse
+    {
+        $deleted = DB::table('daily_tracker')
+            ->where('id', $entry)
+            ->where('user_id', $request->user()->id)
+            ->delete();
+        abort_unless($deleted, 404);
+
+        return response()->json(null, 204);
+    }
+}

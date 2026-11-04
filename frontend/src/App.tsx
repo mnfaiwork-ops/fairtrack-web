@@ -6,6 +6,7 @@ import Login from './pages/Login'
 import ChangePassword from './pages/ChangePassword'
 import SelectWorkspace from './pages/SelectWorkspace'
 import AppShell from './components/AppShell'
+import CsShell from './cs/CsShell'
 import fairtrackIcon from './assets/fairtrack.svg'
 
 type AppState = 'loading' | 'login' | 'password' | 'workspace' | 'app'
@@ -59,10 +60,13 @@ export default function App() {
 
   if (state === 'workspace') return <SelectWorkspace onSelected={() => setState('app')} />
 
+  // Akun CS tidak punya akses gateway SQL Lead, jadi tidak boleh masuk shell Lead.
+  const Shell = getCurrentUser()?.role === 'cs' ? CsShell : AppShell
+
   return (
     <HashRouter>
       <Routes>
-        <Route path="/*" element={<AppShell onLogout={() => setState('login')} onSwitchWorkspace={() => setState('workspace')} />} />
+        <Route path="/*" element={<Shell onLogout={() => setState('login')} onSwitchWorkspace={() => setState('workspace')} />} />
       </Routes>
     </HashRouter>
   )
