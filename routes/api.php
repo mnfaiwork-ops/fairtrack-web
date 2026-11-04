@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\CltvListController;
 use App\Http\Controllers\ConfigController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DeadCustomerController;
@@ -13,6 +14,7 @@ use App\Http\Controllers\ScheduleController;
 use App\Http\Controllers\SyncController;
 use App\Http\Controllers\TodoController;
 use App\Http\Controllers\TrackerController;
+use App\Http\Controllers\WinbackController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
@@ -88,6 +90,14 @@ Route::middleware(['role:cs', 'password.changed'])->group(function () {
     Route::put('/dead-customers/{dead}/status', [DeadCustomerController::class, 'updateStatus']);
 
     Route::get('/follow-up-bulanan', [FollowUpBulananController::class, 'index']);
+
+    Route::get('/winback', [WinbackController::class, 'index']);
+    Route::post('/winback/done', [WinbackController::class, 'markDone']);
+    Route::post('/winback/skip', [WinbackController::class, 'skip']);
+
+    Route::get('/cltv-lists', [CltvListController::class, 'index']);
+    Route::post('/cltv-lists/done', [CltvListController::class, 'markDone']);
+    Route::post('/cltv-lists/skip', [CltvListController::class, 'skip']);
 });
 
 Route::middleware(['role:admin', 'password.changed'])->group(function () {

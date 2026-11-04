@@ -65,4 +65,15 @@ class CsScope
 
         return DB::selectOne("SELECT 1 AS ok FROM customers c WHERE c.id = ? AND {$scope}", [$customerId, ...$bindings]) !== null;
     }
+
+    /** @param  list<int>  $ids */
+    public static function ownsAllCustomers(User $user, array $ids): bool
+    {
+        $ids = array_values(array_unique($ids));
+        [$scope, $bindings] = self::customers($user);
+        $marks = implode(',', array_fill(0, count($ids), '?'));
+        $owned = DB::selectOne("SELECT count(*) AS n FROM customers c WHERE c.id IN ({$marks}) AND {$scope}", [...$ids, ...$bindings])->n;
+
+        return (int) $owned === count($ids);
+    }
 }

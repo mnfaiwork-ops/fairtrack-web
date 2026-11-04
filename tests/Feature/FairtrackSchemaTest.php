@@ -67,6 +67,8 @@ class FairtrackSchemaTest extends TestCase
 
         $this->assertSame([
             'broadcast_list_members->broadcast_lists',
+            'cltv_contacts->users',
+            'cltv_contacts->users',
             'customers->users',
             'customers->users',
             'daily_tracker->users',
@@ -83,6 +85,8 @@ class FairtrackSchemaTest extends TestCase
             'todos->users',
             'todos->users',
             'user_preferences->users',
+            'winback_contacts->users',
+            'winback_contacts->users',
         ], $fks);
     }
 

@@ -56,8 +56,18 @@ class TrackerController extends Controller
                      WHERE handled_by = ? AND to_char(handled_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD') = ?
                      ORDER BY order_id, id DESC) ra
               JOIN customers c ON c.id = ra.customer_id
+             UNION ALL SELECT w.id, 'winback', ?, w.customer_id, c.customer_name, c.customer_phone, w.channel, w.contact_status, w.note,
+                {$wib('w.completed_at')}, c.rfm_segment, w.completed_at
+              FROM winback_contacts w JOIN customers c ON c.id = w.customer_id
+              WHERE w.completed_by = ? AND w.contact_status IS NOT NULL
+                AND to_char(w.completed_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD') = ?
+             UNION ALL SELECT cc.id, 'cltv', ?, cc.customer_id, c.customer_name, c.customer_phone, cc.channel, cc.contact_status, cc.note,
+                {$wib('cc.completed_at')}, c.rfm_segment, cc.completed_at
+              FROM cltv_contacts cc JOIN customers c ON c.id = cc.customer_id
+              WHERE cc.completed_by = ? AND cc.contact_status IS NOT NULL
+                AND to_char(cc.completed_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD') = ?
              ORDER BY sort_at DESC, id DESC",
-            [$user, $data['date'], $data['date'], $user, $data['date'], $data['date'], $user, $data['date'], $data['date'], $user, $data['date'], $data['date'], $user, $data['date']]
+            [$user, $data['date'], $data['date'], $user, $data['date'], $data['date'], $user, $data['date'], $data['date'], $user, $data['date'], $data['date'], $user, $data['date'], $data['date'], $user, $data['date'], $data['date'], $user, $data['date']]
         );
 
         return response()->json(['entries' => $rows]);
