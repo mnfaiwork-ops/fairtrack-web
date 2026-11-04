@@ -1,3 +1,4 @@
+import { everproWibSql } from '../lib/everproDate'
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import * as XLSX from 'xlsx'
 import { save } from '@tauri-apps/plugin-dialog'
@@ -58,7 +59,7 @@ async function exportRows(rows: CustomerRow[], filename: string, filter: (string
   const broadcastByCustomer = new Map<number, string>()
   for (const r of rows) {
     const [b] = await d.select<{ broadcast_name: string }[]>(
-      `SELECT broadcast_name FROM everpro_blasts WHERE customer_id=$1 AND blast_status IN ('success','delivered','read') ORDER BY created_at_wib DESC LIMIT 1`,
+      `SELECT broadcast_name FROM everpro_blasts WHERE customer_id=$1 AND blast_status IN ('success','delivered','read') ORDER BY ${everproWibSql('created_at_wib')} DESC NULLS LAST LIMIT 1`,
       [r.id]
     )
     if (b) broadcastByCustomer.set(r.id, b.broadcast_name)

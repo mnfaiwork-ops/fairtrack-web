@@ -160,7 +160,7 @@ export async function loadCsTodoReferenceData(brand: Brand | null): Promise<{ sk
   const d = getDB()
   const skuPrices = await d.select<CsTodoSkuPrice[]>(
     `SELECT brand, sku, product_name, end_user_price, is_gift FROM sku_prices
-     WHERE brand = $1 AND valid_from = '2000-01-01' ORDER BY is_gift, sku`, [brand]
+     WHERE brand = $1 AND valid_from = '2000-01-01' ORDER BY is_gift, sku COLLATE BINARY`, [brand]
   )
   const csTargets = await d.select<CsTodoTarget[]>(
     `SELECT brand, month, cs_name, amount FROM cs_targets WHERE brand = $1 ORDER BY month, cs_name`, [brand]

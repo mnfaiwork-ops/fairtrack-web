@@ -74,7 +74,7 @@ export default function Login({ onLogin }: { onLogin: () => void }) {
         }} />
         <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', maxWidth: 380 }}>
           <div style={{ marginBottom: 22 }}>
-            <FairTrackLogo size={64} showText={true} appLabel="Lead" textColor="#fff" accentColor="#C7D2FE" />
+            <FairTrackLogo size={64} showText={true} appLabel={null} textColor="#fff" accentColor="#C7D2FE" />
           </div>
           <p style={{ fontSize: 16, color: '#C7D2FE', margin: '0 0 48px' }}>Pantau. Deteksi. Pertahankan.</p>
           <div style={{ display: 'flex', gap: 14, width: '100%' }}>
@@ -104,7 +104,7 @@ export default function Login({ onLogin }: { onLogin: () => void }) {
             {hasUsers ? 'Selamat datang kembali' : 'Buat akun Lead'}
           </h1>
           <p style={{ fontSize: 14, color: 'var(--color-text-secondary)', margin: '0 0 28px' }}>
-            {hasUsers ? 'Masuk untuk monitor semua CS.' : 'Belum ada akun Lead, buat satu untuk mulai.'}
+            {hasUsers ? 'Masuk ke akun FairTrack kamu.' : 'Belum ada akun Lead, buat satu untuk mulai.'}
           </p>
 
           {error && (

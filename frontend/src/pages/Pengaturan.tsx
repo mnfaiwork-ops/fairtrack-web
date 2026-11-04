@@ -3,7 +3,7 @@ import { useLocation } from 'react-router-dom'
 import { save, open, confirm } from '@tauri-apps/plugin-dialog'
 import { copyFile, stat, remove, exists } from '@tauri-apps/plugin-fs'
 import { appConfigDir, join } from '@tauri-apps/api/path'
-import { GitBranch, SlidersHorizontal, RefreshCw, Settings2, Archive, Plus, Download, DownloadCloud, Upload, AlertTriangle, Trash2, Loader2, DollarSign, UserX, Wand2, ArrowLeftRight, FileCheck2, MessagesSquare, Tags, TrendingUp, Target } from 'lucide-react'
+import { GitBranch, SlidersHorizontal, RefreshCw, Settings2, Plus, Download, Upload, AlertTriangle, Trash2, Loader2, DollarSign, UserX, Wand2, ArrowLeftRight, FileCheck2, MessagesSquare, Tags, TrendingUp, Target } from 'lucide-react'
 import { getConfig, setConfig, logExport, getBackupHistory, resetAllData, resetBrandData, getBrandDataCount, getDB, closeDB, initDB } from '../lib/db'
 import {
   getDeadCustomerExcludeConfig, setDeadCustomerExcludeConfig, getDistinctDeadCustomerCategories,
@@ -47,9 +47,7 @@ const TABS: { id: Tab, label: string, icon: typeof GitBranch }[] = [
   { id: 'dead_customer', label: 'Dead Customer', icon: UserX },
   { id: 'brand', label: 'Brand', icon: Settings2 },
   { id: 'kirimdev', label: 'Kirimdev', icon: MessagesSquare },
-  { id: 'transfer', label: 'Transfer Laporan', icon: ArrowLeftRight },
-  { id: 'update', label: 'App Update', icon: DownloadCloud },
-  { id: 'backup', label: 'Backup & Restore', icon: Archive },
+  // Web: Transfer Laporan, App Update, dan Backup & Restore hanya berlaku untuk file DB di desktop.
 ]
 
 export default function Pengaturan() {

@@ -1,16 +1,8 @@
 import { getDB } from './db'
+import { everproWibSql, everproDisplaySql } from './everproDate'
 
-// everpro_blasts.created_at_wib punya dua format: `DD-MM-YYYY HH:MM:SS` dan `YYYY-MM-DD HH:MM:SS`, jam
-// kadang satu digit. Desktop hanya membaca yang pertama, jadi baris format kedua hilang dari filter
-// tanggal dan "belum closing". Web membaca keduanya lewat fungsi Postgres everpro_wib.
-function wibNorm(col: string): string {
-  return `to_char(everpro_wib(${col}), 'YYYY-MM-DD HH24:MI:SS')`
-}
-
-// Waktu yang tampil di tabel dan export: satu format untuk semua baris.
-function wibDisplay(col: string): string {
-  return `COALESCE(to_char(everpro_wib(${col}), 'DD-MM-YYYY HH24:MI:SS'), ${col})`
-}
+const wibNorm = everproWibSql
+const wibDisplay = everproDisplaySql
 
 export interface EverproBlastRow {
   id: number

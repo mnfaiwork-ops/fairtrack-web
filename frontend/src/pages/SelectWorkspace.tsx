@@ -1,3 +1,4 @@
+import { getCurrentUser } from '../lib/db'
 import { useState } from 'react'
 import { Sparkles, Flower2 } from 'lucide-react'
 import { setActiveBrand, type Brand } from '../lib/brandStore'
@@ -24,7 +25,7 @@ export default function SelectWorkspace({ onSelected }: { onSelected: () => void
   return (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', width: '100%', background: 'var(--color-bg)', padding: 32 }}>
       <div style={{ marginBottom: 12 }}>
-        <FairTrackLogo size={48} showText={true} appLabel="Lead" />
+        <FairTrackLogo size={48} showText={true} appLabel={getCurrentUser()?.role === 'cs' ? 'CS' : 'Lead'} />
       </div>
       <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--color-text-primary)', margin: '8px 0 4px' }}>Pilih Workspace</h1>
       <p style={{ fontSize: 14, color: 'var(--color-text-secondary)', margin: '0 0 32px', textAlign: 'center', maxWidth: 380 }}>

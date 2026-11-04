@@ -50,7 +50,7 @@ export default function App() {
   if (state === 'loading') return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16, height: '100vh', alignItems: 'center', justifyContent: 'center', background: 'var(--color-bg)' }}>
       <img src={fairtrackIcon} alt="" width={44} height={44} className="splash-logo" />
-      <div style={{ color: 'var(--color-text-secondary)', fontSize: 13 }}>Memuat FairTrack Lead...</div>
+      <div style={{ color: 'var(--color-text-secondary)', fontSize: 13 }}>Memuat FairTrack...</div>
     </div>
   )
 

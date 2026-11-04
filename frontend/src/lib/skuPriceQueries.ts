@@ -8,7 +8,7 @@ export interface SkuPriceRow { id: number, sku: string, product_name: string | n
 export async function listSkuPrices(brand: Brand): Promise<SkuPriceRow[]> {
   return getDB().select<SkuPriceRow[]>(
     `SELECT id, sku, product_name, end_user_price, is_gift FROM sku_prices
-     WHERE brand = $1 AND valid_from = '2000-01-01' ORDER BY is_gift, sku`, [brand])
+     WHERE brand = $1 AND valid_from = '2000-01-01' ORDER BY is_gift, sku COLLATE BINARY`, [brand])
 }
 
 export async function saveSkuPrice(brand: Brand, sku: string, productName: string | null, price: number, isGift: boolean): Promise<void> {

@@ -4,7 +4,7 @@ interface FairTrackLogoProps {
   size?: number
   className?: string
   showText?: boolean
-  appLabel?: 'CS' | 'Lead'
+  appLabel?: 'CS' | 'Lead' | null
   textColor?: string
   accentColor?: string
 }

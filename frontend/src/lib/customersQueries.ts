@@ -1,3 +1,4 @@
+import { everproWibSql } from './everproDate'
 import { getDB } from './db'
 
 export interface CustomerListRow {
@@ -167,6 +168,9 @@ export interface CustomerDetail {
   returnAlerts: { id: number, category: string, reason_return: string | null, is_handled: number }[]
 }
 
+// Riwayat kontak diurutkan sebagai teks, jadi tanggalnya harus satu format dengan sumber lain.
+const everproSortable = `COALESCE(${everproWibSql('created_at_wib')}, created_at_wib)`
+
 export async function getCustomerDetail(id: number): Promise<CustomerDetail | null> {
   const d = getDB()
   const [customer] = await d.select<CustomerDetail['customer'][]>(
@@ -204,7 +208,7 @@ export async function getCustomerDetail(id: number): Promise<CustomerDetail | nu
     if (f.status === 'sudah') contactHistory.push({ date: f.scheduled_date, channel: f.channel, broadcast_name: null, stage: `Follow Up Day ${f.stage}`, note: null })
   }
   const blasts = await d.select<{ created_at_wib: string, broadcast_name: string }[]>(
-    `SELECT created_at_wib, broadcast_name FROM everpro_blasts WHERE customer_id=$1 AND blast_status IN ('success','delivered','read')`, [id]
+    `SELECT ${everproSortable} AS created_at_wib, broadcast_name FROM everpro_blasts WHERE customer_id=$1 AND blast_status IN ('success','delivered','read')`, [id]
   )
   for (const b of blasts) {
     contactHistory.push({ date: b.created_at_wib, channel: 'everpro', broadcast_name: b.broadcast_name, stage: 'Everpro Blast', note: null })

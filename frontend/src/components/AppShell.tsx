@@ -9,7 +9,6 @@ import {
 import { clearSession, getConfig } from '../lib/db'
 import { api, qs } from '../web/api'
 import { subscribeActiveBrand, getActiveBrand } from '../lib/brandStore'
-import { startKirimdevAutoSync } from '../lib/kirimdevSync'
 import Dashboard from '../pages/Dashboard'
 import KpiWatch from '../pages/KpiWatch'
 import ImportData from '../pages/ImportData'
@@ -38,9 +37,7 @@ import Pengaturan from '../pages/Pengaturan'
 import Unassigned from '../pages/Unassigned'
 import { FairTrackLogo } from './FairTrackLogo'
 import UpdateBanner from './UpdateBanner'
-import { ensureCltvFresh } from '../lib/cltvEngine'
-import { ensureRfmFresh } from '../lib/rfm'
-import { ensureBtydFresh, subscribeBtydStatus, getBtydStatus } from '../lib/btyd/btydEngine'
+import { subscribeBtydStatus, getBtydStatus } from '../lib/btyd/btydEngine'
 
 const BRAND_LABELS: Record<string, string> = { amura: 'Amura', reglow: 'Reglow' }
 // Each workspace wears its own colour on the ribbon and the switcher, so an edit made in Amura
@@ -115,10 +112,7 @@ export default function AppShell({ onLogout, onSwitchWorkspace }: { onLogout: ()
     document.documentElement.classList.toggle('dark', dark)
   }, [dark])
 
-  useEffect(() => startKirimdevAutoSync(), [])
-  useEffect(() => { void ensureRfmFresh() }, [])
-  useEffect(() => { void ensureCltvFresh() }, [])
-  useEffect(() => { void ensureBtydFresh() }, [])
+  // Web: RFM, CLTV, dan BTYD dihitung server tiap malam (fairtrack:derived-refresh), bukan di browser.
 
   async function handleLogout() {
     await clearSession()

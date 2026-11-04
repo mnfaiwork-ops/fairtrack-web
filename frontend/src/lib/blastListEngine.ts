@@ -1,11 +1,10 @@
 import { getDB } from './db'
+import { everproWibSql } from './everproDate'
 import { api } from '../web/api'
 import { deadAutoExcludeClause } from './deadCustomerQueries'
 import { compileConditionsToSQL, LAST_CS_HANDLER, type SegmentCondition } from './segmentEngine'
 
-// everpro_blasts.created_at_wib is stored as 'DD-MM-YYYY HH:MM:SS' (not ISO), so it must be
-// reformatted before any date comparison or MAX() — otherwise both sort and comparisons are wrong.
-const WIB_NORM = `datetime(substr(created_at_wib,7,4)||'-'||substr(created_at_wib,4,2)||'-'||substr(created_at_wib,1,2)||' '||substr(created_at_wib,12))`
+const WIB_NORM = everproWibSql('created_at_wib')
 
 export interface BlastListCustomer {
   id: number
@@ -71,7 +70,7 @@ export function blastListDetailSql(idCount: number): string {
   return `SELECT c.id, c.customer_name, c.customer_phone, c.brand,
        c.last_order_at, c.last_followup_at, c.last_followup_channel,
        c.rfm_segment, c.total_orders, c.total_spend,
-       (SELECT blast_status FROM everpro_blasts WHERE customer_id=c.id ORDER BY ${WIB_NORM} DESC LIMIT 1) as last_everpro_status,
+       (SELECT blast_status FROM everpro_blasts WHERE customer_id=c.id ORDER BY ${WIB_NORM} DESC NULLS LAST LIMIT 1) as last_everpro_status,
        b.label AS btyd_label, b.pred_gmv_90d AS btyd_pred_gmv
      FROM customers c
      LEFT JOIN customer_btyd b ON b.customer_id = c.id AND b.brand = c.brand

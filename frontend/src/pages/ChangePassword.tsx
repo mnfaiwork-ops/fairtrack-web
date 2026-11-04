@@ -46,7 +46,7 @@ export default function ChangePassword({ onChanged, onLogout }: { onChanged: () 
     <div style={{ display: 'flex', height: '100%', width: '100%', alignItems: 'center', justifyContent: 'center', background: 'var(--color-surface)', padding: '48px 24px' }}>
       <div style={{ maxWidth: 380, width: '100%' }}>
         <div style={{ marginBottom: 28 }}>
-          <FairTrackLogo size={40} showText={true} appLabel="Lead" />
+          <FairTrackLogo size={40} showText={true} appLabel={getCurrentUser()?.role === 'cs' ? 'CS' : 'Lead'} />
         </div>
         <h1 style={{ fontSize: 24, fontWeight: 700, color: 'var(--color-text-primary)', margin: '0 0 8px', letterSpacing: '-0.01em' }}>
           Ganti password

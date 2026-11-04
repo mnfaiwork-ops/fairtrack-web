@@ -1,12 +1,7 @@
 import { getDB } from './db'
+import { everproWibSql } from './everproDate'
 
-// everpro_blasts.created_at_wib is stored DD-MM-YYYY HH:MM:SS, not ISO — see the same fix in
-// everproQueries.ts. This file's correlated subqueries compared it with plain SQLite datetime()
-// (which expects ISO), silently matching nothing/wrong rows for the "blasted near this schedule
-// date" lookup.
-function wibNorm(col: string): string {
-  return `datetime(substr(${col},7,4)||'-'||substr(${col},4,2)||'-'||substr(${col},1,2)||' '||substr(${col},12))`
-}
+const wibNorm = everproWibSql
 
 export type ScheduleTable = 'onboarding' | 'follow_ups'
 export type ScheduleStatus = 'belum' | 'sudah' | 'skip'

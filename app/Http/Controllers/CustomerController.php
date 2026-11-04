@@ -122,9 +122,8 @@ class CustomerController extends Controller
                 }
             }
         }
-        foreach (DB::select("SELECT created_at_wib, broadcast_name FROM everpro_blasts WHERE customer_id = ? AND blast_status IN ('success','delivered','read')", [$customer]) as $b) {
-            $at = DB::selectOne('SELECT to_char(everpro_wib(?), \'YYYY-MM-DD HH24:MI:SS\') AS at', [$b->created_at_wib])->at;
-            $history[] = ['date' => $at ?? (string) $b->created_at_wib, 'channel' => 'everpro', 'broadcast_name' => $b->broadcast_name, 'stage' => 'Everpro Blast', 'note' => null];
+        foreach (DB::select("SELECT COALESCE(to_char(everpro_wib(created_at_wib), 'YYYY-MM-DD HH24:MI:SS'), created_at_wib, '') AS at, broadcast_name FROM everpro_blasts WHERE customer_id = ? AND blast_status IN ('success','delivered','read')", [$customer]) as $b) {
+            $history[] = ['date' => $b->at, 'channel' => 'everpro', 'broadcast_name' => $b->broadcast_name, 'stage' => 'Everpro Blast', 'note' => null];
         }
         foreach (DB::select("SELECT {$wib('created_at')} AS created_at, channel, status, note FROM daily_tracker WHERE customer_id = ?", [$customer]) as $t) {
             $history[] = ['date' => $t->created_at, 'channel' => $t->channel, 'broadcast_name' => null, 'stage' => "Tracker: {$t->status}", 'note' => $t->note];

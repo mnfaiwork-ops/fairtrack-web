@@ -70,6 +70,7 @@ function analytics(path) {
 
 const PAGES = {
   import: analytics('/import'),
+  pengaturan: analytics('/pengaturan'),
   'blast-list-builder': analytics('/blast-list-builder'),
   'everpro-blast': analytics('/everpro-blast'),
   'cek-broadcast': analytics('/cek-broadcast'),

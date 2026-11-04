@@ -1,8 +1,7 @@
 import { getDB } from './db'
+import { everproWibSql } from './everproDate'
 
-// everpro_blasts.created_at_wib is stored as 'DD-MM-YYYY HH:MM:SS' (not ISO), so it must be
-// reformatted before any date comparison or MAX() — otherwise both sort and comparisons are wrong.
-const WIB_NORM = (alias = 'eb') => `datetime(substr(${alias}.created_at_wib,7,4)||'-'||substr(${alias}.created_at_wib,4,2)||'-'||substr(${alias}.created_at_wib,1,2)||' '||substr(${alias}.created_at_wib,12))`
+const WIB_NORM = (alias = 'eb') => everproWibSql(`${alias}.created_at_wib`)
 
 const BILLABLE_STATUSES = `('success','delivered','read')`
 
@@ -21,8 +20,8 @@ export async function getBroadcastCategories(): Promise<BroadcastCategoryRow[]> 
     `SELECT eb.broadcast_name, bc.category, COUNT(*) as message_count, MAX(${WIB_NORM('eb')}) as last_sent_at
      FROM everpro_blasts eb
      LEFT JOIN everpro_broadcast_categories bc ON bc.broadcast_name = eb.broadcast_name
-     GROUP BY eb.broadcast_name
-     ORDER BY last_sent_at DESC`
+     GROUP BY eb.broadcast_name, bc.category
+     ORDER BY last_sent_at IS NULL, last_sent_at DESC`
   )
 }
 

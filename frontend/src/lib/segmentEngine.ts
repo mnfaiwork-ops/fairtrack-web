@@ -1,3 +1,4 @@
+import { everproWibSql } from './everproDate'
 import { getActiveBrand } from './brandStore'
 import { VALID_ORDER_SCOPE } from './orderScopeSql'
 import { UPSIDE_LISTS, isUpsideKind } from './cltvUpside'
@@ -235,7 +236,7 @@ function kdBrand(): { sql: string, params: unknown[] } {
   return brand ? { sql: ' AND brand=?', params: [brand] } : { sql: '', params: [] }
 }
 
-const WIB_NORM = `datetime(substr(created_at_wib,7,4)||'-'||substr(created_at_wib,4,2)||'-'||substr(created_at_wib,1,2)||' '||substr(created_at_wib,12))`
+const WIB_NORM = everproWibSql('created_at_wib')
 
 // "Peluang beli lagi" (BTYD). customer_btyd holds one row per (customer, brand); the customer's own
 // brand is the one Lead lists them under, the same c.brand every other brand filter here uses.
