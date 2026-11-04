@@ -26,6 +26,13 @@ export function setSqlTransport(t: SqlTransport): void {
   transport = t
 }
 
+let executeTransport: ((sql: string, params: unknown[]) => Promise<QueryResult>) | null = null
+
+/** Hanya untuk scripts/derived/refresh.ts di server. Di browser execute() tetap ditolak. */
+export function setExecuteTransport(t: (sql: string, params: unknown[]) => Promise<QueryResult>): void {
+  executeTransport = t
+}
+
 export default class Database {
   constructor(public path: string) {}
 
@@ -37,7 +44,8 @@ export default class Database {
     return (await transport(sql, params ?? [])) as T
   }
 
-  async execute(sql: string, _params?: unknown[]): Promise<QueryResult> {
+  async execute(sql: string, params?: unknown[]): Promise<QueryResult> {
+    if (executeTransport) return executeTransport(sql, params ?? [])
     throw new NotPortedError(sql)
   }
 

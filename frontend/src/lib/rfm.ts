@@ -61,7 +61,7 @@ async function runCalculateRFM(): Promise<void> {
   await d.execute(
     `UPDATE customers SET rfm_r=NULL, rfm_f=NULL, rfm_m=NULL, rfm_segment=NULL, rfm_updated_at=$1
      WHERE rfm_segment IS NOT NULL
-       AND id NOT IN (SELECT customer_id FROM orders WHERE ${RFM_VALID_ORDER_SQL})`,
+       AND NOT EXISTS (SELECT 1 FROM orders WHERE customer_id = customers.id AND ${RFM_VALID_ORDER_SQL})`,
     [now_iso]
   )
 
@@ -119,7 +119,7 @@ async function runCalculateRFM(): Promise<void> {
     await d.execute(
       // SQLite has no `AS v(col1, col2, ...)` derived-table column-alias-list syntax (that's
       // Postgres/standard SQL) — a bare VALUES clause gets implicit names column1, column2, ...
-      `UPDATE customers SET rfm_r=v.column2, rfm_f=v.column3, rfm_m=v.column4, rfm_segment=v.column5, rfm_updated_at=v.column6
+      `UPDATE customers SET rfm_r=v.column2, rfm_f=v.column3, rfm_m=v.column4, rfm_segment=v.column5, rfm_updated_at=CAST(v.column6 AS timestamptz)
        FROM (VALUES ${rows.join(',')}) AS v
        WHERE customers.id = v.column1`,
       values

@@ -14,3 +14,5 @@ Schedule::command('fairtrack:soscom-sync hourly')->everyThirtyMinutes()->without
 Schedule::command('fairtrack:soscom-sync daily')->dailyAt('08:00')->withoutOverlapping(60);
 Schedule::command('fairtrack:soscom-sync weekly')->weeklyOn(1, '08:15')->withoutOverlapping(60);
 Schedule::command('fairtrack:schedule-sync')->hourlyAt(40)->withoutOverlapping(50);
+// Status CLTV, kematangan, dan recency RFM bergantung pada tanggal, jadi dihitung ulang tiap hari.
+Schedule::command('fairtrack:derived-refresh')->dailyAt('02:00')->withoutOverlapping(120);

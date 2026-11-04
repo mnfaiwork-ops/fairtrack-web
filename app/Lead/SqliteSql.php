@@ -17,6 +17,11 @@ final class SqliteSql
      */
     public static function prepare(string $sql, array $params): array
     {
+        // Sebagian kode Lead (btydQueries, btydSql) memakai ? posisional, bukan $N.
+        if (! preg_match('/\$\d/', $sql) && $params !== []) {
+            return [self::prepare($sql, [])[0], $params];
+        }
+
         $out = '';
         $bound = [];
         foreach (self::tokens(self::castIntegers(self::inlineAliases($sql))) as [$kind, $text]) {
@@ -35,6 +40,9 @@ final class SqliteSql
                 return '?';
             }, $text);
             $text = preg_replace('/\bLIKE\b/i', 'ILIKE', $text);
+            // SQLite: `a IS b` dan `a IS NOT b` membandingkan nilai apa saja, termasuk NULL.
+            $text = preg_replace('/\bIS\s+(?!NOT\b|NULL\b|TRUE\b|FALSE\b|DISTINCT\b)/i', 'IS NOT DISTINCT FROM ', $text);
+            $text = preg_replace('/\bIS\s+NOT\s+(?!NULL\b|TRUE\b|FALSE\b|DISTINCT\b)/i', 'IS DISTINCT FROM ', $text);
             $text = preg_replace('/\bAS\s+REAL\b/i', 'AS DOUBLE PRECISION', $text);
             $text = preg_replace('/(?<![\w.$])char\s*\(/i', 'sqlite_compat.char_codes(', $text);
             // BINARY kata tercadang di Postgres; padanannya collation "C" (urut per byte seperti SQLite).

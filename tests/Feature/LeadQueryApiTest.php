@@ -28,6 +28,19 @@ class LeadQueryApiTest extends TestCase
         return $this->actingAs($this->user($role))->postJson('/api/lead/query', ['sql' => $sql, 'params' => $params]);
     }
 
+    public function test_operator_is_dan_placeholder_tanda_tanya_dialek_sqlite(): void
+    {
+        DB::table('orders')->insert([
+            ['order_id' => 'A', 'customer_name' => 'Ani', 'note' => null],
+            ['order_id' => 'B', 'customer_name' => 'Budi', 'note' => 'x'],
+        ]);
+
+        $this->query("SELECT order_id FROM orders WHERE note IS NOT 'x' ORDER BY order_id")->assertOk()->assertJsonPath('rows', [['order_id' => 'A']]);
+        $this->query("SELECT order_id FROM orders WHERE note IS 'x'")->assertOk()->assertJsonPath('rows', [['order_id' => 'B']]);
+        $this->query('SELECT order_id FROM orders WHERE note IS NULL')->assertOk()->assertJsonPath('rows', [['order_id' => 'A']]);
+        $this->query('SELECT order_id FROM orders WHERE customer_name = ? ORDER BY order_id LIMIT ?', ['Budi', 5])->assertOk()->assertJsonPath('rows', [['order_id' => 'B']]);
+    }
+
     public function test_hasil_berbentuk_seperti_sqlite(): void
     {
         $id = DB::table('orders')->insertGetId([

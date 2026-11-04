@@ -49,7 +49,34 @@ async function pickOption(page, current, n) {
   return label
 }
 
+// Halaman analitik: buka lalu klik tiap tombol di area utama satu per satu. Tombol yang mengubah
+// data atau mengunduh file dilewati.
+const SKIP_BUTTON = /export|download|unduh|import|hapus|simpan|kirim|buat|generate|segarkan|tarik|refresh|keluar|ganti/i
+function analytics(path) {
+  return async page => {
+    await page.goto(`${base}/#${path}`); await idle(page)
+    const seen = new Set()
+    for (let round = 0; round < 25; round++) {
+      const labels = (await page.locator('main button:visible').allInnerTexts()).map(t => t.trim())
+      const next = labels.find(t => t && t.length < 40 && !seen.has(t) && !SKIP_BUTTON.test(t))
+      if (!next) break
+      seen.add(next)
+      await page.locator('main button:visible', { hasText: next }).first().click({ timeout: 3000 }).catch(() => {})
+      await new Promise(r => setTimeout(r, 300)); await idle(page)
+    }
+    console.log(`  ${path}: tombol diklik ${[...seen].join(' | ').slice(0, 300)}`)
+  }
+}
+
 const PAGES = {
+  forecast: analytics('/forecast'),
+  'mom-runrate': analytics('/mom-runrate'),
+  cltv: analytics('/cltv'),
+  'buying-pattern': analytics('/buying-pattern'),
+  'analisis-produk': analytics('/analisis-produk'),
+  'analisis-kombinasi': analytics('/analisis-kombinasi'),
+  'geo-location': analytics('/geo-location'),
+  'konversi-repeat': analytics('/konversi-repeat'),
   dashboard: async page => {
     await page.goto(`${base}/#/`); await idle(page)
     for (const p of ['Bulan Lalu', '30 Hari Terakhir']) await clickButton(page, p)
