@@ -70,6 +70,7 @@ class ScheduleGenerator
                 $result['moved'] += $this->moveToBroadcast($table, $stage, $days);
                 $result['skipped'] += $this->skipReordered($table, $stage, $days);
             }
+            $result['skipped'] += $this->skipCp5AfterCp4Closing($table);
         }
 
         return $result;
@@ -128,6 +129,17 @@ class ScheduleGenerator
                        WHERE c3.order_id = t.order_id AND c3.stage = ?),
                      substr(t.scheduled_date, 1, 10)::date - ?::int))",
             [$stage, self::CP3_STAGE, $days]
+        );
+    }
+
+    /** Customer yang closing di CP4 tidak perlu CP5. */
+    public function skipCp5AfterCp4Closing(string $table): int
+    {
+        return DB::affectingStatement(
+            "UPDATE {$table} t SET status = 'skip', skip_reason = 'Closing di CP4', updated_at = now()
+              WHERE t.stage = 39 AND t.status = 'belum' AND EXISTS (
+                SELECT 1 FROM {$table} c4 WHERE c4.order_id = t.order_id AND c4.stage = 35
+                  AND c4.status = 'sudah' AND c4.contact_status = 'closing')"
         );
     }
 

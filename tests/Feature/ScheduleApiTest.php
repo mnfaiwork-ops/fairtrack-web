@@ -193,4 +193,44 @@ class ScheduleApiTest extends TestCase
         $this->assertSame(2, $generator->syncBroadcastCheckpoints()['skipped']);
         $this->assertSame(0, DB::table('follow_ups')->whereIn('stage', [35, 39])->where('status', 'belum')->count());
     }
+
+    public function test_cp4_cp5_bertahap_dan_closing_cp4_melewati_cp5(): void
+    {
+        $today = now('Asia/Jakarta');
+        $order = $this->order();
+        $cp4 = $this->row('follow_ups', $order, ['stage' => 35, 'scheduled_date' => $today->copy()->subDays(2)->toDateString()]);
+        $cp5 = $this->row('follow_ups', $order, ['stage' => 39, 'scheduled_date' => $today->copy()->subDay()->toDateString()]);
+        $this->row('follow_ups', $this->order(), ['stage' => 35, 'scheduled_date' => $today->copy()->addDay()->toDateString()]);
+        $this->actingAs($this->cs());
+
+        $this->assertSame([$cp4], array_column($this->list()->json('rows'), 'id'));
+
+        $this->postJson('/api/schedules/follow_ups/done', ['ids' => [$cp4], 'channel' => 'organic_wa', 'status' => 'closing', 'note' => null])->assertOk();
+
+        $this->assertSame('Closing di CP4', DB::table('follow_ups')->find($cp5)->skip_reason);
+        $this->assertSame([], $this->list()->json('rows'));
+    }
+
+    public function test_cp5_tampil_setelah_cp4_selesai_tanpa_closing(): void
+    {
+        $today = now('Asia/Jakarta');
+        $order = $this->order();
+        $cp4 = $this->row('follow_ups', $order, ['stage' => 35, 'scheduled_date' => $today->copy()->subDays(2)->toDateString()]);
+        $cp5 = $this->row('follow_ups', $order, ['stage' => 39, 'scheduled_date' => $today->copy()->subDay()->toDateString()]);
+        $this->actingAs($this->cs());
+
+        $this->postJson('/api/schedules/follow_ups/done', ['ids' => [$cp4], 'channel' => 'organic_wa', 'status' => 'tidak_respon', 'note' => null])->assertOk();
+
+        $this->assertSame([$cp5], array_column($this->list()->json('rows'), 'id'));
+    }
+
+    public function test_nama_alias_retensi_ikut_milik_cs(): void
+    {
+        DB::table('cs_alias')->insertOrIgnore(['cs_name' => 'Putri Fauziah', 'alias' => 'Mia']);
+        $this->row('follow_ups', $mia = $this->order(['cs_retention_name' => 'Mia']));
+
+        $rows = $this->actingAs($this->cs('Putri Fauziah'))->list()->assertOk()->json('rows');
+
+        $this->assertSame([$mia], array_column($rows, 'order_id'));
+    }
 }

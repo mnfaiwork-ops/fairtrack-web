@@ -25,7 +25,7 @@ class ScheduleController extends Controller
     {
         $filters = $this->filters($request);
         [$cte, $bindings] = $this->deduped($request->user(), $table, $filters);
-        [$where, $whereBindings] = $this->outerWhere($filters, $filters['stage'] ?? null);
+        [$where, $whereBindings] = $this->outerWhere($table, $filters, $filters['stage'] ?? null);
         $organic = $table === 'follow_ups' ? 't.last_organic_contact' : 'NULL';
         $wib = fn (string $col) => "to_char({$col} AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI:SS')";
 
@@ -80,7 +80,7 @@ class ScheduleController extends Controller
     {
         $filters = $this->filters($request);
         [$cte, $bindings] = $this->deduped($request->user(), $table, $filters);
-        [$where, $whereBindings] = $this->outerWhere($filters, self::READONLY_STAGE, forCounts: true);
+        [$where, $whereBindings] = $this->outerWhere($table, $filters, self::READONLY_STAGE, forCounts: true);
 
         $rows = DB::select(
             "WITH {$cte} SELECT t.stage, count(*) AS n FROM t JOIN orders o ON o.id = t.order_id WHERE {$where} GROUP BY t.stage",
@@ -117,7 +117,8 @@ class ScheduleController extends Controller
         $user = $request->user();
         $targets = $this->ownedTargets($user, $table, $data['ids']);
 
-        DB::transaction(function () use ($table, $targets, $data, $user) {
+        $generator = app(ScheduleGenerator::class);
+        DB::transaction(function () use ($table, $targets, $data, $user, $generator) {
             $now = now();
             foreach ($targets as $t) {
                 $this->pairQuery($table, $t)->update([
@@ -132,6 +133,9 @@ class ScheduleController extends Controller
                         ...($data['status'] === 'closing' ? ['last_closing_at' => $now] : []),
                     ]);
                 }
+            }
+            if ($data['status'] === 'closing' && collect($targets)->contains(fn ($t) => (int) $t->stage === 35)) {
+                $generator->skipCp5AfterCp4Closing($table);
             }
         });
 
@@ -186,7 +190,7 @@ class ScheduleController extends Controller
     }
 
     /** @return array{0:string, 1:list<mixed>} */
-    private function outerWhere(array $filters, ?int $stage, bool $forCounts = false): array
+    private function outerWhere(string $table, array $filters, ?int $stage, bool $forCounts = false): array
     {
         $where = [];
         $bindings = [];
@@ -216,6 +220,15 @@ class ScheduleController extends Controller
             $bindings[] = now('Asia/Jakarta')->toDateString();
         }
         $where[] = "(t.status <> 'belum' OR CASE t.stage{$cases} ELSE true END)";
+        // CP4 dan CP5 dibuat bersamaan tapi berupa dua langkah (Fai, 3 Nov): tampil saat jatuh tempo,
+        // dan CP5 baru setelah CP4 order yang sama selesai, di-skip, atau lewat batas 7 hari.
+        $today = now('Asia/Jakarta')->toDateString();
+        $where[] = "(t.status <> 'belum' OR t.stage NOT IN (35, 39) OR (
+            substr(t.scheduled_date, 1, 10) <= ?
+            AND (t.stage = 35 OR NOT EXISTS (SELECT 1 FROM {$table} c4
+              WHERE c4.order_id = t.order_id AND c4.stage = 35 AND c4.status = 'belum'
+                AND ?::date - substr(c4.scheduled_date, 1, 10)::date <= 7))))";
+        array_push($bindings, $today, $today);
 
         return [implode(' AND ', $where), $bindings];
     }

@@ -126,7 +126,7 @@ class OrderSyncTest extends TestCase
     public function test_roster_dari_cs_new_mappings_dan_riwayat_orders(): void
     {
         DB::table('cs_new_mappings')->insert([
-            'cs_new_name' => 'Siti Ulfa Fatimah', 'cs_retention_name' => 'Herni Dwi Yanti', 'brand' => 'amura', 'is_active' => true,
+            'cs_new_name' => 'CS New Lain', 'cs_retention_name' => 'Herni Dwi Yanti', 'brand' => 'amura', 'is_active' => true,
         ]);
         DB::table('orders')->insert([
             'order_id' => 'X1', 'reference_no' => 'SC-LAMA', 'brand' => 'amura', 'cs_retention_name' => 'Siti Ulfa Fatimah',
@@ -136,5 +136,20 @@ class OrderSyncTest extends TestCase
 
         $this->assertSame('Herni Dwi Yanti', DB::table('orders')->where('reference_no', 'SC-TEST-0002')->value('cs_retention_name'));
         $this->assertSame('Siti Ulfa Fatimah', DB::table('orders')->where('reference_no', 'SC-TEST-0003')->value('cs_retention_name'));
+    }
+
+    public function test_nama_cs_new_tidak_masuk_roster_walau_pernah_tercatat_retention(): void
+    {
+        DB::table('cs_new_mappings')->insert(['cs_new_name' => 'CS Euis', 'cs_retention_name' => 'Dwi Lestari', 'brand' => 'amura', 'is_active' => true]);
+        DB::table('orders')->insert(['order_id' => 'LAMA', 'brand' => 'amura', 'cs_retention_name' => 'CS EUIS', 'order_at' => '2023-03-28 10:00:00+07']);
+        $row = $this->rows()[0];
+        $row['customer_service'] = 'CS Euis';
+        $row['leads'] = 'Meta KCT';
+
+        app(OrderSync::class)->sync('amura', [$row]);
+
+        $order = DB::table('orders')->where('cs_raw', 'CS Euis')->first();
+        $this->assertSame('CS Euis', $order->cs_new_name);
+        $this->assertNull($order->cs_retention_name);
     }
 }

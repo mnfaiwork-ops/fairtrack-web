@@ -75,16 +75,25 @@ class OrderSync
         return $result;
     }
 
-    /** cs_new_mappings aktif + nama retention yang sudah tercatat di orders (tanpa handle gabungan "A & B"). */
+    /**
+     * cs_new_mappings aktif + nama retention yang sudah tercatat di orders (tanpa handle gabungan
+     * "A & B"), kecuali nama yang dipetakan sebagai CS New di brand yang sama (csRules.ts Lead 1.20.0).
+     */
     private function roster(string $brand): array
     {
         return array_column(DB::select(
-            "SELECT lower(trim(cs_retention_name)) AS name FROM cs_new_mappings
-              WHERE is_active AND brand = ? AND trim(coalesce(cs_retention_name, '')) <> ''
-             UNION
-             SELECT lower(trim(cs_retention_name)) FROM orders
-              WHERE brand = ? AND trim(coalesce(cs_retention_name, '')) <> '' AND cs_retention_name NOT LIKE '%&%'",
-            [$brand, $brand]
+            "SELECT name FROM (
+               SELECT lower(trim(cs_retention_name)) AS name FROM cs_new_mappings
+                WHERE is_active AND brand = ? AND trim(coalesce(cs_retention_name, '')) <> ''
+               UNION
+               SELECT lower(trim(cs_retention_name)) FROM orders
+                WHERE brand = ? AND trim(coalesce(cs_retention_name, '')) <> '' AND cs_retention_name NOT LIKE '%&%'
+             ) r
+             WHERE NOT EXISTS (
+               SELECT 1 FROM cs_new_mappings m
+                WHERE m.is_active AND m.brand = ? AND lower(trim(m.cs_new_name)) = r.name
+             )",
+            [$brand, $brand, $brand]
         ), 'name');
     }
 

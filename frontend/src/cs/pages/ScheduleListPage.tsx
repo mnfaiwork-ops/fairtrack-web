@@ -180,7 +180,7 @@ export default function ScheduleListPage({ table, headerNote, showOrganicContact
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div style={infoBoxStyle}>
         <Info size={16} color="var(--color-info)" style={{ flexShrink: 0, marginTop: 1 }} />
-        <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>{headerNote} Daftar diurutkan dari Prioritas, Tinggi paling atas. Arahkan kursor ke badge Prioritas untuk melihat alasannya.{stageTab === 30 && ' CP3 dikirim penuh lewat broadcast EverPro atau Kirimdev, jadi daftar ini hanya info dan tidak perlu ditandai. Tanggal broadcast diambil dari import EverPro dan file To Do dari Lead (Kirimdev).'}{(stageTab === 35 || stageTab === 39) && ' Wajib dihubungi. Jadwal dihitung dari tanggal broadcast CP3, dan hilang sendiri kalau customer sudah order lagi.'}</span>
+        <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>{headerNote} Daftar diurutkan dari Prioritas, Tinggi paling atas. Arahkan kursor ke badge Prioritas untuk melihat alasannya.{stageTab === 30 && ' CP3 dikirim penuh lewat broadcast EverPro atau Kirimdev, jadi daftar ini hanya info dan tidak perlu ditandai. Tanggal broadcast diambil dari import EverPro dan file To Do dari Lead (Kirimdev).'}{(stageTab === 35 || stageTab === 39) && ' Wajib dihubungi. Customer masuk daftar saat jatuh tempo, dihitung dari tanggal broadcast CP3. CP5 baru muncul setelah CP4 customer itu ditandai selesai atau lewat 7 hari. Customer yang closing di CP4 tidak masuk CP5, dan yang sudah order lagi hilang sendiri.'}</span>
       </div>
 
       <StageTabs tabs={tabs} active={stageTab} onChange={setStageTab} />
