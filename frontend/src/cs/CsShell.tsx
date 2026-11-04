@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { NavLink, Route, Routes, useLocation } from 'react-router-dom'
-import { ChevronLeft, ChevronRight, ClipboardList, ListTodo, LogOut, MessageCircle, Moon, Repeat, Sun, UserCheck, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, ChevronLeft, ChevronRight, ClipboardList, ListTodo, LogOut, MessageCircle, Moon, Repeat, Sun, UserCheck, type LucideIcon } from 'lucide-react'
 import { clearSession, getCurrentUser } from '../lib/db'
 import { getActiveBrand, subscribeActiveBrand } from '../lib/brandStore'
 import { FairTrackLogo } from '../components/FairTrackLogo'
@@ -9,13 +9,16 @@ import DailyTracker from './pages/DailyTracker'
 import Onboarding from './pages/Onboarding'
 import FollowUp from './pages/FollowUp'
 import ToDo from './pages/ToDo'
+import ReturnAlert from './pages/ReturnAlert'
 import { getActivityCountForDate, todayStr } from './lib/trackerQueries'
 import { getScheduleCounts } from './lib/scheduleQueries'
+import { getReturnAlertCount } from './lib/returnAlertQueries'
 
 const PAGE_TITLES: Record<string, string> = {
   '/onboarding': 'Onboarding',
   '/follow-up': 'Follow Up',
   '/daily-tracker': 'Daily Tracker',
+  '/return-alert': 'Return Alert',
   '/todo': 'To Do',
 }
 
@@ -34,6 +37,7 @@ export default function CsShell({ onLogout, onSwitchWorkspace }: { onLogout: () 
   const [trackerCount, setTrackerCount] = useState(0)
   const [onboardingCount, setOnboardingCount] = useState(0)
   const [followUpCount, setFollowUpCount] = useState(0)
+  const [returnCount, setReturnCount] = useState(0)
   const location = useLocation()
   const activeBrand = useSyncExternalStore(subscribeActiveBrand, getActiveBrand)
   const user = getCurrentUser()
@@ -46,6 +50,7 @@ export default function CsShell({ onLogout, onSwitchWorkspace }: { onLogout: () 
     getActivityCountForDate(today).then(setTrackerCount).catch(console.error)
     getScheduleCounts('onboarding', { statuses: ['belum'], dateTo: today }).then(c => setOnboardingCount(c.all)).catch(console.error)
     getScheduleCounts('follow_ups', { statuses: ['belum'], dateTo: today }).then(c => setFollowUpCount(c.all)).catch(console.error)
+    getReturnAlertCount({ isHandled: false, brand: activeBrand ?? undefined }).then(setReturnCount).catch(console.error)
   }, [location.pathname, activeBrand])
 
   useEffect(() => {
@@ -67,6 +72,7 @@ export default function CsShell({ onLogout, onSwitchWorkspace }: { onLogout: () 
         ? { text: String(trackerCount), bg: 'var(--color-success)' }
         : new Date().getHours() >= 9 ? { text: '!', bg: 'var(--color-danger)' } : null,
     },
+    { to: '/return-alert', label: 'Return Alert', icon: AlertTriangle, badge: countBadge(returnCount) },
     { to: '/todo', label: 'To Do', icon: ListTodo },
   ]
   const pageTitle = PAGE_TITLES[location.pathname] ?? 'Daily Tracker'
@@ -163,6 +169,7 @@ export default function CsShell({ onLogout, onSwitchWorkspace }: { onLogout: () 
               <Routes>
                 <Route path="/onboarding" element={<Onboarding />} />
                 <Route path="/follow-up" element={<FollowUp />} />
+                <Route path="/return-alert" element={<ReturnAlert />} />
                 <Route path="/todo" element={<ToDo />} />
                 <Route path="*" element={<DailyTracker />} />
               </Routes>

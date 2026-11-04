@@ -30,6 +30,7 @@ const SOURCE_LABEL: Record<TrackerEntry['source'], string> = {
   onboarding: 'Onboarding',
   follow_up: 'Follow Up',
   todo: 'To Do',
+  return_alert: 'Return Alert',
 }
 
 function EntryTable({ entries, onEdit, onDelete }: {

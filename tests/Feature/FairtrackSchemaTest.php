@@ -73,6 +73,8 @@ class FairtrackSchemaTest extends TestCase
             'follow_ups->users',
             'onboarding->users',
             'onboarding->users',
+            'return_alerts->users',
+            'return_handling_events->users',
             'stock_snapshots->stock_imports',
             'todo_customers->users',
             'todos->users',

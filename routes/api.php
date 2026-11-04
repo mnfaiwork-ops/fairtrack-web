@@ -5,6 +5,7 @@ use App\Http\Controllers\ConfigController;
 use App\Http\Controllers\LeadQueryController;
 use App\Http\Controllers\LeadShellController;
 use App\Http\Controllers\PreferenceController;
+use App\Http\Controllers\ReturnAlertController;
 use App\Http\Controllers\ScheduleController;
 use App\Http\Controllers\SyncController;
 use App\Http\Controllers\TodoController;
@@ -20,6 +21,7 @@ Route::pattern('user', '[0-9]+');
 Route::pattern('entry', '[0-9]+');
 Route::pattern('scheduleTable', 'onboarding|follow_ups');
 Route::pattern('todo', '[0-9]+');
+Route::pattern('alert', '[0-9]+');
 Route::pattern('todoCustomer', '[0-9]+');
 
 Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:login');
@@ -63,6 +65,11 @@ Route::middleware(['role:cs', 'password.changed'])->group(function () {
     Route::get('/todos/{todo}/customers', [TodoController::class, 'customers']);
     Route::put('/todos/{todo}/status', [TodoController::class, 'updateStatus']);
     Route::post('/todo-customers/{todoCustomer}/contact', [TodoController::class, 'addContact']);
+
+    Route::get('/return-alerts', [ReturnAlertController::class, 'index']);
+    Route::get('/return-alerts/count', [ReturnAlertController::class, 'count']);
+    Route::get('/return-alerts/escalation', [ReturnAlertController::class, 'escalation']);
+    Route::post('/return-alerts/{alert}/handle', [ReturnAlertController::class, 'handle']);
 });
 
 Route::middleware(['role:admin', 'password.changed'])->group(function () {

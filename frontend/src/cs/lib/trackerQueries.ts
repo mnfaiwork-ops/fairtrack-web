@@ -8,7 +8,7 @@ export type TrackerStatus =
   | 'closing' | 'konsultasi' | 'follow_up_resi' | 'follow_up_promo' | 'janji_transfer'
   | 'tidak_respon' | 'komplain_retur' | 'lain_lain'
 
-export type TrackerSource = 'manual' | 'onboarding' | 'follow_up' | 'todo'
+export type TrackerSource = 'manual' | 'onboarding' | 'follow_up' | 'todo' | 'return_alert'
 
 export interface TrackerEntry {
   id: string

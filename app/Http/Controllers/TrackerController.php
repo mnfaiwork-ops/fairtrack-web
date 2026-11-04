@@ -49,8 +49,14 @@ class TrackerController extends Controller
               FROM todo_customers tc JOIN customers c ON c.id = tc.customer_id
               WHERE tc.contacted_by = ? AND tc.status IS NOT NULL
                 AND to_char(tc.contacted_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD') = ?
+             UNION ALL SELECT ra.id, 'return_alert', ?, ra.customer_id, c.customer_name, c.customer_phone, NULL, 'komplain_retur', ra.handling_note,
+                {$wib('ra.handled_at')}, c.rfm_segment, ra.handled_at
+              FROM (SELECT DISTINCT ON (order_id) * FROM return_alerts
+                     WHERE handled_by = ? AND to_char(handled_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD') = ?
+                     ORDER BY order_id, id DESC) ra
+              JOIN customers c ON c.id = ra.customer_id
              ORDER BY sort_at DESC, id DESC",
-            [$user, $data['date'], $data['date'], $user, $data['date'], $data['date'], $user, $data['date'], $data['date'], $user, $data['date']]
+            [$user, $data['date'], $data['date'], $user, $data['date'], $data['date'], $user, $data['date'], $data['date'], $user, $data['date'], $data['date'], $user, $data['date']]
         );
 
         return response()->json(['entries' => $rows]);
