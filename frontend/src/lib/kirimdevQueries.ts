@@ -112,7 +112,7 @@ export async function getKirimdevCampaigns(f: KirimdevFilters): Promise<Kirimdev
        SUM(m.customer_id IS NOT NULL) AS matched
      FROM kirimdev_blasts m JOIN kirimdev_accounts a ON a.phone_number_id = m.phone_number_id
      ${blastWhere(f, params)}
-     GROUP BY m.campaign_key
+     GROUP BY m.campaign_key, m.source, m.campaign, a.cs_name, m.template_name, m.phone_number_id
      ORDER BY MAX(m.created_at) DESC`,
     params
   )
@@ -128,7 +128,7 @@ export async function getKirimdevReadByCs(f: KirimdevFilters): Promise<KirimdevR
        SUM(m.status = 'sent') AS sent, SUM(m.status = 'failed') AS failed
      FROM kirimdev_blasts m JOIN kirimdev_accounts a ON a.phone_number_id = m.phone_number_id
      ${blastWhere(f, params, false)}
-     GROUP BY m.phone_number_id
+     GROUP BY m.phone_number_id, a.cs_name
      ORDER BY total DESC`,
     params
   )
@@ -216,9 +216,9 @@ export async function getKirimdevBlastedNotClosing(f: KirimdevFilters & { closin
        CASE WHEN c.last_closing_at IS NULL THEN 'belum_pernah_beli' ELSE 'belum_closing_lagi' END AS status
      FROM kirimdev_blasts m JOIN customers c ON c.id = m.customer_id
      ${where} AND m.status IN ${DELIVERED_OR_BETTER}
-     GROUP BY c.id
+     GROUP BY c.id, m.brand
      HAVING ${having.join(' AND ')}
-     ORDER BY last_blast DESC`,
+     ORDER BY last_blast IS NULL, last_blast DESC`,
     params
   )
 }

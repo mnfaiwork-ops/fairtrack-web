@@ -40,6 +40,8 @@ final class SqliteSql
                 return '?';
             }, $text);
             $text = preg_replace('/\bLIKE\b/i', 'ILIKE', $text);
+            // rowid SQLite = primary key id di semua tabel yang memakainya.
+            $text = preg_replace('/\b(\w+)\.rowid\b/i', '$1.id', $text);
             // SQLite: `a IS b` dan `a IS NOT b` membandingkan nilai apa saja, termasuk NULL.
             $text = preg_replace('/\bIS\s+(?!NOT\b|NULL\b|TRUE\b|FALSE\b|DISTINCT\b)/i', 'IS NOT DISTINCT FROM ', $text);
             $text = preg_replace('/\bIS\s+NOT\s+(?!NULL\b|TRUE\b|FALSE\b|DISTINCT\b)/i', 'IS DISTINCT FROM ', $text);

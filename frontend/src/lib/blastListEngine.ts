@@ -1,4 +1,5 @@
 import { getDB } from './db'
+import { api } from '../web/api'
 import { deadAutoExcludeClause } from './deadCustomerQueries'
 import { compileConditionsToSQL, LAST_CS_HANDLER, type SegmentCondition } from './segmentEngine'
 
@@ -164,10 +165,7 @@ export interface BlastListExportHistoryRow {
 }
 
 export async function logBlastListExport(filename: string, customerCount: number, segmentName: string, brand: string | null): Promise<void> {
-  await getDB().execute(
-    'INSERT INTO blast_list_exports (filename, segment_name, brand, customer_count) VALUES ($1,$2,$3,$4)',
-    [filename, segmentName, brand, customerCount]
-  )
+  await api.post('/lead/blast-exports', { filename, segment_name: segmentName, brand, customer_count: customerCount })
 }
 
 export async function getBlastListExportHistory(): Promise<BlastListExportHistoryRow[]> {

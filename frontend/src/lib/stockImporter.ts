@@ -9,6 +9,7 @@
 
 import * as XLSX from 'xlsx'
 import { readFile } from '@tauri-apps/plugin-fs'
+import { api } from '../web/api'
 import { getDB } from './db'
 
 // Kolom wajib di file export gudang (nama persis seperti Sinetrack stock_importer.py).
@@ -115,50 +116,13 @@ function localToday(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-// 11 parameters per row; 200 rows stays far below SQLite's bound-parameter limit.
-const SNAPSHOT_CHUNK = 200
-
 /** Write the parsed rows as one snapshot. Separated so it can be tested with an in-memory DB. */
 export async function persistSnapshot(
   brand: string, filename: string, snapshotDate: string | undefined,
   rows: ParsedStockRow[], ignored: number,
 ): Promise<StockImportResult> {
-  const d = getDB()
   // An emptied date input arrives as '' (not undefined), so `??` alone would store a blank date.
   const date = snapshotDate || localToday()
-
-  const inserted = await d.execute(
-    `INSERT INTO stock_imports (brand, filename, snapshot_date, sku_count, ignored_count)
-     VALUES ($1, $2, $3, $4, $5)`,
-    [brand, filename, date, rows.length, ignored]
-  )
-  const id = Number(inserted.lastInsertId)
-
-  // Multi-row inserts, one execute() per chunk: tauri-plugin-sql cannot hold a BEGIN/COMMIT across
-  // calls (see rfm.ts), so a failed chunk removes the half-written snapshot instead.
-  try {
-    for (let start = 0; start < rows.length; start += SNAPSHOT_CHUNK) {
-      const part = rows.slice(start, start + SNAPSHOT_CHUNK)
-      const values: (string | number | null)[] = []
-      const placeholders = part.map(r => {
-        const base = values.length
-        values.push(id, brand, r.sku, r.productName, r.variationLabel, r.variationValue,
-          r.warehouse, r.available, r.onOrder, r.reserved, r.total)
-        return `(${Array.from({ length: 11 }, (_, i) => `$${base + i + 1}`).join(',')})`
-      })
-      await d.execute(
-        `INSERT INTO stock_snapshots
-          (snapshot_id, brand, sku, product_name, variation_label, variation_value,
-           warehouse, available, on_order, reserved, total)
-         VALUES ${placeholders.join(',')}`,
-        values
-      )
-    }
-  } catch (e) {
-    await d.execute(`DELETE FROM stock_snapshots WHERE snapshot_id = $1`, [id])
-    await d.execute(`DELETE FROM stock_imports WHERE id = $1`, [id])
-    throw e
-  }
-
+  const { id } = await api.post<{ id: number }>('/lead/stock-imports', { brand, filename, snapshot_date: date, ignored_count: ignored, rows })
   return { importedCount: rows.length, ignoredCount: ignored, snapshotId: id, snapshotDate: date }
 }

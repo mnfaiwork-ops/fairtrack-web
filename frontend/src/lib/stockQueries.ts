@@ -12,6 +12,7 @@
 //        VALID_ORDER_SCOPE() — jangan disatukan.
 
 import { getDB } from './db'
+import { api } from '../web/api'
 import { BUSINESS_DAY } from './orderScopeSql'
 import { parseProductSummary } from './analisisProdukQueries'
 
@@ -314,7 +315,5 @@ export async function getStockHistory(brand: string, sku: string): Promise<Stock
 }
 
 export async function deleteStockImport(id: number): Promise<void> {
-  const d = getDB()
-  await d.execute(`DELETE FROM stock_snapshots WHERE snapshot_id = $1`, [id])
-  await d.execute(`DELETE FROM stock_imports WHERE id = $1`, [id])
+  await api.delete(`/lead/stock-imports/${id}`)
 }

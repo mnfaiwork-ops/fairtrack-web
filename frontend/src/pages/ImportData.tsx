@@ -44,7 +44,7 @@ async function loadHistory(brand: 'amura' | 'reglow' | null): Promise<HistoryRow
   const d = getDB()
   const batches = await d.select<{ id: number, import_type: string, filename: string, imported_at: string, success_rows: number, status: string | null }[]>(
     `SELECT id, import_type, filename, imported_at, success_rows, status FROM import_batches
-     WHERE $1 IS NULL OR brand IS NULL OR brand = $1
+     WHERE CAST($1 AS TEXT) IS NULL OR brand IS NULL OR brand = $1
      ORDER BY imported_at DESC LIMIT 30`,
     [brand]
   )

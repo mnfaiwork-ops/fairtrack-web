@@ -39,6 +39,7 @@ class LeadQueryApiTest extends TestCase
         $this->query("SELECT order_id FROM orders WHERE note IS 'x'")->assertOk()->assertJsonPath('rows', [['order_id' => 'B']]);
         $this->query('SELECT order_id FROM orders WHERE note IS NULL')->assertOk()->assertJsonPath('rows', [['order_id' => 'A']]);
         $this->query('SELECT order_id FROM orders WHERE customer_name = ? ORDER BY order_id LIMIT ?', ['Budi', 5])->assertOk()->assertJsonPath('rows', [['order_id' => 'B']]);
+        $this->query('SELECT o.order_id FROM orders o ORDER BY o.rowid DESC LIMIT 1')->assertOk()->assertJsonPath('rows', [['order_id' => 'B']]);
     }
 
     public function test_hasil_berbentuk_seperti_sqlite(): void

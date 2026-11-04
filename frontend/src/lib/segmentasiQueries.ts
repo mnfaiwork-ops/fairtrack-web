@@ -1,4 +1,5 @@
 import { getDB } from './db'
+import { api } from '../web/api'
 import { compileConditionsToSQL, type SegmentCondition } from './segmentEngine'
 import { getDeadCustomerExcludeCondition, deadAutoExcludeClause } from './deadCustomerQueries'
 import { segmentLtvSql, type SegmentLtvRaw } from './segmentLtv'
@@ -214,14 +215,11 @@ export async function getSavedSegments(): Promise<SavedSegment[]> {
 }
 
 export async function saveSegment(name: string, description: string, conditionsJson: string, brand: string | null): Promise<void> {
-  await getDB().execute(
-    'INSERT INTO saved_segments (name, description, conditions_json, brand) VALUES ($1,$2,$3,$4)',
-    [name, description || null, conditionsJson, brand]
-  )
+  await api.post('/lead/segments', { name, description: description || null, conditions_json: conditionsJson, brand })
 }
 
 export async function deleteSegment(id: number): Promise<void> {
-  await getDB().execute('DELETE FROM saved_segments WHERE id=$1', [id])
+  await api.delete(`/lead/segments/${id}`)
 }
 
 export async function loadSegment(id: number): Promise<SavedSegment | null> {
@@ -230,7 +228,7 @@ export async function loadSegment(id: number): Promise<SavedSegment | null> {
 }
 
 export async function touchSegment(id: number): Promise<void> {
-  await getDB().execute(`UPDATE saved_segments SET updated_at=datetime('now','localtime') WHERE id=$1`, [id])
+  await api.post(`/lead/segments/${id}/touch`)
 }
 
 export async function getDistinctProvinces(): Promise<string[]> {

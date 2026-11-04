@@ -1,6 +1,7 @@
 // Cek Broadcast: the broadcast lists the team handed to Everpro or Kirimdev, kept per brand.
 // Schema in db.ts (broadcast_lists / broadcast_list_members); file reading in broadcastFile.ts.
 import { getDB } from './db'
+import { api } from '../web/api'
 import { normalizePhone } from './parser'
 import type { BroadcastHit, ListMember, Window } from './broadcastFile'
 
@@ -21,8 +22,6 @@ export interface NewBroadcastList {
 }
 
 // tauri-plugin-sql binds $1..$n; 300 rows x 3 values stays far below SQLite's variable limit.
-const CHUNK = 300
-
 /**
  * Saves one list. A list with the same brand, name and date replaces the earlier one, so the same
  * file uploaded twice (or exported from Blast List Builder and uploaded again) counts once.
@@ -30,53 +29,15 @@ const CHUNK = 300
  * rather than left with half its numbers.
  */
 export async function saveBroadcastList(list: NewBroadcastList): Promise<{ id: number, replaced: boolean }> {
-  const d = getDB()
-  const existing = await d.select<{ id: number }[]>(
-    'SELECT id FROM broadcast_lists WHERE brand=$1 AND name=$2 AND broadcast_date=$3', [list.brand, list.name, list.date]
-  )
-  let id: number
-  const replaced = existing.length > 0
-  if (replaced) {
-    id = existing[0].id
-    await d.execute('DELETE FROM broadcast_list_members WHERE list_id=$1', [id])
-    await d.execute(
-      `UPDATE broadcast_lists SET cs_name=$1, channel=$2, source=$3, filename=$4, phone_count=$5, created_at=datetime('now','localtime') WHERE id=$6`,
-      [list.csName, list.channel, list.source, list.filename, list.members.length, id]
-    )
-  } else {
-    const res = await d.execute(
-      `INSERT INTO broadcast_lists (brand, name, cs_name, broadcast_date, channel, source, filename, phone_count) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-      [list.brand, list.name, list.csName, list.date, list.channel, list.source, list.filename, list.members.length]
-    )
-    id = Number(res.lastInsertId)
-    if (!Number.isFinite(id) || id <= 0) {
-      const [row] = await d.select<{ id: number }[]>(
-        'SELECT id FROM broadcast_lists WHERE brand=$1 AND name=$2 AND broadcast_date=$3', [list.brand, list.name, list.date]
-      )
-      if (!row) throw new Error('List tersimpan tanpa id. Coba simpan ulang.')
-      id = row.id
-    }
-  }
-  try {
-    for (let i = 0; i < list.members.length; i += CHUNK) {
-      const chunk = list.members.slice(i, i + CHUNK)
-      const values = chunk.map((_, j) => `($${j * 3 + 1},$${j * 3 + 2},$${j * 3 + 3})`).join(',')
-      await d.execute(
-        `INSERT OR IGNORE INTO broadcast_list_members (list_id, phone, name) VALUES ${values}`,
-        chunk.flatMap(m => [id, m.phone, m.name])
-      )
-    }
-  } catch (e) {
-    await deleteBroadcastList(id)
-    throw e
-  }
-  return { id, replaced }
+  // Web: satu transaksi di server, jadi daftar tidak bisa tersimpan setengah.
+  return api.post<{ id: number, replaced: boolean }>('/lead/broadcast-lists', {
+    brand: list.brand, name: list.name, cs_name: list.csName, date: list.date, channel: list.channel,
+    source: list.source, filename: list.filename, members: list.members,
+  })
 }
 
 export async function deleteBroadcastList(id: number): Promise<void> {
-  const d = getDB()
-  await d.execute('DELETE FROM broadcast_list_members WHERE list_id=$1', [id])
-  await d.execute('DELETE FROM broadcast_lists WHERE id=$1', [id])
+  await api.delete(`/lead/broadcast-lists/${id}`)
 }
 
 export interface BroadcastListRow {

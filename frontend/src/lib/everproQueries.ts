@@ -152,7 +152,7 @@ export async function getBlastedNotClosing(filters: BelumClosingFilters = {}): P
      ${brandClause}
      GROUP BY c.id
      HAVING ${havingConds.join(' AND ')}
-     ORDER BY last_blast DESC`,
+     ORDER BY last_blast IS NULL, last_blast DESC`,
     params
   )
 }

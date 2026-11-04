@@ -69,6 +69,12 @@ function analytics(path) {
 }
 
 const PAGES = {
+  import: analytics('/import'),
+  'blast-list-builder': analytics('/blast-list-builder'),
+  'everpro-blast': analytics('/everpro-blast'),
+  'cek-broadcast': analytics('/cek-broadcast'),
+  'kirimdev-blast': analytics('/kirimdev-blast'),
+  stock: analytics('/stock'),
   forecast: analytics('/forecast'),
   'mom-runrate': analytics('/mom-runrate'),
   cltv: analytics('/cltv'),
