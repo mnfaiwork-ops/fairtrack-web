@@ -76,6 +76,8 @@ class FairtrackSchemaTest extends TestCase
             'dead_customers->users',
             'follow_ups->users',
             'follow_ups->users',
+            'image_pdf_presets->users',
+            'message_templates->users',
             'onboarding->users',
             'onboarding->users',
             'return_alerts->users',

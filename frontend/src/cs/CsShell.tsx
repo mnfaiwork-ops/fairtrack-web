@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { NavLink, Route, Routes, useLocation } from 'react-router-dom'
-import { AlertTriangle, ChevronLeft, ChevronRight, ClipboardList, Gem, ListTodo, LogOut, MessageCircle, Moon, Repeat, RotateCw, Sun, UserCheck, Users, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, ChevronLeft, ChevronRight, ClipboardList, Gem, Images, ListTodo, LogOut, MessageCircle, MessageSquareText, Moon, Repeat, RotateCw, ShoppingCart, Sun, UserCheck, Users, type LucideIcon } from 'lucide-react'
 import { clearSession, getCurrentUser } from '../lib/db'
 import { getActiveBrand, subscribeActiveBrand } from '../lib/brandStore'
 import { FairTrackLogo } from '../components/FairTrackLogo'
@@ -13,6 +13,10 @@ import ReturnAlert from './pages/ReturnAlert'
 import DataPelanggan from './pages/DataPelanggan'
 import Cltv from './pages/Cltv'
 import FollowUpBulanan from './pages/FollowUpBulanan'
+import POS from './pages/POS'
+import PesanGabung from './pages/PesanGabung'
+import GabungGambar from './pages/GabungGambar'
+import { resetAllDrafts } from './lib/draftRegistry'
 import { getActivityCountForDate, todayStr } from './lib/trackerQueries'
 import { getScheduleCounts } from './lib/scheduleQueries'
 import { getReturnAlertCount } from './lib/returnAlertQueries'
@@ -26,6 +30,9 @@ const PAGE_TITLES: Record<string, string> = {
   '/data-pelanggan': 'Data Pelanggan',
   '/cltv': 'CLTV',
   '/todo': 'To Do',
+  '/pos': 'POS',
+  '/pesan-gabung': 'Gabung Pesan',
+  '/gabung-gambar': 'Gabung Gambar',
 }
 
 interface NavItem { to: string, label: string, icon: LucideIcon, badge?: { text: string, bg: string } | null }
@@ -52,6 +59,7 @@ export default function CsShell({ onLogout, onSwitchWorkspace }: { onLogout: () 
   const initials = displayName.split(' ').map(p => p[0]).slice(0, 2).join('').toUpperCase() || 'CS'
 
   useEffect(() => {
+    if (!activeBrand) return // baru keluar: sesi sudah habis, tidak ada yang perlu dihitung
     const today = todayStr()
     getActivityCountForDate(today).then(setTrackerCount).catch(console.error)
     getScheduleCounts('onboarding', { statuses: ['belum'], dateTo: today }).then(c => setOnboardingCount(c.all)).catch(console.error)
@@ -62,6 +70,9 @@ export default function CsShell({ onLogout, onSwitchWorkspace }: { onLogout: () 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark)
   }, [dark])
+
+  // Keluar atau ganti workspace menutup shell: draft POS dan Gabung tidak boleh ikut ke akun/brand berikutnya.
+  useEffect(() => resetAllDrafts, [])
 
   async function handleLogout() {
     await clearSession()
@@ -83,6 +94,9 @@ export default function CsShell({ onLogout, onSwitchWorkspace }: { onLogout: () 
     { to: '/todo', label: 'To Do', icon: ListTodo },
     { to: '/cltv', label: 'CLTV', icon: Gem },
     { to: '/data-pelanggan', label: 'Data Pelanggan', icon: Users },
+    { to: '/pos', label: 'POS', icon: ShoppingCart },
+    { to: '/pesan-gabung', label: 'Gabung Pesan', icon: MessageSquareText },
+    { to: '/gabung-gambar', label: 'Gabung Gambar', icon: Images },
   ]
   const pageTitle = PAGE_TITLES[location.pathname] ?? 'Daily Tracker'
 
@@ -183,6 +197,9 @@ export default function CsShell({ onLogout, onSwitchWorkspace }: { onLogout: () 
                 <Route path="/cltv" element={<Cltv />} />
                 <Route path="/data-pelanggan" element={<DataPelanggan />} />
                 <Route path="/todo" element={<ToDo />} />
+                <Route path="/pos" element={<POS />} />
+                <Route path="/pesan-gabung" element={<PesanGabung />} />
+                <Route path="/gabung-gambar" element={<GabungGambar />} />
                 <Route path="*" element={<DailyTracker />} />
               </Routes>
             </PageErrorBoundary>

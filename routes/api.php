@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CltvListController;
+use App\Http\Controllers\CsToolsController;
 use App\Http\Controllers\ConfigController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DeadCustomerController;
@@ -9,6 +10,7 @@ use App\Http\Controllers\FollowUpBulananController;
 use App\Http\Controllers\LeadQueryController;
 use App\Http\Controllers\LeadShellController;
 use App\Http\Controllers\LeadWriteController;
+use App\Http\Controllers\PosController;
 use App\Http\Controllers\PreferenceController;
 use App\Http\Controllers\ReturnAlertController;
 use App\Http\Controllers\ScheduleController;
@@ -104,6 +106,22 @@ Route::middleware(['role:cs', 'password.changed'])->group(function () {
     Route::get('/cltv-lists/count', [CltvListController::class, 'count']);
     Route::post('/cltv-lists/done', [CltvListController::class, 'markDone']);
     Route::post('/cltv-lists/skip', [CltvListController::class, 'skip']);
+
+    Route::get('/pos/catalog', [PosController::class, 'catalog']);
+    Route::post('/pos/catalog/import', [PosController::class, 'import']);
+    Route::post('/pos/products', [PosController::class, 'storeProduct']);
+    Route::delete('/pos/products/{product}', [PosController::class, 'destroyProduct'])->whereNumber('product');
+    Route::post('/pos/bundles', [PosController::class, 'storeBundle']);
+    Route::delete('/pos/bundles/{bundle}', [PosController::class, 'destroyBundle'])->whereNumber('bundle');
+
+    Route::get('/message-templates', [CsToolsController::class, 'templates']);
+    Route::post('/message-templates', [CsToolsController::class, 'storeTemplate']);
+    Route::put('/message-templates/{template}', [CsToolsController::class, 'renameTemplate'])->whereNumber('template');
+    Route::delete('/message-templates/{template}', [CsToolsController::class, 'destroyTemplate'])->whereNumber('template');
+
+    Route::get('/image-presets', [CsToolsController::class, 'presets']);
+    Route::post('/image-presets', [CsToolsController::class, 'storePreset']);
+    Route::delete('/image-presets/{preset}', [CsToolsController::class, 'destroyPreset'])->whereNumber('preset');
 });
 
 Route::middleware(['role:admin', 'password.changed'])->group(function () {
