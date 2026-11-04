@@ -96,6 +96,7 @@ Route::middleware(['role:cs', 'password.changed'])->group(function () {
     Route::post('/winback/skip', [WinbackController::class, 'skip']);
 
     Route::get('/cltv-lists', [CltvListController::class, 'index']);
+    Route::get('/cltv-lists/count', [CltvListController::class, 'count']);
     Route::post('/cltv-lists/done', [CltvListController::class, 'markDone']);
     Route::post('/cltv-lists/skip', [CltvListController::class, 'skip']);
 });

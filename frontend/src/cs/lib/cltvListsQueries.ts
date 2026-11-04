@@ -8,16 +8,12 @@ export type CltvBrand = 'amura' | 'reglow'
 
 const BULK_SIZE = 500
 
-interface Lists { lists: Record<CltvListKind, CltvListRow[]>, count: number }
-
-const fetchLists = (brand: CltvBrand) => api.get<Lists>(`/cltv-lists${qs({ brand })}`)
-
 export async function getAllCltvLists(brand: CltvBrand): Promise<Record<CltvListKind, CltvListRow[]>> {
-  return (await fetchLists(brand)).lists
+  return (await api.get<{ lists: Record<CltvListKind, CltvListRow[]> }>(`/cltv-lists${qs({ brand })}`)).lists
 }
 
 export async function countCltvCustomers(brand: CltvBrand): Promise<number> {
-  return (await fetchLists(brand)).count
+  return (await api.get<{ count: number }>(`/cltv-lists/count${qs({ brand })}`)).count
 }
 
 export async function markCltvDone(keys: CltvListKey[], channel: 'organic_wa' | 'everpro', status: TrackerStatus, note: string): Promise<void> {

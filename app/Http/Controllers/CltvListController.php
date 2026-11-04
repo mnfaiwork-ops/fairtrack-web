@@ -35,16 +35,21 @@ class CltvListController extends Controller
     {
         $data = $request->validate(['brand' => ['required', 'in:amura,reglow']]);
         $user = $request->user();
-        $lists = [];
-        foreach (self::LISTS as $kind => $meta) {
-            $lists[$kind] = $this->customerList($user, $data['brand'], $kind, ...$meta);
+        $lists = array_fill_keys(array_keys(self::LISTS), []);
+        foreach ($this->customerLists($user, $data['brand']) as $row) {
+            $lists[$row->kind][] = $row;
         }
         $lists[self::RETUR] = $this->returList($user, $data['brand']);
 
-        return response()->json([
-            'lists' => $lists,
-            'count' => (int) DB::table('customer_cltv')->where('brand', $data['brand'])->count(),
-        ]);
+        return response()->json(['lists' => $lists]);
+    }
+
+    /** 0 berarti CLTV belum pernah dihitung untuk brand ini. */
+    public function count(Request $request): JsonResponse
+    {
+        $data = $request->validate(['brand' => ['required', 'in:amura,reglow']]);
+
+        return response()->json(['count' => DB::table('customer_cltv')->where('brand', $data['brand'])->count()]);
     }
 
     public function markDone(Request $request): JsonResponse
@@ -91,29 +96,43 @@ class CltvListController extends Controller
         return response()->json(['updated' => count($data['keys'])]);
     }
 
-    private function customerList(User $user, string $brand, string $kind, string $predicate, string $sort, string $dir): array
+    /** Tujuh daftar dalam satu query: pelanggan CS dan peringkatnya cukup dihitung sekali. */
+    private function customerLists(User $user, string $brand): array
     {
         [$scope, $bindings] = CsScope::customers($user);
+        $branches = [];
+        $kinds = [];
+        foreach (self::LISTS as $kind => [$predicate, $sort, $dir]) {
+            $sign = $dir === 'DESC' ? '-' : '';
+            $kinds[] = $kind;
+            $kinds[] = $kind;
+            $branches[] = "SELECT ?::text AS kind, cl.customer_id, cl.brand, c.customer_name, c.customer_phone,
+                 {$this->wib('cl.last_order_at')} AS anchor_at, {$this->wib('cl.last_order_at')} AS last_order_at,
+                 cl.days_since_last, cl.purchase_count, cl.cltv_to_date, cl.first_order_value,
+                 cl.median_gap_days, cl.expected_gap_days, cl.own_rank AS value_rank_pct, cl.peer_gap_pct,
+                 {$this->wib('GREATEST(c.last_followup_at, t.last_at)')} AS last_contact_at,
+                 COALESCE(cc.status, 'belum') AS status, cc.channel, cc.contact_status, cc.note,
+                 {$sign}cl.{$sort} AS sort_value
+               FROM cl
+               JOIN customers c ON c.id = cl.customer_id
+               LEFT JOIN last_tracker t ON t.customer_id = cl.customer_id
+               LEFT JOIN cltv_contacts cc ON cc.customer_id = cl.customer_id AND cc.brand = cl.brand
+                 AND cc.list_kind = ? AND cc.anchor_at = cl.last_order_at
+               WHERE ({$predicate}) AND {$this->notLost('cl.customer_id')}";
+        }
 
         return $this->finish(DB::select(
-            "WITH cl AS (
+            'WITH cl AS MATERIALIZED (
                SELECT x.*, percent_rank() OVER (ORDER BY x.cltv_to_date DESC) AS own_rank
                  FROM customer_cltv x JOIN customers c ON c.id = x.customer_id
-                WHERE x.brand = ? AND {$scope}
+                WHERE x.brand = ? AND '.$scope.'
+             ), last_tracker AS MATERIALIZED (
+               SELECT dt.customer_id, max(dt.created_at) AS last_at FROM daily_tracker dt
+                WHERE dt.customer_id IN (SELECT customer_id FROM cl) GROUP BY dt.customer_id
              )
-             SELECT cl.customer_id, cl.brand, c.customer_name, c.customer_phone,
-               {$this->wib('cl.last_order_at')} AS anchor_at, {$this->wib('cl.last_order_at')} AS last_order_at,
-               cl.days_since_last, cl.purchase_count, cl.cltv_to_date, cl.first_order_value,
-               cl.median_gap_days, cl.expected_gap_days, cl.own_rank AS value_rank_pct, cl.peer_gap_pct,
-               {$this->lastContact()} AS last_contact_at,
-               COALESCE(cc.status, 'belum') AS status, cc.channel, cc.contact_status, cc.note
-             FROM cl
-             JOIN customers c ON c.id = cl.customer_id
-             LEFT JOIN cltv_contacts cc ON cc.customer_id = cl.customer_id AND cc.brand = cl.brand
-               AND cc.list_kind = ? AND cc.anchor_at = cl.last_order_at
-             WHERE ({$predicate}) AND {$this->notLost('cl.customer_id')}
-             ORDER BY cl.{$sort} {$dir} NULLS LAST, cl.customer_id",
-            [$brand, ...$bindings, $kind]
+             '.implode("\n UNION ALL \n", $branches).'
+             ORDER BY kind, sort_value NULLS LAST, customer_id',
+            [$brand, ...$bindings, ...$kinds]
         ));
     }
 
@@ -164,6 +183,7 @@ class CltvListController extends Controller
         $since = now('Asia/Jakarta')->subDays(self::CONTACT_WINDOW_DAYS - 1)->toDateString();
 
         return array_map(function ($r) use ($since) {
+            unset($r->sort_value);
             foreach (['cltv_to_date', 'first_order_value', 'median_gap_days', 'expected_gap_days', 'value_rank_pct', 'peer_gap_pct'] as $col) {
                 $r->{$col} = $r->{$col} === null ? null : (float) $r->{$col};
             }
@@ -181,7 +201,7 @@ class CltvListController extends Controller
 
     private function lastContact(): string
     {
-        return $this->wib("GREATEST(c.last_followup_at, (SELECT max(dt.created_at) FROM daily_tracker dt WHERE dt.customer_id = c.id))");
+        return $this->wib('GREATEST(c.last_followup_at, (SELECT max(dt.created_at) FROM daily_tracker dt WHERE dt.customer_id = c.id))');
     }
 
     private function notLost(string $col): string
