@@ -1,18 +1,19 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { Database, Download, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Database, ChevronLeft, ChevronRight } from 'lucide-react'
 import {
   getLaporanOnboarding, getLaporanFollowUp, getLaporanTracker, getLaporanReturnAlert,
   getLaporanSegmentasi, getLaporanTodo, getLaporanPerformaCs, getCsDbImportHistory,
-  exportToXLSX, getCompletionRate, type CsDbImportRow,
+  exportToXLSX, fetchAllPages, getCompletionRate, type CsDbImportRow,
 } from '../lib/laporanQueries'
 import { SCHEDULE_LIST_PAGE_SIZE } from '../lib/scheduleQueries'
 import { RETURN_ALERT_PAGE_SIZE } from '../lib/returnAlertQueries'
 import { getDB } from '../lib/db'
 import { subscribeActiveBrand, getActiveBrand, type Brand } from '../lib/brandStore'
 import Select from '../components/Select'
+import ExportXlsxButton from '../components/ExportXlsxButton'
 import DatePicker from '../components/DatePicker'
 import { Skeleton, SkeletonTableRows } from '../components/Skeleton'
-import { cardStyle, ghostBtnStyle } from '../lib/styles'
+import { cardStyle } from '../lib/styles'
 
 const REPORTS = [
   { key: 'onboarding', label: 'A. Onboarding' },
@@ -51,6 +52,7 @@ function ReportPanel({ report, dateFrom, dateTo, brand, cs }: { report: ReportKe
   const [page, setPage] = useState(0)
   const [completion, setCompletion] = useState<{ total: number, done: number, rate: number } | null>(null)
   const [loading, setLoading] = useState(true)
+  const [exportProgress, setExportProgress] = useState('')
   const filters = { dateFrom: dateFrom || undefined, dateTo: dateTo || undefined, brand: brand ?? undefined, cs: cs || undefined }
   const paginated = PAGINATED_REPORTS.has(report)
 
@@ -82,15 +84,20 @@ function ReportPanel({ report, dateFrom, dateTo, brand, cs }: { report: ReportKe
 
   async function handleExport() {
     const filename = `laporan_${report}_${new Date().toISOString().slice(0, 10)}.xlsx`
-    if (report === 'onboarding' || report === 'followup') {
-      const fetchAll = report === 'onboarding' ? getLaporanOnboarding : getLaporanFollowUp
-      const { rows: allRows } = await fetchAll(filters, 0, Math.max(total ?? 1, 1))
-      await exportToXLSX(allRows as unknown as Record<string, unknown>[], filename, report)
-    } else if (report === 'return_alert') {
-      const { rows: allRows } = await getLaporanReturnAlert(filters, 0, Math.max(total ?? 1, 1))
-      await exportToXLSX(allRows as unknown as Record<string, unknown>[], filename, report)
-    } else {
-      await exportToXLSX(rows as Record<string, unknown>[], filename, report)
+    const onProgress = (done: number, t: number) => setExportProgress(t > 0 ? `${Math.round(done / t * 100)}%` : '')
+    try {
+      if (report === 'onboarding' || report === 'followup') {
+        const fetchPage = report === 'onboarding' ? getLaporanOnboarding : getLaporanFollowUp
+        const allRows = await fetchAllPages((p, size) => fetchPage(filters, p, size), onProgress)
+        await exportToXLSX(allRows as unknown as Record<string, unknown>[], filename, report)
+      } else if (report === 'return_alert') {
+        const allRows = await fetchAllPages((p, size) => getLaporanReturnAlert(filters, p, size), onProgress)
+        await exportToXLSX(allRows as unknown as Record<string, unknown>[], filename, report)
+      } else {
+        await exportToXLSX(rows as Record<string, unknown>[], filename, report)
+      }
+    } finally {
+      setExportProgress('')
     }
   }
 
@@ -138,9 +145,7 @@ function ReportPanel({ report, dateFrom, dateTo, brand, cs }: { report: ReportKe
       </div>
 
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-        <button onClick={handleExport} disabled={rows.length === 0} style={{ ...ghostBtnStyle, opacity: rows.length === 0 ? 0.5 : 1 }}>
-          <Download size={14} /> Export .xlsx
-        </button>
+        <ExportXlsxButton onExport={handleExport} disabled={rows.length === 0} progress={exportProgress} />
         {paginated && pageCount > 1 && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--color-text-secondary)' }}>
             <span>{page * pageSize + 1}–{page * pageSize + rows.length} dari {total}</span>

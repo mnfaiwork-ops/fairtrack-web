@@ -680,16 +680,17 @@ function compileOne(cond: SegmentCondition): CompiledFragment {
  * compileOne, with the row's own "BUKAN" toggle applied.
  *
  * Wrapped as `NOT (...)` rather than by flipping each operator, so the negation means the same
- * thing for every field including the ones whose SQL is an EXISTS subquery. The COALESCE matters:
+ * thing for every field including the ones whose SQL is an EXISTS subquery. IS NOT TRUE matters:
  * a negated comparison against a NULL column (`NOT (c.first_order_at < ...)`) is NULL, not true,
  * so a customer with no first order would fall out of "BUKAN pelanggan lama" — which is the
- * opposite of what the user asked for. Forcing the inner result to 0 when it is NULL makes the
- * negation total: every customer matches either the condition or its negation.
+ * opposite of what the user asked for. IS NOT TRUE treats NULL as not matching, so the negation
+ * is total: every customer matches either the condition or its negation. Postgres rejects the
+ * COALESCE(x, 0) form the desktop uses, because it will not mix boolean with integer.
  */
 function compileNegatable(cond: SegmentCondition): CompiledFragment {
   const frag = compileOne(cond)
   if (!cond.not) return frag
-  return { sql: `NOT COALESCE((${frag.sql}), 0)`, params: frag.params }
+  return { sql: `(${frag.sql}) IS NOT TRUE`, params: frag.params }
 }
 
 /**

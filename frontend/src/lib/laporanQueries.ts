@@ -433,6 +433,22 @@ export async function getCsDbImportHistory(): Promise<CsDbImportRow[]> {
   return getDB().select<CsDbImportRow[]>('SELECT id, cs_name, filename, imported_at, is_valid, rows_merged FROM cs_db_imports ORDER BY imported_at DESC')
 }
 
+const EXPORT_BATCH_SIZE = 2000
+
+// Export ditarik per batch: satu query berisi semua baris kena batas 20 detik gateway.
+export async function fetchAllPages<T>(
+  fetchPage: (page: number, pageSize: number) => Promise<{ rows: T[], total: number }>,
+  onProgress?: (done: number, total: number) => void,
+): Promise<T[]> {
+  const all: T[] = []
+  for (let page = 0; ; page++) {
+    const { rows, total } = await fetchPage(page, EXPORT_BATCH_SIZE)
+    all.push(...rows)
+    onProgress?.(all.length, total)
+    if (rows.length < EXPORT_BATCH_SIZE || all.length >= total) return all
+  }
+}
+
 export async function exportToXLSX(data: Record<string, unknown>[], filename: string, sheetName: string): Promise<void> {
   const ws = XLSX.utils.json_to_sheet(data)
   const wb = XLSX.utils.book_new()

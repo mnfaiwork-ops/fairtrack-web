@@ -45,6 +45,9 @@ final class SqliteSql
             // SQLite: `a IS b` dan `a IS NOT b` membandingkan nilai apa saja, termasuk NULL.
             $text = preg_replace('/\bIS\s+(?!NOT\b|NULL\b|TRUE\b|FALSE\b|DISTINCT\b)/i', 'IS NOT DISTINCT FROM ', $text);
             $text = preg_replace('/\bIS\s+NOT\s+(?!NULL\b|TRUE\b|FALSE\b|DISTINCT\b)/i', 'IS DISTINCT FROM ', $text);
+            // Daftar IN kosong sah di SQLite (selalu salah, NOT IN selalu benar), syntax error di Postgres.
+            $text = preg_replace('/\bNOT\s+IN\s*\(\s*\)/i', "<> ALL ('{}')", $text);
+            $text = preg_replace('/\bIN\s*\(\s*\)/i', "= ANY ('{}')", $text);
             $text = preg_replace('/\bAS\s+REAL\b/i', 'AS DOUBLE PRECISION', $text);
             $text = preg_replace('/(?<![\w.$])char\s*\(/i', 'sqlite_compat.char_codes(', $text);
             // BINARY kata tercadang di Postgres; padanannya collation "C" (urut per byte seperti SQLite).

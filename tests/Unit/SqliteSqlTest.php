@@ -92,6 +92,13 @@ class SqliteSqlTest extends TestCase
         $this->assertSame($raw, $sql);
     }
 
+    public function test_daftar_in_kosong_jadi_array_kosong(): void
+    {
+        [$sql] = SqliteSql::prepare("SELECT 1 FROM c WHERE a IN () OR b NOT IN ( ) OR d = 'x IN ()'", []);
+
+        $this->assertSame("SELECT 1 FROM c WHERE a = ANY ('{}') OR b <> ALL ('{}') OR d = 'x IN ()'", $sql);
+    }
+
     public function test_hanya_select_atau_with(): void
     {
         $this->assertTrue(SqliteSql::isRead("  -- komentar\n  WITH a AS (SELECT 1) SELECT * FROM a"));
