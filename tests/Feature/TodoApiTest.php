@@ -22,7 +22,9 @@ class TodoApiTest extends TestCase
 
     private function customer(string $name = 'Ani', string $phone = '081234'): int
     {
-        return DB::table('customers')->insertGetId(['customer_name' => $name, 'customer_phone' => $phone, 'brand' => 'amura']);
+        return DB::table('customers')->insertGetId([
+            'customer_name' => $name, 'customer_phone' => $phone, 'brand' => 'amura', 'created_by' => User::orderBy('id')->value('id'),
+        ]);
     }
 
     private function payload(array $customerIds): array
@@ -70,13 +72,14 @@ class TodoApiTest extends TestCase
 
     public function test_riwayat_produk_unik_terbaru_dulu_tanpa_order_batal(): void
     {
+        $cs = $this->cs();
         $c = $this->customer();
         DB::table('orders')->insert([
             ['order_id' => 'A', 'customer_id' => $c, 'order_at' => '2026-10-01 10:00:00+07', 'product_summary' => '2 SKU-A, 1 SKU-B', 'status_order' => null],
             ['order_id' => 'B', 'customer_id' => $c, 'order_at' => '2026-10-05 10:00:00+07', 'product_summary' => '1 SKU-A', 'status_order' => null],
             ['order_id' => 'C', 'customer_id' => $c, 'order_at' => '2026-10-09 10:00:00+07', 'product_summary' => '1 SKU-C', 'status_order' => 'cancelled'],
         ]);
-        $id = $this->actingAs($this->cs())->postJson('/api/todos', $this->payload([$c]))->json('id');
+        $id = $this->actingAs($cs)->postJson('/api/todos', $this->payload([$c]))->json('id');
 
         $this->assertSame('SKU-A, SKU-B', $this->getJson("/api/todos/{$id}/customers")->assertOk()->json('rows.0.product_history'));
     }

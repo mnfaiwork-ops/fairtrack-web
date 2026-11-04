@@ -39,4 +39,27 @@ class CsScope
                AND (l.valid_from IS NULL OR {$day} >= l.valid_from)
                AND (l.valid_until IS NULL OR {$day} <= l.valid_until))))", [$name, ...$names, $name]];
     }
+
+    /**
+     * Pelanggan milik seorang CS: punya order miliknya, ada di To Do-nya, atau dia yang menambahkan.
+     * Di desktop batas ini otomatis, karena DB tiap CS hanya berisi data miliknya.
+     *
+     * @return array{0:string, 1:list<mixed>} predikat SQL atas customers beralias $c + binding-nya
+     */
+    public static function customers(User $user, string $c = 'c'): array
+    {
+        [$orders, $bindings] = self::orders($user);
+
+        return ["({$c}.created_by = ?
+            OR {$c}.id IN (SELECT o.customer_id FROM orders o WHERE {$orders})
+            OR {$c}.id IN (SELECT tc.customer_id FROM todo_customers tc JOIN todos t ON t.id = tc.todo_id WHERE t.user_id = ?))",
+            [$user->id, ...$bindings, $user->id]];
+    }
+
+    public static function ownsCustomer(User $user, int $customerId): bool
+    {
+        [$scope, $bindings] = self::customers($user);
+
+        return DB::selectOne("SELECT 1 AS ok FROM customers c WHERE c.id = ? AND {$scope}", [$customerId, ...$bindings]) !== null;
+    }
 }

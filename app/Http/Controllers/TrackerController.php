@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Cs\CsScope;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -70,12 +71,14 @@ class TrackerController extends Controller
         ]);
         $like = '%'.addcslashes(trim($data['q']), '\\%_').'%';
 
-        $rows = DB::table('customers')
-            ->when($data['brand'] ?? null, fn ($q, $brand) => $q->where('brand', $brand))
-            ->where(fn ($q) => $q->where('customer_name', 'ilike', $like)->orWhere('customer_phone', 'like', $like))
-            ->orderBy('customer_name')
+        [$scope, $bindings] = CsScope::customers($request->user());
+        $rows = DB::table('customers as c')
+            ->whereRaw($scope, $bindings)
+            ->when($data['brand'] ?? null, fn ($q, $brand) => $q->where('c.brand', $brand))
+            ->where(fn ($q) => $q->where('c.customer_name', 'ilike', $like)->orWhere('c.customer_phone', 'like', $like))
+            ->orderBy('c.customer_name')
             ->limit(10)
-            ->get(['id', 'customer_name', 'customer_phone', 'rfm_segment', 'brand', 'total_orders', 'total_spend']);
+            ->get(['c.id', 'c.customer_name', 'c.customer_phone', 'c.rfm_segment', 'c.brand', 'c.total_orders', 'c.total_spend']);
 
         return response()->json(['customers' => $rows]);
     }
@@ -92,13 +95,14 @@ class TrackerController extends Controller
         ]);
         $user = $request->user();
         $now = Carbon::now();
+        abort_if($data['customer_id'] && ! CsScope::ownsCustomer($user, $data['customer_id']), 422, 'Customer bukan milik akun ini');
 
         $id = DB::transaction(function () use ($data, $user, $now) {
             $id = DB::table('daily_tracker')->insertGetId([
                 ...$data,
                 'track_date' => $now->copy()->setTimezone('Asia/Jakarta')->toDateString(),
                 'user_id' => $user->id,
-                'cs_name' => $user->display_name ?: $user->username,
+                'cs_name' => CsScope::name($user),
                 'created_at' => $now,
             ]);
             if ($data['status'] === 'closing' && $data['customer_id']) {

@@ -79,7 +79,10 @@ class TodoController extends Controller
             'customer_ids.*' => ['integer'],
         ]);
         $ids = array_values(array_unique($data['customer_ids']));
-        abort_if(DB::table('customers')->whereIn('id', $ids)->count() !== count($ids), 422, 'Ada customer yang tidak ditemukan');
+        [$scope, $bindings] = CsScope::customers($request->user());
+        $marks = implode(',', array_fill(0, count($ids), '?'));
+        $owned = DB::selectOne("SELECT count(*) AS n FROM customers c WHERE c.id IN ({$marks}) AND {$scope}", [...$ids, ...$bindings])->n;
+        abort_if((int) $owned !== count($ids), 422, 'Ada customer yang tidak ditemukan');
         unset($data['customer_ids']);
 
         return response()->json(['id' => $this->createTodo($request, $data, $ids)], 201);

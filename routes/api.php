@@ -2,6 +2,9 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\ConfigController;
+use App\Http\Controllers\CustomerController;
+use App\Http\Controllers\DeadCustomerController;
+use App\Http\Controllers\FollowUpBulananController;
 use App\Http\Controllers\LeadQueryController;
 use App\Http\Controllers\LeadShellController;
 use App\Http\Controllers\PreferenceController;
@@ -22,6 +25,8 @@ Route::pattern('entry', '[0-9]+');
 Route::pattern('scheduleTable', 'onboarding|follow_ups');
 Route::pattern('todo', '[0-9]+');
 Route::pattern('alert', '[0-9]+');
+Route::pattern('customer', '[0-9]+');
+Route::pattern('dead', '[0-9]+');
 Route::pattern('todoCustomer', '[0-9]+');
 
 Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:login');
@@ -70,6 +75,19 @@ Route::middleware(['role:cs', 'password.changed'])->group(function () {
     Route::get('/return-alerts/count', [ReturnAlertController::class, 'count']);
     Route::get('/return-alerts/escalation', [ReturnAlertController::class, 'escalation']);
     Route::post('/return-alerts/{alert}/handle', [ReturnAlertController::class, 'handle']);
+
+    Route::get('/customers', [CustomerController::class, 'index']);
+    Route::post('/customers', [CustomerController::class, 'store']);
+    Route::get('/customers/by-phone', [CustomerController::class, 'byPhone']);
+    Route::get('/customers/{customer}', [CustomerController::class, 'show']);
+    Route::put('/customers/{customer}', [CustomerController::class, 'update']);
+
+    Route::get('/dead-customers', [DeadCustomerController::class, 'index']);
+    Route::put('/dead-customers', [DeadCustomerController::class, 'upsert']);
+    Route::get('/dead-customers/by-customer/{customer}', [DeadCustomerController::class, 'byCustomer']);
+    Route::put('/dead-customers/{dead}/status', [DeadCustomerController::class, 'updateStatus']);
+
+    Route::get('/follow-up-bulanan', [FollowUpBulananController::class, 'index']);
 });
 
 Route::middleware(['role:admin', 'password.changed'])->group(function () {

@@ -47,8 +47,8 @@ class TrackerApiTest extends TestCase
 
     public function test_closing_memperbarui_last_closing_at_customer(): void
     {
-        $customer = DB::table('customers')->insertGetId(['customer_name' => 'Ani', 'brand' => 'amura']);
         $cs = $this->cs();
+        $customer = DB::table('customers')->insertGetId(['customer_name' => 'Ani', 'brand' => 'amura', 'created_by' => $cs->id]);
 
         $this->actingAs($cs)->postJson('/api/tracker/entries', $this->entry(['customer_id' => $customer]))->assertCreated();
         $this->assertNull(DB::table('customers')->where('id', $customer)->value('last_closing_at'));
@@ -124,12 +124,12 @@ class TrackerApiTest extends TestCase
 
     public function test_cari_customer_per_brand_tanpa_beda_huruf_dan_wildcard_literal(): void
     {
-        DB::table('customers')->insert([
-            ['customer_name' => 'Ani Dummy', 'customer_phone' => '0811', 'brand' => 'amura'],
-            ['customer_name' => 'ANI Reglow', 'customer_phone' => '0812', 'brand' => 'reglow'],
-            ['customer_name' => 'Budi', 'customer_phone' => '0899', 'brand' => 'amura'],
-        ]);
         $cs = $this->cs();
+        DB::table('customers')->insert([
+            ['customer_name' => 'Ani Dummy', 'customer_phone' => '0811', 'brand' => 'amura', 'created_by' => $cs->id],
+            ['customer_name' => 'ANI Reglow', 'customer_phone' => '0812', 'brand' => 'reglow', 'created_by' => $cs->id],
+            ['customer_name' => 'Budi', 'customer_phone' => '0899', 'brand' => 'amura', 'created_by' => $cs->id],
+        ]);
 
         $names = fn (string $q) => array_column($this->actingAs($cs)->getJson('/api/tracker/customers?brand=amura&q='.urlencode($q))->assertOk()->json('customers'), 'customer_name');
 

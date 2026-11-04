@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { AlertTriangle, Phone, Pencil, Trash2, X } from 'lucide-react'
+import { AlertTriangle, Phone, Pencil, Trash2, X, Search, ChevronLeft, ChevronRight } from 'lucide-react'
 import {
   getTodayEntries, getEntriesByDate, getTodaySummary, getSummaryByDate,
   addEntry, updateEntry, deleteEntry, searchCustomerForTracker,
@@ -9,6 +9,21 @@ import TrackerStatusBadge, { STATUS_META, STATUS_ORDER } from '../components/Tra
 import Select from '../../components/Select'
 import DatePicker from '../../components/DatePicker'
 import { cardStyle, primaryBtnStyle, ghostBtnStyle, inputStyle, infoBoxStyle, labelStyle } from '../../lib/styles'
+import {
+  searchCustomerForDeadFlag, getDeadCustomerByCustomerId, upsertDeadCustomer, updateDeadCustomerStatus,
+  listDeadCustomers, countDeadCustomers, DEAD_CUSTOMERS_PAGE_SIZE,
+  type DeadCustomerRow, type DeadCustomerSuggestion, type DeadCustomerCategory, type DeadCustomerStatus,
+} from '../lib/deadCustomerQueries'
+import { DEAD_STATUS_ORDER, DEAD_STATUS_META } from '../components/DeadCustomerStatusBadge'
+
+export const DEAD_CATEGORY_LABELS: Record<DeadCustomerCategory, string> = {
+  produk_nggak_cocok: 'Produk Nggak Cocok',
+  purging_parah: 'Purging Parah',
+  pindah_brand: 'Pindah Brand',
+  nggak_ada_respon: 'Nggak Ada Respon',
+  pindah_marketplace: 'Pindah ke Marketplace',
+  lainnya: 'Alasan Lain',
+}
 
 function StatChips({ summary }: { summary: Record<string, number> }) {
   const total = Object.values(summary).reduce((a, b) => a + b, 0)
@@ -134,6 +149,7 @@ function EditDialog({ entry, onSave, onCancel }: {
 }
 
 export default function DailyTracker() {
+  const [activeTab, setActiveTab] = useState<'aktivitas' | 'dead_customer'>('aktivitas')
   const [customerQuery, setCustomerQuery] = useState('')
   const [selectedCustomer, setSelectedCustomer] = useState<CustomerSuggestion | null>(null)
   const [suggestions, setSuggestions] = useState<CustomerSuggestion[]>([])
@@ -229,7 +245,21 @@ export default function DailyTracker() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--color-border)' }}>
+        {([
+          { key: 'aktivitas' as const, label: 'Aktivitas Harian' },
+          { key: 'dead_customer' as const, label: 'Dead Customer' },
+        ]).map(t => (
+          <button key={t.key} onClick={() => setActiveTab(t.key)} style={{
+            padding: '10px 16px', border: 'none', borderBottom: activeTab === t.key ? '2px solid var(--color-primary)' : '2px solid transparent',
+            background: 'transparent', cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, fontWeight: 700,
+            color: activeTab === t.key ? 'var(--color-primary)' : 'var(--color-text-secondary)', marginBottom: -1,
+          }}>{t.label}</button>
+        ))}
+      </div>
 
+      {activeTab === 'aktivitas' && (
+      <>
       <div style={{ ...cardStyle, padding: 20, borderLeft: '4px solid var(--color-primary)' }}>
         <h2 style={{ fontSize: 16, fontWeight: 700, color: 'var(--color-text-primary)', margin: '0 0 16px' }}>Tambah Aktivitas Hari Ini</h2>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
@@ -338,9 +368,271 @@ export default function DailyTracker() {
           </div>
         )}
       </div>
+      </>
+      )}
+
+      {activeTab === 'dead_customer' && (
+        <DeadCustomerTab />
+      )}
 
       {editEntry && (
         <EditDialog entry={editEntry} onSave={handleEditSave} onCancel={() => setEditEntry(null)} />
+      )}
+    </div>
+  )
+}
+
+function DeadCustomerTab() {
+  const [customerQuery, setCustomerQuery] = useState('')
+  const [selectedCustomer, setSelectedCustomer] = useState<DeadCustomerSuggestion | null>(null)
+  const [suggestions, setSuggestions] = useState<DeadCustomerSuggestion[]>([])
+  const [showSuggestions, setShowSuggestions] = useState(false)
+  const [category, setCategory] = useState<DeadCustomerCategory>('produk_nggak_cocok')
+  const [customReason, setCustomReason] = useState('')
+  const [note, setNote] = useState('')
+  const [submitting, setSubmitting] = useState(false)
+  const [formError, setFormError] = useState('')
+
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState<DeadCustomerStatus | ''>('')
+  const [categoryFilter, setCategoryFilter] = useState<DeadCustomerCategory | ''>('')
+  const [page, setPage] = useState(0)
+  const [total, setTotal] = useState(0)
+  const [rows, setRows] = useState<DeadCustomerRow[]>([])
+  const [loading, setLoading] = useState(true)
+
+  async function load() {
+    setLoading(true)
+    const filters = { status: statusFilter || undefined, category: categoryFilter || undefined }
+    const [rowsResult, countResult] = await Promise.all([
+      listDeadCustomers(search, filters, page),
+      countDeadCustomers(search, filters),
+    ])
+    setRows(rowsResult)
+    setTotal(countResult)
+    setLoading(false)
+  }
+
+  useEffect(() => {
+    const t = setTimeout(load, 200)
+    return () => clearTimeout(t)
+  }, [search, statusFilter, categoryFilter, page])
+
+  useEffect(() => {
+    if (selectedCustomer || customerQuery.trim().length < 2) { setSuggestions([]); return }
+    const t = setTimeout(async () => {
+      setSuggestions(await searchCustomerForDeadFlag(customerQuery))
+      setShowSuggestions(true)
+    }, 200)
+    return () => clearTimeout(t)
+  }, [customerQuery, selectedCustomer])
+
+  async function pickCustomer(c: DeadCustomerSuggestion) {
+    setSelectedCustomer(c)
+    setCustomerQuery(c.customer_name)
+    setShowSuggestions(false)
+    const existing = await getDeadCustomerByCustomerId(c.id)
+    if (existing) {
+      setCategory(existing.category)
+      setCustomReason(existing.custom_reason ?? '')
+      setNote(existing.note ?? '')
+    }
+  }
+
+  function clearForm() {
+    setSelectedCustomer(null)
+    setCustomerQuery('')
+    setCategory('produk_nggak_cocok')
+    setCustomReason('')
+    setNote('')
+    setFormError('')
+  }
+
+  async function handleSubmit() {
+    if (!selectedCustomer) { setFormError('Pilih customer dari daftar saran.'); return }
+    if (category === 'lainnya' && !customReason.trim()) { setFormError('Isi alasan untuk kategori "Alasan Lain".'); return }
+    setFormError('')
+    setSubmitting(true)
+    try {
+      await upsertDeadCustomer({
+        customer_id: selectedCustomer.id,
+        category,
+        custom_reason: category === 'lainnya' ? customReason.trim() : null,
+        note: note.trim() || null,
+        flagged_by: null,
+      })
+      clearForm()
+      setPage(0)
+      await load()
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  async function handleStatusChange(row: DeadCustomerRow, status: DeadCustomerStatus) {
+    await updateDeadCustomerStatus(row.id, status)
+    await load()
+  }
+
+  const pageCount = Math.max(1, Math.ceil(total / DEAD_CUSTOMERS_PAGE_SIZE))
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div style={{ ...cardStyle, padding: 20, borderLeft: '4px solid var(--color-primary)' }}>
+        <h2 style={{ fontSize: 16, fontWeight: 700, color: 'var(--color-text-primary)', margin: '0 0 16px' }}>Tandai Dead Customer</h2>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+          <div style={{ position: 'relative', flex: '1 1 200px', minWidth: 180 }}>
+            <label style={labelStyle}>Customer</label>
+            <input
+              value={customerQuery}
+              onChange={e => { setCustomerQuery(e.target.value); setSelectedCustomer(null) }}
+              onFocus={() => suggestions.length > 0 && setShowSuggestions(true)}
+              placeholder="Nama atau HP..."
+              style={{ ...inputStyle, height: 44 }}
+            />
+            {showSuggestions && suggestions.length > 0 && (
+              <div style={{
+                position: 'absolute', top: '100%', left: 0, right: 0, marginTop: 4, background: 'var(--color-surface)',
+                border: '1px solid var(--color-border)', borderRadius: 10, boxShadow: 'var(--shadow)', zIndex: 50, maxHeight: 220, overflowY: 'auto',
+              }}>
+                {suggestions.map(s => (
+                  <button key={s.id} onClick={() => pickCustomer(s)} style={{
+                    display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', textAlign: 'left',
+                    padding: '9px 12px', border: 'none', background: 'transparent', cursor: 'pointer', fontFamily: 'inherit',
+                  }}>
+                    <div>
+                      <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-primary)' }}>{s.customer_name}</div>
+                      <div className="font-mono" style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{s.customer_phone}</div>
+                    </div>
+                    {s.rfm_segment && (
+                      <span style={{ fontSize: 10, fontWeight: 700, padding: '3px 7px', borderRadius: 6, background: 'var(--color-primary-subtle)', color: 'var(--color-primary)', textTransform: 'capitalize' }}>{s.rfm_segment.replace('_', ' ')}</span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div style={{ flex: '0 1 200px', minWidth: 180 }}>
+            <label style={labelStyle}>Kategori</label>
+            <Select value={category} onChange={v => setCategory(v as DeadCustomerCategory)} style={{ height: 44 }}>
+              {Object.entries(DEAD_CATEGORY_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </Select>
+          </div>
+
+          {category === 'lainnya' && (
+            <div style={{ flex: '1 1 160px', minWidth: 140 }}>
+              <label style={labelStyle}>Alasan</label>
+              <input value={customReason} onChange={e => setCustomReason(e.target.value)} style={{ ...inputStyle, height: 44 }} placeholder="Alasan spesifik..." />
+            </div>
+          )}
+
+          <div style={{ flex: '1 1 160px', minWidth: 140 }}>
+            <label style={labelStyle}>Catatan</label>
+            <input value={note} onChange={e => setNote(e.target.value)} placeholder="Opsional" style={{ ...inputStyle, height: 44 }} />
+          </div>
+
+          <button onClick={handleSubmit} disabled={submitting || !selectedCustomer} style={{ ...primaryBtnStyle, opacity: (!selectedCustomer || submitting) ? 0.5 : 1 }}>
+            Tandai
+          </button>
+        </div>
+        {formError && <div style={{ marginTop: 10, fontSize: 12, fontWeight: 600, color: 'var(--color-danger)' }}>{formError}</div>}
+      </div>
+
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+        <div style={{ position: 'relative', flex: '1 1 220px', minWidth: 200 }}>
+          <Search size={16} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)' }} />
+          <input
+            value={search}
+            onChange={e => { setSearch(e.target.value); setPage(0) }}
+            placeholder="Cari nama atau HP..."
+            style={{ ...inputStyle, height: 40, paddingLeft: 36 }}
+          />
+        </div>
+        <Select value={statusFilter} onChange={v => { setStatusFilter(v as DeadCustomerStatus | ''); setPage(0) }} style={{ width: 190 }}>
+          <option value="">Semua Status</option>
+          {DEAD_STATUS_ORDER.map(s => <option key={s} value={s}>{DEAD_STATUS_META[s].label}</option>)}
+        </Select>
+        <Select value={categoryFilter} onChange={v => { setCategoryFilter(v as DeadCustomerCategory | ''); setPage(0) }} style={{ width: 190 }}>
+          <option value="">Semua Kategori</option>
+          {Object.entries(DEAD_CATEGORY_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+        </Select>
+      </div>
+
+      <div style={{ ...cardStyle, padding: 4 }}>
+        {loading ? (
+          <div style={{ padding: 40, textAlign: 'center', color: 'var(--color-text-secondary)' }}>Memuat...</div>
+        ) : rows.length === 0 ? (
+          <div style={{ padding: 40, textAlign: 'center', color: 'var(--color-text-muted)', fontSize: 13 }}>Belum ada dead customer ditandai.</div>
+        ) : (
+          <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+            <thead>
+              <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
+                <th style={{ padding: '8px 10px', fontWeight: 600 }}>Customer</th>
+                <th style={{ padding: '8px 10px', fontWeight: 600 }}>Segmen</th>
+                <th style={{ padding: '8px 10px', fontWeight: 600 }}>Kategori</th>
+                <th style={{ padding: '8px 10px', fontWeight: 600 }}>Status</th>
+                <th style={{ padding: '8px 10px', fontWeight: 600 }}>Catatan</th>
+                <th style={{ padding: '8px 10px', fontWeight: 600 }}>Ditandai</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map(r => (
+                <tr key={r.id} style={{ borderTop: '1px solid var(--color-border)' }}>
+                  <td style={{ padding: '10px' }}>
+                    <div style={{ fontWeight: 600, color: 'var(--color-text-primary)' }}>{r.customer_name}</div>
+                    {r.customer_phone && <span className="font-mono" style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{r.customer_phone}</span>}
+                  </td>
+                  <td style={{ padding: '10px', color: 'var(--color-text-secondary)', textTransform: 'capitalize' }}>{r.rfm_segment?.replace('_', ' ') ?? '—'}</td>
+                  <td style={{ padding: '10px', color: 'var(--color-text-secondary)' }}>
+                    {DEAD_CATEGORY_LABELS[r.category]}
+                    {r.category === 'lainnya' && r.custom_reason && <div style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>{r.custom_reason}</div>}
+                  </td>
+                  <td style={{ padding: '10px' }}>
+                    <Select value={r.status} onChange={v => handleStatusChange(r, v as DeadCustomerStatus)} style={{ height: 32, minWidth: 170 }}>
+                      {DEAD_STATUS_ORDER.map(s => <option key={s} value={s}>{DEAD_STATUS_META[s].label}</option>)}
+                    </Select>
+                  </td>
+                  <td style={{ padding: '10px', color: 'var(--color-text-secondary)', maxWidth: 200, overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.note || '—'}</td>
+                  <td style={{ padding: '10px', color: 'var(--color-text-secondary)' }}>{r.flagged_at?.slice(0, 10)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      {!loading && rows.length > 0 && (
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: 'var(--color-text-secondary)' }}>
+          <span>{page * DEAD_CUSTOMERS_PAGE_SIZE + 1}–{page * DEAD_CUSTOMERS_PAGE_SIZE + rows.length} dari {total}</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <button onClick={() => setPage(p => Math.max(0, p - 1))} disabled={page === 0} style={{
+              display: 'flex', alignItems: 'center', gap: 4, height: 32, padding: '0 10px', borderRadius: 8, fontSize: 12, fontWeight: 600,
+              cursor: page === 0 ? 'default' : 'pointer', fontFamily: 'inherit',
+              border: '1px solid var(--color-border)', background: 'var(--color-surface)',
+              color: page === 0 ? 'var(--color-text-muted)' : 'var(--color-text-primary)', opacity: page === 0 ? 0.5 : 1,
+            }}><ChevronLeft size={14} />Prev</button>
+            <span>Hal</span>
+            <input
+              type="number" min={1} max={pageCount} value={page + 1}
+              onChange={e => {
+                const n = Number(e.target.value)
+                if (n >= 1 && n <= pageCount) setPage(n - 1)
+              }}
+              style={{
+                width: 48, height: 32, textAlign: 'center', borderRadius: 8, fontSize: 12, fontFamily: 'inherit',
+                border: '1px solid var(--color-border)', background: 'var(--color-surface)', color: 'var(--color-text-primary)',
+              }}
+            />
+            <span>/ {pageCount}</span>
+            <button onClick={() => setPage(p => Math.min(pageCount - 1, p + 1))} disabled={page >= pageCount - 1} style={{
+              display: 'flex', alignItems: 'center', gap: 4, height: 32, padding: '0 10px', borderRadius: 8, fontSize: 12, fontWeight: 600,
+              cursor: page >= pageCount - 1 ? 'default' : 'pointer', fontFamily: 'inherit',
+              border: '1px solid var(--color-border)', background: 'var(--color-surface)',
+              color: page >= pageCount - 1 ? 'var(--color-text-muted)' : 'var(--color-text-primary)', opacity: page >= pageCount - 1 ? 0.5 : 1,
+            }}>Next<ChevronRight size={14} /></button>
+          </div>
+        </div>
       )}
     </div>
   )
