@@ -1,5 +1,5 @@
 import { getDB } from './db'
-import { refreshCltvSafely } from './cltvEngine'
+import { api } from '../web/api'
 import type { Brand } from './brandStore'
 
 export interface UnassignedCustomer {
@@ -25,11 +25,7 @@ export async function getUnassignedCustomers(): Promise<UnassignedCustomer[]> {
 
 export async function assignBrand(customerIds: number[], brand: Brand): Promise<void> {
   if (customerIds.length === 0) return
-  const d = getDB()
-  const placeholders = customerIds.map((_, i) => `$${i + 2}`).join(',')
-  await d.execute(`UPDATE customers SET brand=$1 WHERE id IN (${placeholders})`, [brand, ...customerIds])
-  await d.execute(`UPDATE orders SET brand=$1 WHERE brand IS NULL AND customer_id IN (${placeholders})`, [brand, ...customerIds])
-  await refreshCltvSafely()
+  await api.post('/lead/unassigned/assign', { customer_ids: customerIds, brand })
 }
 
 // Repairs customers whose brand was wiped to NULL by a stale import overwrite
@@ -37,21 +33,7 @@ export async function assignBrand(customerIds: number[], brand: Brand): Promise<
 // theirs that already has a detected brand and re-applies it to the customer
 // and to that customer's other brand-less orders.
 export async function backfillUnassignedBrands(): Promise<number> {
-  const d = getDB()
-  const rows = await d.select<{ customer_id: number, brand: Brand }[]>(
-    `SELECT DISTINCT customer_id, brand FROM orders
-     WHERE brand IS NOT NULL AND customer_id IN (SELECT id FROM customers WHERE brand IS NULL)`
-  )
-  const resolved = new Map<number, Brand>()
-  for (const r of rows) {
-    if (!resolved.has(r.customer_id)) resolved.set(r.customer_id, r.brand)
-  }
-  for (const [customerId, brand] of resolved) {
-    await d.execute('UPDATE customers SET brand=$1 WHERE id=$2', [brand, customerId])
-    await d.execute('UPDATE orders SET brand=$1 WHERE brand IS NULL AND customer_id=$2', [brand, customerId])
-  }
-  if (resolved.size > 0) await refreshCltvSafely()
-  return resolved.size
+  return (await api.post<{ resolved: number }>('/lead/unassigned/backfill')).resolved
 }
 
 export async function getUnassignedCount(): Promise<number> {
@@ -64,24 +46,5 @@ export async function getUnassignedCount(): Promise<number> {
 // (orders, onboarding/follow-up schedules, tracker entries, return alerts, etc).
 // Returns the number of customers deleted.
 export async function deleteUnassignedCustomers(): Promise<number> {
-  const d = getDB()
-  const unassignedSql = 'SELECT id FROM customers WHERE brand IS NULL'
-  const [{ c }] = await d.select<{ c: number }[]>(`SELECT COUNT(*) as c FROM customers WHERE brand IS NULL`)
-  if (c === 0) return 0
-
-  await d.execute(`DELETE FROM onboarding WHERE customer_id IN (${unassignedSql})`)
-  await d.execute(`DELETE FROM follow_ups WHERE customer_id IN (${unassignedSql})`)
-  await d.execute(`DELETE FROM daily_tracker WHERE customer_id IN (${unassignedSql})`)
-  await d.execute(`DELETE FROM return_alerts WHERE customer_id IN (${unassignedSql})`)
-  await d.execute(`DELETE FROM return_handling_events WHERE customer_id IN (${unassignedSql})`)
-  await d.execute(`DELETE FROM everpro_blasts WHERE customer_id IN (${unassignedSql})`)
-  await d.execute(`DELETE FROM todo_customers WHERE customer_id IN (${unassignedSql})`)
-  await d.execute(
-    `DELETE FROM duplicate_detections WHERE matched_customer_id IN (${unassignedSql})
-     OR new_order_id IN (SELECT id FROM orders WHERE customer_id IN (${unassignedSql}))`
-  )
-  await d.execute(`DELETE FROM orders WHERE customer_id IN (${unassignedSql})`)
-  await d.execute(`DELETE FROM customers WHERE brand IS NULL`)
-  await refreshCltvSafely()
-  return c
+  return (await api.delete<{ deleted: number }>('/lead/unassigned')).deleted
 }

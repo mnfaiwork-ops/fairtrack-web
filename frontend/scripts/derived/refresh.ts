@@ -49,6 +49,7 @@ setExecuteTransport(async (sql, params) => ({ rowsAffected: (await rpc('execute'
 
 const { getDB, setConfig } = await import('../../src/lib/db')
 const { calculateRFM } = await import('../../src/lib/rfm')
+const { runDuplicateDetectionBacklog } = await import('../../src/lib/duplicateDetection')
 const { CLTV_REFRESH_PLAN, CLTV_VERSION, asOfNow } = await import('../../src/lib/cltvSql')
 const { BTYD_VERSION, REFERENCE_DATE_SQL, SUMMARY_SQL, HOLDOUT_SQL, PREVIOUS_MODES_SQL, btydWritePlan } = await import('../../src/lib/btyd/btydSql')
 const { HOLDOUT_DAYS, addDays, runBrandsSafely } = await import('../../src/lib/btyd/btydPipeline')
@@ -195,7 +196,12 @@ async function refreshBtyd(): Promise<void> {
   await setConfig('btyd_version', BTYD_VERSION)
 }
 
-const steps: Record<string, () => Promise<void>> = { rfm: calculateRFM, cltv: refreshCltv, btyd: refreshBtyd }
+async function detectDuplicates(): Promise<void> {
+  const found = await runDuplicateDetectionBacklog()
+  send({ op: 'log', message: `${found} duplikasi baru` })
+}
+
+const steps: Record<string, () => Promise<void>> = { rfm: calculateRFM, cltv: refreshCltv, btyd: refreshBtyd, duplicates: detectDuplicates }
 const only = (process.argv[2] ?? 'rfm,cltv,btyd').split(',')
 try {
   for (const name of only) {

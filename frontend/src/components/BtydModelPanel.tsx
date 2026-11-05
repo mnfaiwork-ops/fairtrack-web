@@ -1,9 +1,9 @@
 // Pengaturan › Model Peluang Beli Lagi: one card per brand with the latest training, its backtest
 // scoreboard (GMV capture at 30/50/70%) and the last 10 trainings. Spec "Status panel".
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useState } from 'react'
 import { Loader2, RefreshCw } from 'lucide-react'
 import { getBtydModelHistory, shortDay, type BtydModelRow } from '../lib/btyd/btydQueries'
-import { refreshBtyd, subscribeBtydStatus, getBtydStatus } from '../lib/btyd/btydEngine'
+import { runDerived } from '../lib/derivedJobs'
 import { cardStyle, primaryBtnStyle } from '../lib/styles'
 
 const STATUS_TEXT: Record<string, string> = {
@@ -70,15 +70,26 @@ function BrandCard({ brand, version }: { brand: 'amura' | 'reglow', version: num
 }
 
 export default function BtydModelPanel() {
-  const status = useSyncExternalStore(subscribeBtydStatus, getBtydStatus)
+  const [status, setStatus] = useState<{ running: boolean, error: string | null, version: number }>({ running: false, error: null, version: 0 })
+
+  async function retrain() {
+    setStatus(s => ({ ...s, running: true, error: null }))
+    try {
+      await runDerived(['btyd'])
+      setStatus(s => ({ running: false, error: null, version: s.version + 1 }))
+    } catch (e) {
+      setStatus(s => ({ ...s, running: false, error: e instanceof Error ? e.message : String(e) }))
+    }
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div style={{ ...cardStyle, padding: 20, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
         <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
-          Model dilatih ulang otomatis setiap selesai import. Uji ulang memakai 92 hari terakhir.
+          Model dilatih ulang otomatis tiap malam. Uji ulang memakai 92 hari terakhir.
           {status.error && <div style={{ color: 'var(--color-danger, #b91c1c)', marginTop: 4 }}>Gagal: {status.error}</div>}
         </div>
-        <button onClick={() => { refreshBtyd().catch(() => {}) }} disabled={status.running} style={primaryBtnStyle}>
+        <button onClick={retrain} disabled={status.running} style={primaryBtnStyle}>
           {status.running ? <Loader2 size={16} className="spin" /> : <><RefreshCw size={16} /> Latih ulang</>}
         </button>
       </div>

@@ -1,4 +1,5 @@
 import { getDB } from './db'
+import { api } from '../web/api'
 
 export interface DuplicateRow {
   id: number
@@ -110,15 +111,9 @@ export async function getActiveCount(brand?: 'amura' | 'reglow'): Promise<number
 
 export async function confirmViolation(id: number, isInfoOnly = false): Promise<void> {
   const reason = isInfoOnly ? 'Dilihat (informasi, bukan pelanggaran)' : 'Dikonfirmasi sebagai pelanggaran'
-  await getDB().execute(
-    `UPDATE duplicate_detections SET is_dismissed=1, dismiss_reason=$2, dismissed_at=datetime('now','localtime') WHERE id=$1`,
-    [id, reason]
-  )
+  await api.put(`/lead/duplicate-detections/${id}/close`, { reason })
 }
 
 export async function dismissViolation(id: number, reason: string): Promise<void> {
-  await getDB().execute(
-    `UPDATE duplicate_detections SET is_dismissed=1, dismiss_reason=$1, dismissed_at=datetime('now','localtime') WHERE id=$2`,
-    [reason, id]
-  )
+  await api.put(`/lead/duplicate-detections/${id}/close`, { reason })
 }

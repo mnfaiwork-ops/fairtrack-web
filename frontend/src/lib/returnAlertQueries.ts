@@ -1,4 +1,5 @@
 import { getDB } from './db'
+import { api } from '../web/api'
 
 export type ReturnCategory = 'problem' | 'return_process' | 'returned'
 // 'delivery_attempt' is fairtrack-cs's interim state, not a final outcome: CS is retrying the
@@ -163,11 +164,5 @@ export async function getAttemptCounts(alertIds: number[]): Promise<Map<number, 
 }
 
 export async function markHandled(id: number, note: string, resolution: ReturnResolution): Promise<void> {
-  // Mirrors fairtrack-cs's own markHandled: a delivery attempt leaves is_handled=0 so the alert
-  // stays in the "Belum Ditangani" queue for the next attempt or the final outcome.
-  const isHandled = resolution === 'delivery_attempt' ? 0 : 1
-  await getDB().execute(
-    `UPDATE return_alerts SET is_handled=$1, handling_note=$2, handled_at=datetime('now','localtime'), resolution=$3 WHERE id=$4`,
-    [isHandled, note || null, resolution, id]
-  )
+  await api.post(`/return-alerts/${id}/handle`, { note: note || null, resolution })
 }

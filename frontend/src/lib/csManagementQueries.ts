@@ -1,4 +1,5 @@
 import { getDB } from './db'
+import { api } from '../web/api'
 
 export interface CsUser {
   id: number
@@ -69,22 +70,12 @@ export async function getCsNewMappings(brand?: string | null): Promise<CsNewMapp
  * The placeholder row Pengaturan inserts to create an empty Retention CS is exempt: it is a
  * sentinel, not a real pairing, and several of them must be able to coexist.
  */
-const CS_NEW_PLACEHOLDER = '(belum ada CS New)'
-
 export async function addCsNewMapping(csNewName: string, csRetentionName: string, brand: string | null): Promise<void> {
-  const d = getDB()
-  const name = csNewName.trim()
-  if (name !== CS_NEW_PLACEHOLDER) {
-    await d.execute('UPDATE cs_new_mappings SET is_active=0 WHERE cs_new_name=$1 AND is_active=1', [name])
-  }
-  await d.execute(
-    'INSERT INTO cs_new_mappings (cs_new_name, cs_retention_name, brand) VALUES ($1,$2,$3)',
-    [name, csRetentionName.trim(), brand]
-  )
+  await api.post('/lead/cs-new-mappings', { cs_new_name: csNewName.trim(), cs_retention_name: csRetentionName.trim(), brand })
 }
 
 export async function removeCsNewMapping(id: number): Promise<void> {
-  await getDB().execute('UPDATE cs_new_mappings SET is_active=0 WHERE id=$1', [id])
+  await api.delete(`/lead/cs-new-mappings/${id}`)
 }
 
 export interface CsNewNameOption { name: string, orderCount: number, isMapped: boolean }

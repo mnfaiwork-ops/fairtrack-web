@@ -1,4 +1,5 @@
-import { getDB } from './db'
+import { getDB, setConfig } from './db'
+import { api } from '../web/api'
 import type { GmvBasis } from './gmvValue'
 import { KPI_JUNE_CS_TARGETS, KPI_SEED_MONTH, REGLOW_TEAM_TARGET_SEED } from './targetCompare'
 
@@ -13,7 +14,7 @@ export async function getGmvBasis(): Promise<GmvBasis> {
 }
 
 export async function setGmvBasis(basis: GmvBasis): Promise<void> {
-  await getDB().execute(`INSERT OR REPLACE INTO app_config (key, value) VALUES ($1, $2)`, [BASIS_KEY, basis])
+  await setConfig(BASIS_KEY, basis)
 }
 
 export interface GmvTargetRow { brand: TargetBrand, month: string, amount: number }
@@ -26,15 +27,7 @@ export async function getGmvTargetsForYear(year: number): Promise<GmvTargetRow[]
 
 /** A null or non-positive amount deletes the target: "no target" is a missing row, never Rp 0. */
 export async function setGmvTarget(brand: TargetBrand, month: string, amount: number | null): Promise<void> {
-  if (amount == null || !(amount > 0)) {
-    await getDB().execute(`DELETE FROM gmv_targets WHERE brand = $1 AND month = $2`, [brand, month])
-    return
-  }
-  await getDB().execute(
-    `INSERT INTO gmv_targets (brand, month, amount) VALUES ($1, $2, $3)
-     ON CONFLICT(brand, month) DO UPDATE SET amount = excluded.amount, updated_at = datetime('now','localtime')`,
-    [brand, month, amount]
-  )
+  await api.put('/lead/gmv-targets', { brand, month, amount })
 }
 
 /**
@@ -69,15 +62,7 @@ export async function getCsTargetMap(month: string, brand: TargetBrand | null): 
 
 /** A null or non-positive amount deletes the target. */
 export async function setCsTarget(brand: TargetBrand, month: string, csName: string, amount: number | null): Promise<void> {
-  if (amount == null || !(amount > 0)) {
-    await getDB().execute(`DELETE FROM cs_targets WHERE brand = $1 AND month = $2 AND cs_name = $3`, [brand, month, csName])
-    return
-  }
-  await getDB().execute(
-    `INSERT INTO cs_targets (brand, month, cs_name, amount) VALUES ($1, $2, $3, $4)
-     ON CONFLICT(brand, month, cs_name) DO UPDATE SET amount = excluded.amount, updated_at = datetime('now','localtime')`,
-    [brand, month, csName, amount]
-  )
+  await api.put('/lead/cs-targets', { brand, month, cs_name: csName, amount })
 }
 
 /** Team target per month for a set of months; both brands summed when `brand` is null. */

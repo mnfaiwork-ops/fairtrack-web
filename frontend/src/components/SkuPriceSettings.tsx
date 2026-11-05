@@ -4,7 +4,8 @@ import { Loader2, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { subscribeActiveBrand, getActiveBrand, type Brand } from '../lib/brandStore'
 import { listSkuPrices, saveSkuPrice, deleteSkuPrice, type SkuPriceRow } from '../lib/skuPriceQueries'
 import { getUnpricedSkus } from '../lib/cltvQueries'
-import { refreshCltv, getCltvRefreshedAt } from '../lib/cltvEngine'
+import { getCltvRefreshedAt } from '../lib/cltvEngine'
+import { runDerived } from '../lib/derivedJobs'
 import { cardStyle, primaryBtnStyle, ghostBtnStyle, inputStyle, infoBoxStyle } from '../lib/styles'
 
 function rupiah(n: number): string {
@@ -82,7 +83,7 @@ export default function SkuPriceSettings() {
     setRunning(true)
     setError(null)
     try {
-      await refreshCltv()
+      await runDerived(['cltv'])
       setDirty(false)
       await load(brand)
     } catch (e) {

@@ -3,8 +3,8 @@ import { useLocation } from 'react-router-dom'
 import { save, open, confirm } from '@tauri-apps/plugin-dialog'
 import { copyFile, stat, remove, exists } from '@tauri-apps/plugin-fs'
 import { appConfigDir, join } from '@tauri-apps/api/path'
-import { GitBranch, SlidersHorizontal, RefreshCw, Settings2, Plus, Download, Upload, AlertTriangle, Trash2, Loader2, DollarSign, UserX, Wand2, ArrowLeftRight, FileCheck2, MessagesSquare, Tags, TrendingUp, Target } from 'lucide-react'
-import { getConfig, setConfig, logExport, getBackupHistory, resetAllData, resetBrandData, getBrandDataCount, getDB, closeDB, initDB } from '../lib/db'
+import { UserCog, GitBranch, SlidersHorizontal, RefreshCw, Settings2, Plus, Download, Upload, AlertTriangle, Trash2, Loader2, DollarSign, UserX, Wand2, ArrowLeftRight, FileCheck2, MessagesSquare, Tags, TrendingUp, Target } from 'lucide-react'
+import { getConfig, setConfig, logExport, getBackupHistory, getCurrentUser, getDB, closeDB, initDB } from '../lib/db'
 import {
   getDeadCustomerExcludeConfig, setDeadCustomerExcludeConfig, getDistinctDeadCustomerCategories,
 } from '../lib/deadCustomerQueries'
@@ -12,7 +12,7 @@ import { getCsNewMappings, addCsNewMapping, removeCsNewMapping, getCsNewNameOpti
 import { applyCsPairingPresets, CS_PAIRING_PRESETS, type PresetApplyResult } from '../lib/csPairingPresets'
 import { getUnassignedCount, deleteUnassignedCustomers } from '../lib/unassignedQueries'
 import { getActiveBrand, subscribeActiveBrand } from '../lib/brandStore'
-import { calculateRFM } from '../lib/rfm'
+import { runDerived } from '../lib/derivedJobs'
 import {
   getBroadcastCategories, setBroadcastCategory, getBlastRates, setBlastRates,
   getEverproMarketingRate, setEverproMarketingRate,
@@ -32,9 +32,10 @@ import { check as checkForUpdate } from '@tauri-apps/plugin-updater'
 import { relaunch } from '@tauri-apps/plugin-process'
 import { getVersion } from '@tauri-apps/api/app'
 import { invoke } from '@tauri-apps/api/core'
+import AccountSettings from '../components/AccountSettings'
 import { cardStyle, primaryBtnStyle, ghostBtnStyle, inputStyle, infoBoxStyle, labelStyle } from '../lib/styles'
 
-type Tab = 'target_gmv' | 'mapping' | 'threshold' | 'rfm' | 'harga_sku' | 'brand' | 'update' | 'backup' | 'blast_cost' | 'btyd' | 'dead_customer' | 'transfer' | 'kirimdev'
+type Tab = 'akun' | 'target_gmv' | 'mapping' | 'threshold' | 'rfm' | 'harga_sku' | 'brand' | 'update' | 'backup' | 'blast_cost' | 'btyd' | 'dead_customer' | 'transfer' | 'kirimdev'
 
 const TABS: { id: Tab, label: string, icon: typeof GitBranch }[] = [
   { id: 'mapping', label: 'Mapping CS New', icon: GitBranch },
@@ -47,6 +48,7 @@ const TABS: { id: Tab, label: string, icon: typeof GitBranch }[] = [
   { id: 'dead_customer', label: 'Dead Customer', icon: UserX },
   { id: 'brand', label: 'Brand', icon: Settings2 },
   { id: 'kirimdev', label: 'Kirimdev', icon: MessagesSquare },
+  { id: 'akun', label: 'Akun', icon: UserCog },
   // Web: Transfer Laporan, App Update, dan Backup & Restore hanya berlaku untuk file DB di desktop.
 ]
 
@@ -85,6 +87,7 @@ export default function Pengaturan() {
         {tab === 'dead_customer' && <TabDeadCustomer />}
         {tab === 'brand' && <TabBrand />}
         {tab === 'kirimdev' && <KirimdevSettings />}
+        {tab === 'akun' && <AccountSettings />}
         {tab === 'update' && <TabUpdate />}
         {tab === 'transfer' && <TabTransfer />}
         {tab === 'backup' && <TabBackup />}
@@ -337,14 +340,12 @@ function TabRfm() {
   const [running, setRunning] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [unassignedCount, setUnassignedCount] = useState(0)
-  const [brandCounts, setBrandCounts] = useState<{ amura: number, reglow: number }>({ amura: 0, reglow: 0 })
-  const [resetBusy, setResetBusy] = useState<'unassigned' | 'all' | 'amura' | 'reglow' | null>(null)
+  const [resetBusy, setResetBusy] = useState(false)
   const [resetMessage, setResetMessage] = useState<{ type: 'success' | 'error', text: string } | null>(null)
 
   async function refresh() {
     setLastCalculated(await getConfig('rfm_last_calculated_at'))
     setUnassignedCount(await getUnassignedCount())
-    setBrandCounts({ amura: await getBrandDataCount('amura'), reglow: await getBrandDataCount('reglow') })
   }
   useEffect(() => { refresh() }, [])
 
@@ -352,7 +353,7 @@ function TabRfm() {
     setRunning(true)
     setError(null)
     try {
-      await calculateRFM()
+      await runDerived(['rfm'])
       await refresh()
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -368,7 +369,7 @@ function TabRfm() {
     )
     if (!ok) return
     setResetMessage(null)
-    setResetBusy('unassigned')
+    setResetBusy(true)
     try {
       const deleted = await deleteUnassignedCustomers()
       await refresh()
@@ -376,46 +377,7 @@ function TabRfm() {
     } catch (e) {
       setResetMessage({ type: 'error', text: `Gagal menghapus: ${String(e)}` })
     } finally {
-      setResetBusy(null)
-    }
-  }
-
-  async function handleResetBrand(brand: 'amura' | 'reglow') {
-    const label = brand === 'amura' ? 'Amura' : 'Reglow'
-    const ok = await confirm(
-      `Menghapus ${brandCounts[brand]} customer ${label} beserta semua order, onboarding, follow up, tracker, dan riwayat terkait. Data brand lain tidak terpengaruh. Tindakan ini tidak bisa dibatalkan.`,
-      { title: `Konfirmasi Hapus Data ${label}`, kind: 'warning' }
-    )
-    if (!ok) return
-    setResetMessage(null)
-    setResetBusy(brand)
-    try {
-      await resetBrandData(brand)
-      await refresh()
-      setResetMessage({ type: 'success', text: `Semua data ${label} berhasil dihapus.` })
-    } catch (e) {
-      setResetMessage({ type: 'error', text: `Gagal menghapus: ${String(e)}` })
-    } finally {
-      setResetBusy(null)
-    }
-  }
-
-  async function handleResetAll() {
-    const ok = await confirm(
-      'Menghapus SEMUA data customer, order, onboarding, follow up, tracker, dan riwayat import. Pengaturan (prefix SKU, akun CS, dll) tidak terhapus. Buat backup dulu di tab Backup & Restore sebelum lanjut. Tindakan ini tidak bisa dibatalkan.',
-      { title: 'Konfirmasi Hapus SEMUA Data', kind: 'warning' }
-    )
-    if (!ok) return
-    setResetMessage(null)
-    setResetBusy('all')
-    try {
-      await resetAllData()
-      await refresh()
-      setResetMessage({ type: 'success', text: 'Semua data berhasil dihapus.' })
-    } catch (e) {
-      setResetMessage({ type: 'error', text: `Gagal menghapus: ${String(e)}` })
-    } finally {
-      setResetBusy(null)
+      setResetBusy(false)
     }
   }
 
@@ -446,40 +408,22 @@ function TabRfm() {
         }}>{resetMessage.text}</div>
       )}
 
-      <div style={{ ...cardStyle, padding: 24, border: '1px solid var(--color-danger-subtle)' }}>
+      {getCurrentUser()?.role === 'owner' && (
+        <div style={{ ...cardStyle, padding: 24, border: '1px solid var(--color-danger-subtle)' }}>
         <h2 style={{ fontSize: 16, fontWeight: 600, color: 'var(--color-text-primary)', margin: '0 0 14px' }}>Reset Data</h2>
 
         <div style={{ ...infoBoxStyle, background: 'var(--color-warning-subtle)', marginBottom: 14 }}>
           <AlertTriangle size={14} color="var(--color-warning)" style={{ flexShrink: 0, marginTop: 1 }} />
-          <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>Kedua aksi di bawah ini permanen. Buat backup dulu di tab Backup & Restore.</span>
+          <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>Penghapusan ini permanen dan berlaku untuk seluruh tim.</span>
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'flex-start' }}>
-          <button onClick={handleDeleteUnassigned} disabled={resetBusy !== null || unassignedCount === 0} style={{
+          <button onClick={handleDeleteUnassigned} disabled={resetBusy || unassignedCount === 0} style={{
             ...ghostBtnStyle, border: '1px solid var(--color-danger)', color: 'var(--color-danger)', opacity: unassignedCount === 0 ? 0.5 : 1,
           }}>
-            {resetBusy === 'unassigned' ? <Loader2 size={16} className="spin" /> : <Trash2 size={16} />} Hapus Data Belum Ter-assign ({unassignedCount})
-          </button>
-
-          <button onClick={() => handleResetBrand('amura')} disabled={resetBusy !== null || brandCounts.amura === 0} style={{
-            ...ghostBtnStyle, border: '1px solid var(--color-danger)', color: 'var(--color-danger)', opacity: brandCounts.amura === 0 ? 0.5 : 1,
-          }}>
-            {resetBusy === 'amura' ? <Loader2 size={16} className="spin" /> : <Trash2 size={16} />} Hapus Data Amura ({brandCounts.amura})
-          </button>
-
-          <button onClick={() => handleResetBrand('reglow')} disabled={resetBusy !== null || brandCounts.reglow === 0} style={{
-            ...ghostBtnStyle, border: '1px solid var(--color-danger)', color: 'var(--color-danger)', opacity: brandCounts.reglow === 0 ? 0.5 : 1,
-          }}>
-            {resetBusy === 'reglow' ? <Loader2 size={16} className="spin" /> : <Trash2 size={16} />} Hapus Data Reglow ({brandCounts.reglow})
-          </button>
-
-          <button onClick={handleResetAll} disabled={resetBusy !== null} style={{
-            ...ghostBtnStyle, border: '1px solid var(--color-danger)', color: 'var(--color-danger)', background: 'var(--color-danger-subtle)',
-          }}>
-            {resetBusy === 'all' ? <Loader2 size={16} className="spin" /> : <Trash2 size={16} />} Hapus SEMUA Data
+            {resetBusy ? <Loader2 size={16} className="spin" /> : <Trash2 size={16} />} Hapus Data Belum Ter-assign ({unassignedCount})
           </button>
         </div>
-      </div>
+      )}
     </div>
   )
 }

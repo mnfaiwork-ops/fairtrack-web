@@ -1,6 +1,6 @@
 import { getDB } from './db'
 import type { Brand } from './brandStore'
-import { SKU_PRICE_UPSERT_SQL } from './cltvSql'
+import { api } from '../web/api'
 
 export interface SkuPriceRow { id: number, sku: string, product_name: string | null, end_user_price: number, is_gift: number }
 
@@ -15,9 +15,9 @@ export async function saveSkuPrice(brand: Brand, sku: string, productName: strin
   const clean = sku.trim()
   if (!clean) throw new Error('SKU tidak boleh kosong')
   if (!isGift && !(price > 0)) throw new Error('Harga harus lebih dari 0, atau tandai sebagai gift')
-  await getDB().execute(SKU_PRICE_UPSERT_SQL, [brand, clean, productName?.trim() || null, isGift ? 0 : price, isGift ? 1 : 0])
+  await api.put('/lead/sku-prices', { brand, sku: clean, product_name: productName?.trim() || null, price: isGift ? 0 : price, is_gift: isGift })
 }
 
 export async function deleteSkuPrice(id: number): Promise<void> {
-  await getDB().execute(`DELETE FROM sku_prices WHERE id = $1`, [id])
+  await api.delete(`/lead/sku-prices/${id}`)
 }

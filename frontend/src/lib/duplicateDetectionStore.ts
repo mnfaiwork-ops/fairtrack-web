@@ -1,4 +1,6 @@
-import { runDuplicateDetectionBacklog, type DetectionProgress } from './duplicateDetection'
+import { getDB } from './db'
+import { runDerived } from './derivedJobs'
+import type { DetectionProgress } from './duplicateDetection'
 
 // Module-level state (same pattern as importStore.ts) so a running analysis survives navigating
 // away from the Deteksi Duplikasi page — the page component unmounts on route change, this
@@ -8,7 +10,6 @@ import { runDuplicateDetectionBacklog, type DetectionProgress } from './duplicat
 interface AnalysisState { running: boolean, result: string | null, error: string | null, progress: DetectionProgress | null }
 let state: AnalysisState = { running: false, result: null, error: null, progress: null }
 const listeners = new Set<() => void>()
-let cancelRequested = false
 
 function setState(patch: Partial<AnalysisState>): void {
   state = { ...state, ...patch }
@@ -24,29 +25,17 @@ export function getDuplicateAnalysisState(): AnalysisState {
   return state
 }
 
-// Cooperative cancel: already-processed batches keep their duplicate_detections rows and
-// dup_checked=1 (real work, not thrown away) — this just stops picking up further batches. The
-// next "Analisis Duplikasi" click resumes from wherever this left off, since it re-queries
-// dup_checked=0 fresh each time.
-export function cancelDuplicateAnalysis(): void {
-  cancelRequested = true
-}
-
 export async function startDuplicateAnalysis(scannedCountAtStart: number): Promise<void> {
   if (state.running) return
-  cancelRequested = false
-  setState({ running: true, result: null, error: null, progress: { processed: 0, total: scannedCountAtStart } })
+  setState({ running: true, result: null, error: null, progress: null })
   try {
-    const found = await runDuplicateDetectionBacklog({
-      shouldCancel: () => cancelRequested,
-      onProgress: p => setState({ progress: p }),
-    })
-    const processed = state.progress?.processed ?? scannedCountAtStart
-    const label = cancelRequested ? 'Dihentikan' : 'Selesai'
-    setState({ result: `${label} — ${processed} order dianalisis, ${found} duplikasi ditemukan.` })
+    const [{ before }] = await getDB().select<{ before: number }[]>('SELECT COUNT(*) as before FROM duplicate_detections')
+    await runDerived(['duplicates'])
+    const [{ after }] = await getDB().select<{ after: number }[]>('SELECT COUNT(*) as after FROM duplicate_detections')
+    setState({ result: `Selesai — ${scannedCountAtStart} order dianalisis, ${after - before} duplikasi ditemukan.` })
   } catch (e) {
-    setState({ error: String(e) })
+    setState({ error: e instanceof Error ? e.message : String(e) })
   } finally {
-    setState({ running: false, progress: null })
+    setState({ running: false })
   }
 }

@@ -1,4 +1,5 @@
-import { getDB } from './db'
+import { getDB, setConfig } from './db'
+import { api } from '../web/api'
 import { everproWibSql } from './everproDate'
 
 const WIB_NORM = (alias = 'eb') => everproWibSql(`${alias}.created_at_wib`)
@@ -20,22 +21,14 @@ export async function getBroadcastCategories(): Promise<BroadcastCategoryRow[]> 
     `SELECT eb.broadcast_name, bc.category, COUNT(*) as message_count, MAX(${WIB_NORM('eb')}) as last_sent_at
      FROM everpro_blasts eb
      LEFT JOIN everpro_broadcast_categories bc ON bc.broadcast_name = eb.broadcast_name
+     WHERE eb.broadcast_name IS NOT NULL
      GROUP BY eb.broadcast_name, bc.category
      ORDER BY last_sent_at IS NULL, last_sent_at DESC`
   )
 }
 
 export async function setBroadcastCategory(broadcastName: string, category: BlastCategory | null): Promise<void> {
-  const d = getDB()
-  if (category === null) {
-    await d.execute(`DELETE FROM everpro_broadcast_categories WHERE broadcast_name=$1`, [broadcastName])
-    return
-  }
-  await d.execute(
-    `INSERT INTO everpro_broadcast_categories (broadcast_name, category, updated_at) VALUES ($1,$2,datetime('now','localtime'))
-     ON CONFLICT(broadcast_name) DO UPDATE SET category=excluded.category, updated_at=excluded.updated_at`,
-    [broadcastName, category]
-  )
+  await api.put('/lead/broadcast-categories', { broadcast_name: broadcastName, category })
 }
 
 export interface BlastRates {
@@ -58,10 +51,9 @@ export async function getBlastRates(): Promise<BlastRates> {
 }
 
 export async function setBlastRates(rates: BlastRates): Promise<void> {
-  const d = getDB()
-  await d.execute(`INSERT OR REPLACE INTO app_config (key,value) VALUES ('blast_rate_marketing',$1)`, [String(rates.marketing)])
-  await d.execute(`INSERT OR REPLACE INTO app_config (key,value) VALUES ('blast_rate_utility',$1)`, [String(rates.utility)])
-  await d.execute(`INSERT OR REPLACE INTO app_config (key,value) VALUES ('blast_rate_otp',$1)`, [String(rates.otp)])
+  await setConfig('blast_rate_marketing', String(rates.marketing))
+  await setConfig('blast_rate_utility', String(rates.utility))
+  await setConfig('blast_rate_otp', String(rates.otp))
 }
 
 export interface RoasSummary {
@@ -185,7 +177,5 @@ export async function getEverproMarketingRate(): Promise<number> {
 }
 
 export async function setEverproMarketingRate(rate: number): Promise<void> {
-  await getDB().execute(
-    `INSERT OR REPLACE INTO app_config (key, value) VALUES ('blast_rate_marketing_everpro', $1)`, [String(rate)]
-  )
+  await setConfig('blast_rate_marketing_everpro', String(rate))
 }

@@ -8,6 +8,7 @@ use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DeadCustomerController;
 use App\Http\Controllers\FollowUpBulananController;
 use App\Http\Controllers\LeadQueryController;
+use App\Http\Controllers\LeadSettingsController;
 use App\Http\Controllers\LeadShellController;
 use App\Http\Controllers\LeadWriteController;
 use App\Http\Controllers\PosController;
@@ -140,6 +141,20 @@ Route::middleware(['role:admin', 'password.changed'])->group(function () {
     Route::post('/lead/segments', [LeadWriteController::class, 'segmentSave']);
     Route::delete('/lead/segments/{segment}', [LeadWriteController::class, 'segmentDelete']);
     Route::post('/lead/segments/{segment}/touch', [LeadWriteController::class, 'segmentTouch']);
+    Route::put('/lead/sku-prices', [LeadSettingsController::class, 'skuPriceSave']);
+    Route::delete('/lead/sku-prices/{id}', [LeadSettingsController::class, 'skuPriceDelete'])->whereNumber('id');
+    Route::post('/lead/cs-new-mappings', [LeadSettingsController::class, 'mappingAdd']);
+    Route::delete('/lead/cs-new-mappings/{id}', [LeadSettingsController::class, 'mappingRemove'])->whereNumber('id');
+    Route::put('/lead/gmv-targets', [LeadSettingsController::class, 'gmvTarget']);
+    Route::put('/lead/cs-targets', [LeadSettingsController::class, 'csTarget']);
+    Route::put('/lead/broadcast-categories', [LeadSettingsController::class, 'broadcastCategory']);
+    Route::put('/lead/duplicate-detections/{id}/close', [LeadSettingsController::class, 'duplicateClose'])->whereNumber('id');
+    Route::post('/lead/unassigned/assign', [LeadSettingsController::class, 'unassignedAssign']);
+    Route::post('/lead/unassigned/backfill', [LeadSettingsController::class, 'unassignedBackfill']);
+    Route::post('/lead/derived/run', [LeadSettingsController::class, 'derivedRun']);
+    Route::get('/lead/derived/status', [LeadSettingsController::class, 'derivedStatus']);
     Route::get('/config/{key}', [ConfigController::class, 'show']);
     Route::put('/config/{key}', [ConfigController::class, 'update']);
 });
+
+Route::middleware(['role:owner', 'password.changed'])->delete('/lead/unassigned', [LeadSettingsController::class, 'unassignedDelete']);

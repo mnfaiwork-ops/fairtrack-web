@@ -2,13 +2,13 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import * as XLSX from 'xlsx'
 import { save } from '@tauri-apps/plugin-dialog'
 import { writeFile } from '@tauri-apps/plugin-fs'
-import { ShieldCheck, Phone, X, Search, Loader2, Square, ChevronLeft, ChevronRight } from 'lucide-react'
+import { ShieldCheck, Phone, X, Search, Loader2, ChevronLeft, ChevronRight } from 'lucide-react'
 import {
   getDuplicateDetections, getActiveCount, confirmViolation, dismissViolation,
   DUPLICATE_DETECTIONS_PAGE_SIZE, type DuplicateRow, type DuplicateFilters,
 } from '../lib/deteksiDuplikasiQueries'
 import { getUnscannedOrderCount } from '../lib/duplicateDetection'
-import { subscribeDuplicateAnalysis, getDuplicateAnalysisState, startDuplicateAnalysis, cancelDuplicateAnalysis } from '../lib/duplicateDetectionStore'
+import { subscribeDuplicateAnalysis, getDuplicateAnalysisState, startDuplicateAnalysis } from '../lib/duplicateDetectionStore'
 import { getDB } from '../lib/db'
 import { subscribeActiveBrand, getActiveBrand } from '../lib/brandStore'
 import DetectionPulse from '../components/DetectionPulse'
@@ -189,11 +189,6 @@ export default function DeteksiDuplikasi() {
           {analyzeResult && <div style={{ marginTop: 2, color: 'var(--color-text-primary)', fontWeight: 500 }}>{analyzeResult}</div>}
           {analyzeError && <div style={{ marginTop: 2, color: 'var(--color-danger)', fontWeight: 500 }}>Gagal: {analyzeError}</div>}
         </span>
-        {analyzing && (
-          <button onClick={cancelDuplicateAnalysis} style={{ ...ghostBtnStyle, border: '1px solid var(--color-danger)', color: 'var(--color-danger)' }}>
-            <Square size={14} /> Stop
-          </button>
-        )}
         <button onClick={handleAnalyze} disabled={analyzing || unscannedCount === 0} style={{ ...primaryBtnStyle, opacity: unscannedCount === 0 ? 0.5 : 1 }}>
           {analyzing ? <Loader2 size={16} className="spin" /> : <Search size={16} />} Analisis Duplikasi
         </button>

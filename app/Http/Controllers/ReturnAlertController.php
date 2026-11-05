@@ -98,7 +98,7 @@ class ReturnAlertController extends Controller
             'resolution' => ['required', Rule::in(['delivered', 'returned_warehouse', 'delivery_attempt'])],
         ]);
         $user = $request->user();
-        [$scope, $bindings] = CsScope::orders($user);
+        [$scope, $bindings] = $user->role === 'cs' ? CsScope::orders($user) : ['TRUE', []];
         $row = DB::selectOne(
             "SELECT ra.id, ra.order_id, ra.customer_id FROM return_alerts ra JOIN orders o ON o.id = ra.order_id WHERE ra.id = ? AND {$scope}",
             [$alert, ...$bindings]

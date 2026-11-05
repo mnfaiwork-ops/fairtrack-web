@@ -227,7 +227,7 @@ export async function runDuplicateDetection(newOrderIds: number[], options: Dete
     // Mark checked only after this batch's inserts are actually committed.
     for (const idsChunk of chunk(batchIds, CHUNK_SIZE)) {
       const placeholders = idsChunk.map((_, i) => `$${i + 1}`).join(',')
-      await lead.execute(`UPDATE orders SET dup_checked=1 WHERE id IN (${placeholders})`, idsChunk)
+      await lead.execute(`UPDATE orders SET dup_checked=TRUE WHERE id IN (${placeholders})`, idsChunk)
     }
 
     totalFound += inserts.length
