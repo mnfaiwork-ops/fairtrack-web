@@ -63,6 +63,7 @@ class MergeDesktopStatus extends Command
             $this->mergeTracker($source);
             $this->mergeDeadCustomers($source);
             $this->mergeTodos($source);
+            $this->mergeAchievements($source);
         } catch (\Throwable $e) {
             DB::rollBack();
             throw $e;
@@ -279,6 +280,22 @@ class MergeDesktopStatus extends Command
             DB::table('daily_tracker')->insert($chunk);
         }
         $this->count('daily_tracker', 'baris baru', count($batch));
+    }
+
+    /** Badge dan target hari lalu menjaga streak dan rekor CS tetap jalan setelah pindah ke web. */
+    private function mergeAchievements(Connection $source): void
+    {
+        foreach (['cs_achievements', 'cs_achievement_targets'] as $table) {
+            if (! $source->getSchemaBuilder()->hasTable($table)) {
+                continue;
+            }
+            $rows = $source->table($table)->get()->map(fn ($r) => (array) $r)->all();
+            $added = 0;
+            foreach (array_chunk($rows, self::CHUNK) as $chunk) {
+                $added += DB::table($table)->insertOrIgnore($chunk);
+            }
+            $this->count($table, 'baris baru', $added);
+        }
     }
 
     private function mergeDeadCustomers(Connection $source): void

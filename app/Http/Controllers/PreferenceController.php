@@ -15,6 +15,8 @@ class PreferenceController extends Controller
     /** Kunci yang boleh disimpan → aturan validasi nilainya. */
     private const KEYS = [
         'active_brand' => ['nullable', 'in:amura,reglow'],
+        'table_hidden_columns_onboarding' => ['nullable', 'string', 'max:200'],
+        'table_hidden_columns_follow_ups' => ['nullable', 'string', 'max:200'],
     ];
 
     public function show(Request $request, string $key): JsonResponse

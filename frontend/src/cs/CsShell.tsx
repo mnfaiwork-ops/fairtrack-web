@@ -5,6 +5,9 @@ import { clearSession, getCurrentUser } from '../lib/db'
 import { getActiveBrand, subscribeActiveBrand } from '../lib/brandStore'
 import { FairTrackLogo } from '../components/FairTrackLogo'
 import PageErrorBoundary from '../components/PageErrorBoundary'
+import Dashboard from './pages/Dashboard'
+import Pengaturan from './pages/Pengaturan'
+import AchievementCelebration from './components/AchievementCelebration'
 import DailyTracker from './pages/DailyTracker'
 import Onboarding from './pages/Onboarding'
 import FollowUp from './pages/FollowUp'
@@ -22,6 +25,8 @@ import { getScheduleCounts } from './lib/scheduleQueries'
 import { getReturnAlertCount } from './lib/returnAlertQueries'
 
 const PAGE_TITLES: Record<string, string> = {
+  '/dashboard': 'Dashboard',
+  '/pengaturan': 'Pengaturan',
   '/onboarding': 'Onboarding',
   '/follow-up': 'Follow Up',
   '/daily-tracker': 'Daily Tracker',
@@ -81,6 +86,7 @@ export default function CsShell({ onLogout, onSwitchWorkspace }: { onLogout: () 
 
   const countBadge = (n: number) => n > 0 ? { text: n > 99 ? '99+' : String(n), bg: 'var(--color-danger)' } : null
   const navItems: NavItem[] = [
+    { to: '/dashboard', label: 'Dashboard', icon: BarChart2 },
     { to: '/onboarding', label: 'Onboarding', icon: UserCheck, badge: countBadge(onboardingCount) },
     { to: '/follow-up', label: 'Follow Up', icon: MessageCircle, badge: countBadge(followUpCount) },
     {
@@ -97,8 +103,9 @@ export default function CsShell({ onLogout, onSwitchWorkspace }: { onLogout: () 
     { to: '/pos', label: 'POS', icon: ShoppingCart },
     { to: '/pesan-gabung', label: 'Gabung Pesan', icon: MessageSquareText },
     { to: '/gabung-gambar', label: 'Gabung Gambar', icon: Images },
+    { to: '/pengaturan', label: 'Pengaturan', icon: Settings },
   ]
-  const pageTitle = PAGE_TITLES[location.pathname] ?? 'Daily Tracker'
+  const pageTitle = PAGE_TITLES[location.pathname] ?? 'Dashboard'
 
   return (
     <div style={{ display: 'flex', height: '100%', width: '100%' }}>
@@ -190,6 +197,8 @@ export default function CsShell({ onLogout, onSwitchWorkspace }: { onLogout: () 
           <div style={{ maxWidth: 1400, margin: '0 auto', padding: 24 }}>
             <PageErrorBoundary key={location.pathname}>
               <Routes>
+                <Route path="/daily-tracker" element={<DailyTracker />} />
+                <Route path="/pengaturan" element={<Pengaturan />} />
                 <Route path="/onboarding" element={<Onboarding />} />
                 <Route path="/follow-up" element={<FollowUp />} />
                 <Route path="/follow-up-bulanan" element={<FollowUpBulanan />} />
@@ -200,7 +209,7 @@ export default function CsShell({ onLogout, onSwitchWorkspace }: { onLogout: () 
                 <Route path="/pos" element={<POS />} />
                 <Route path="/pesan-gabung" element={<PesanGabung />} />
                 <Route path="/gabung-gambar" element={<GabungGambar />} />
-                <Route path="*" element={<DailyTracker />} />
+                <Route path="*" element={<Dashboard />} />
               </Routes>
             </PageErrorBoundary>
           </div>

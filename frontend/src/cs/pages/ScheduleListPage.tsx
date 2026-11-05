@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { DEFAULT_HIDDEN, type OptionalColumn } from '../lib/tableColumns'
+import { DEFAULT_HIDDEN, getHiddenColumns, type OptionalColumn } from '../lib/tableColumns'
 import { Info, X, ChevronLeft, ChevronRight, Search } from 'lucide-react'
 import {
   getScheduleList, getScheduleCounts, markScheduleDone, markScheduleSkip,
@@ -46,7 +46,8 @@ export default function ScheduleListPage({ table, headerNote, showOrganicContact
   const [markDoneIds, setMarkDoneIds] = useState<number[] | null>(null)
   const [skipRow, setSkipRow] = useState<ScheduleRow | null>(null)
   const [skipIds, setSkipIds] = useState<number[] | null>(null)
-  const [hiddenColumns] = useState<Set<OptionalColumn>>(() => new Set(DEFAULT_HIDDEN[table]))
+  const [hiddenColumns, setHiddenColumns] = useState<Set<OptionalColumn>>(() => new Set(DEFAULT_HIDDEN[table]))
+  useEffect(() => { getHiddenColumns(table).then(setHiddenColumns).catch(console.error) }, [table])
 
   const filters = {
     stage: stageTab === 'all' ? undefined : stageTab,

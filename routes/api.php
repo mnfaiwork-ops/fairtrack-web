@@ -4,6 +4,8 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CltvListController;
 use App\Http\Controllers\CsToolsController;
 use App\Http\Controllers\ConfigController;
+use App\Http\Controllers\CsAchievementController;
+use App\Http\Controllers\CsDashboardController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DeadCustomerController;
 use App\Http\Controllers\FollowUpBulananController;
@@ -62,6 +64,17 @@ Route::middleware(['role:admin', 'password.changed'])->post('/sync/pull-now', [S
 Route::middleware(['role:cs', 'password.changed'])->group(function () {
     Route::get('/me/preferences/{key}', [PreferenceController::class, 'show']);
     Route::put('/me/preferences/{key}', [PreferenceController::class, 'update']);
+
+    Route::get('/cs/dashboard/summary', [CsDashboardController::class, 'summary']);
+    Route::get('/cs/dashboard/terancam', [CsDashboardController::class, 'terancam']);
+    Route::get('/cs/dashboard/daily', [CsDashboardController::class, 'daily']);
+    Route::get('/cs/dashboard/target', [CsDashboardController::class, 'target']);
+    Route::get('/cs/dashboard/conversion', [CsDashboardController::class, 'conversion']);
+    Route::get('/cs/dashboard/cltv', [CsDashboardController::class, 'cltv']);
+    Route::get('/cs/dashboard/segments', [CsDashboardController::class, 'segments']);
+    Route::get('/cs/achievements/context', [CsAchievementController::class, 'context']);
+    Route::post('/cs/achievements/targets', [CsAchievementController::class, 'saveTarget']);
+    Route::post('/cs/achievements', [CsAchievementController::class, 'store']);
 
     Route::get('/tracker/entries', [TrackerController::class, 'index']);
     Route::post('/tracker/entries', [TrackerController::class, 'store']);

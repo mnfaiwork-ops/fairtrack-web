@@ -16,31 +16,71 @@ class CsScope
         return $user->display_name ?: $user->username;
     }
 
+    /** Hari bisnis order sebagai teks 'YYYY-MM-DD': berakhir 14.00 WIB, Minggu pindah ke Senin. */
+    public static function businessDaySql(string $o = 'o'): string
+    {
+        $shifted = "(({$o}.order_at AT TIME ZONE 'Asia/Jakarta') + interval '10 hours')::date";
+
+        return "to_char({$shifted} + CASE WHEN extract(dow FROM {$shifted}) = 0 THEN 1 ELSE 0 END, 'YYYY-MM-DD')";
+    }
+
+    /** Nama di kolom retensi milik CS ini, termasuk cs_alias. @return list<string> */
+    public static function retentionNames(User $user): array
+    {
+        $name = self::name($user);
+
+        return [$name, ...DB::table('cs_alias')->where('cs_name', $name)->pluck('alias')->all()];
+    }
+
+    /**
+     * Order yang CS New-nya masuk daftar CS ini pada hari bisnis order, tanpa bagian retensi. Dipakai
+     * cohort konversi: pembelian pertama milik CS New. 'FALSE' bila daftarnya kosong.
+     *
+     * @return array{0:string, 1:list<string>}
+     */
+    public static function csNewOrders(User $user, string $o = 'o'): array
+    {
+        $name = self::name($user);
+        $names = DB::table('cs_new_list')->where('is_active', true)->where('cs_retention_name', $name)
+            ->selectRaw('DISTINCT lower(trim(cs_new_name)) AS n')->pluck('n')->all();
+        if (! $names) {
+            return ['FALSE', []];
+        }
+        $marks = implode(',', array_fill(0, count($names), '?'));
+
+        return ["(lower(trim({$o}.cs_new_name)) IN ({$marks}) AND ".self::csNewExists($o).')', [...$names, $name]];
+    }
+
+    private static function csNewExists(string $o): string
+    {
+        $day = self::businessDaySql($o);
+
+        return "EXISTS (
+            SELECT 1 FROM cs_new_list l
+             WHERE l.is_active AND l.cs_retention_name = ?
+               AND lower(trim(l.cs_new_name)) = lower(trim({$o}.cs_new_name))
+               AND (l.brand IS NULL OR l.brand = 'both' OR l.brand = {$o}.brand)
+               AND (l.valid_from IS NULL OR {$day} >= l.valid_from)
+               AND (l.valid_until IS NULL OR {$day} <= l.valid_until))";
+    }
+
     /** @return array{0:string, 1:list<string>} predikat SQL atas orders beralias $o + binding-nya */
     public static function orders(User $user, string $o = 'o'): array
     {
-        $shifted = "(({$o}.order_at AT TIME ZONE 'Asia/Jakarta') + interval '10 hours')::date";
-        $day = "to_char({$shifted} + CASE WHEN extract(dow FROM {$shifted}) = 0 THEN 1 ELSE 0 END, 'YYYY-MM-DD')";
         $name = self::name($user);
 
         // Nama dimasukkan langsung sebagai daftar supaya Postgres memakai indeks, bukan memindai orders.
         $names = DB::table('cs_new_list')->where('is_active', true)->where('cs_retention_name', $name)
             ->selectRaw('DISTINCT lower(trim(cs_new_name)) AS n')->pluck('n')->all();
         // Nama lain di kolom retensi milik CS yang sama (cs_alias), mis. customer Mia dipegang Putri.
-        $retention = [$name, ...DB::table('cs_alias')->where('cs_name', $name)->pluck('alias')->all()];
+        $retention = self::retentionNames($user);
         $retentionMarks = implode(',', array_fill(0, count($retention), '?'));
         if (! $names) {
             return ["{$o}.cs_retention_name IN ({$retentionMarks})", $retention];
         }
         $marks = implode(',', array_fill(0, count($names), '?'));
 
-        return ["({$o}.cs_retention_name IN ({$retentionMarks}) OR (lower(trim({$o}.cs_new_name)) IN ({$marks}) AND EXISTS (
-            SELECT 1 FROM cs_new_list l
-             WHERE l.is_active AND l.cs_retention_name = ?
-               AND lower(trim(l.cs_new_name)) = lower(trim({$o}.cs_new_name))
-               AND (l.brand IS NULL OR l.brand = 'both' OR l.brand = {$o}.brand)
-               AND (l.valid_from IS NULL OR {$day} >= l.valid_from)
-               AND (l.valid_until IS NULL OR {$day} <= l.valid_until))))", [...$retention, ...$names, $name]];
+        return ["({$o}.cs_retention_name IN ({$retentionMarks}) OR (lower(trim({$o}.cs_new_name)) IN ({$marks}) AND ".self::csNewExists($o).'))', [...$retention, ...$names, $name]];
     }
 
     /**
