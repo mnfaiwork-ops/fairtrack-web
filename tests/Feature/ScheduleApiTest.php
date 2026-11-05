@@ -155,6 +155,18 @@ class ScheduleApiTest extends TestCase
         $this->assertSame(1, DB::table('onboarding')->where('order_id', $new)->count());
     }
 
+    public function test_order_lama_yang_baru_masuk_tidak_melewati_pengingat_order_lebih_baru(): void
+    {
+        $generator = app(ScheduleGenerator::class);
+        $newer = $this->order(['order_at' => '2026-10-10 10:00:00+07']);
+        $customer = DB::table('orders')->where('id', $newer)->value('customer_id');
+        $reminder = $this->row('follow_ups', $newer);
+
+        $generator->forOrder($this->order(['customer_id' => $customer, 'leads' => 'REPEAT', 'order_at' => '2026-08-01 10:00:00+07', 'awb_date' => '2026-08-02 08:00:00+07']));
+
+        $this->assertSame('belum', DB::table('follow_ups')->where('id', $reminder)->value('status'));
+    }
+
     public function test_order_baru_customer_melewati_pengingat_lama_dan_batal_melewati_jadwalnya(): void
     {
         $generator = app(ScheduleGenerator::class);

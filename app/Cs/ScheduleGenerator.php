@@ -167,12 +167,13 @@ class ScheduleGenerator
         }
     }
 
-    /** Customer sudah beli lagi: pengingat dari order lamanya tidak relevan. */
+    /** Customer sudah beli lagi: pengingat order lamanya tidak relevan. Order lama yang baru masuk tidak menghapus pengingat order yang lebih baru (FT CS 1.0.45). */
     private function skipStale(int $customerId, int $newOrderId): void
     {
         foreach (self::TABLES as $table) {
             DB::table($table)->where('customer_id', $customerId)->whereIn('stage', [15, 30, 35, 39])
                 ->where('status', 'belum')->where('order_id', '<>', $newOrderId)
+                ->whereRaw("(SELECT o.order_at FROM orders o WHERE o.id = {$table}.order_id) <= (SELECT n.order_at FROM orders n WHERE n.id = ?)", [$newOrderId])
                 ->update(['status' => 'skip', 'skip_reason' => 'Customer sudah repeat order', 'updated_at' => now()]);
         }
     }
