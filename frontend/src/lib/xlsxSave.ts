@@ -3,6 +3,17 @@ import { save } from '@tauri-apps/plugin-dialog'
 import { writeFile } from '@tauri-apps/plugin-fs'
 import type { Sheet } from './cltvPresent'
 
+// Library xlsx kehabisan memori di 300 rb baris (heap 4 GB); 100 rb baris masih selesai sekitar 30 detik.
+export const EXPORT_MAX_ROWS = 100_000
+
+/** Menolak export sebelum data ditarik; pesannya tampil di tombol export. */
+export function assertExportSize(total: number): void {
+  if (total > EXPORT_MAX_ROWS) {
+    const fmt = (n: number) => n.toLocaleString('id-ID')
+    throw new Error(`${fmt(total)} baris, batas ${fmt(EXPORT_MAX_ROWS)}. Persempit filter dulu.`)
+  }
+}
+
 /** Today as DD_MM_YYYY, the date stamp the app's other export file names use. */
 export function fileDateStamp(d = new Date()): string {
   return `${String(d.getDate()).padStart(2, '0')}_${String(d.getMonth() + 1).padStart(2, '0')}_${d.getFullYear()}`

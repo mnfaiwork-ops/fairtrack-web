@@ -90,6 +90,7 @@ export async function getScheduleList(
 
   const pageParams = [...params, pageSize, page * pageSize]
   // t.id breaks scheduled_date ties: Postgres does not keep tie order stable between LIMIT/OFFSET pages.
+  // Halaman dipilih di subquery: kalau tidak, subquery EverPro ikut dihitung untuk baris yang dilewati OFFSET.
   const rows = await d.select<Omit<ScheduleRow, 'sisa_hari'>[]>(
     `SELECT
       t.id, t.order_id, t.customer_id, t.stage, t.scheduled_date, t.status, t.channel, t.note,
@@ -104,12 +105,17 @@ export async function getScheduleList(
         WHERE eb.to_number = c.customer_phone AND eb.blast_status IN ('success','delivered','read')
         AND ${wibNorm('eb.created_at_wib')} BETWEEN datetime(t.scheduled_date,'-3 days') AND datetime(t.scheduled_date,'+3 days')
         LIMIT 1) as everpro_created_at
-    FROM ${table} t
+    FROM (
+      SELECT t.* FROM ${table} t
+      JOIN orders o ON o.id = t.order_id
+      LEFT JOIN customers c ON c.id = t.customer_id
+      WHERE ${clause}
+      ORDER BY t.scheduled_date ASC, t.id ASC
+      LIMIT $${pageParams.length - 1} OFFSET $${pageParams.length}
+    ) t
     JOIN orders o ON o.id = t.order_id
     LEFT JOIN customers c ON c.id = t.customer_id
-    WHERE ${clause}
-    ORDER BY t.scheduled_date ASC, t.id ASC
-    LIMIT $${pageParams.length - 1} OFFSET $${pageParams.length}`,
+    ORDER BY t.scheduled_date ASC, t.id ASC`,
     pageParams
   )
 

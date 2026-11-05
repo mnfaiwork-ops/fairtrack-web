@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { Truck, AlertTriangle, CheckCircle2, X, Search, Copy, Check, Download, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Truck, AlertTriangle, CheckCircle2, X, Search, Copy, Check, ChevronLeft, ChevronRight } from 'lucide-react'
 import { getReturnAlerts, getAttemptCounts, markHandled, RETURN_ALERT_PAGE_SIZE, type ReturnAlertRow, type ReturnCategory, type ReturnResolution } from '../lib/returnAlertQueries'
 import { getDB } from '../lib/db'
 import { exportToXLSX } from '../lib/laporanQueries'
@@ -8,6 +8,7 @@ import Select from '../components/Select'
 import DatePicker from '../components/DatePicker'
 import { SkeletonCards } from '../components/Skeleton'
 import { cardStyle, primaryBtnStyle, ghostBtnStyle, textareaStyle, labelStyle, inputStyle } from '../lib/styles'
+import ExportXlsxButton from '../components/ExportXlsxButton'
 
 const CATEGORY_META: Record<ReturnCategory, { label: string, bg: string, color: string }> = {
   problem: { label: 'Bermasalah di Jalan', bg: 'var(--color-warning-subtle)', color: 'var(--color-warning)' },
@@ -227,9 +228,7 @@ export default function ReturnAlert() {
         </Select>
         <DatePicker value={dateFrom} onChange={setDateFrom} style={{ height: 38, width: 150 }} />
         <DatePicker value={dateTo} onChange={setDateTo} style={{ height: 38, width: 150 }} />
-        <button onClick={handleExport} disabled={rows.length === 0} style={{ ...ghostBtnStyle, opacity: rows.length === 0 ? 0.5 : 1, marginLeft: 'auto' }}>
-          <Download size={14} /> Export .xlsx
-        </button>
+        <ExportXlsxButton onExport={handleExport} disabled={rows.length === 0} style={{ marginLeft: 'auto' }} />
       </div>
 
       {loading ? (

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import * as XLSX from 'xlsx'
 import { save } from '@tauri-apps/plugin-dialog'
 import { writeFile } from '@tauri-apps/plugin-fs'
-import { ChevronLeft, ChevronRight, Download } from 'lucide-react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import {
   getReadStatusByCs, getReadStatusRows, getBlastCsPrefixes,
   type ReadStatus, type ReadStatusByCsRow, type ReadStatusRow, type ReadStatusFilters,
@@ -10,7 +10,8 @@ import {
 import Select from './Select'
 import DatePicker from './DatePicker'
 import { Skeleton, SkeletonTableRows } from './Skeleton'
-import { cardStyle, ghostBtnStyle } from '../lib/styles'
+import { cardStyle } from '../lib/styles'
+import ExportXlsxButton from './ExportXlsxButton'
 
 const PAGE_SIZE = 50
 
@@ -124,9 +125,7 @@ export default function EverproReadStatusPanel({ brand }: { brand: 'amura' | 're
           <option value="success">Terkirim (belum delivered)</option>
           <option value="failed">Gagal</option>
         </Select>
-        <button onClick={handleExport} disabled={rows.length === 0} style={{ ...ghostBtnStyle, height: 38, marginLeft: 'auto', opacity: rows.length === 0 ? 0.5 : 1, cursor: rows.length === 0 ? 'not-allowed' : 'pointer' }}>
-          <Download size={14} /> Export ({rows.length})
-        </button>
+        <ExportXlsxButton onExport={handleExport} disabled={rows.length === 0} label={`Export (${rows.length})`} style={{ height: 38, marginLeft: 'auto', cursor: rows.length === 0 ? 'not-allowed' : 'pointer' }} />
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 14 }}>

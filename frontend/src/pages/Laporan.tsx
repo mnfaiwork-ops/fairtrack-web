@@ -11,6 +11,7 @@ import { getDB } from '../lib/db'
 import { subscribeActiveBrand, getActiveBrand, type Brand } from '../lib/brandStore'
 import Select from '../components/Select'
 import ExportXlsxButton from '../components/ExportXlsxButton'
+import { assertExportSize } from '../lib/xlsxSave'
 import DatePicker from '../components/DatePicker'
 import { Skeleton, SkeletonTableRows } from '../components/Skeleton'
 import { cardStyle } from '../lib/styles'
@@ -83,6 +84,7 @@ function ReportPanel({ report, dateFrom, dateTo, brand, cs }: { report: ReportKe
   }, [report, dateFrom, dateTo, brand, cs, page])
 
   async function handleExport() {
+    if (paginated) assertExportSize(total ?? 0)
     const filename = `laporan_${report}_${new Date().toISOString().slice(0, 10)}.xlsx`
     const onProgress = (done: number, t: number) => setExportProgress(t > 0 ? `${Math.round(done / t * 100)}%` : '')
     try {

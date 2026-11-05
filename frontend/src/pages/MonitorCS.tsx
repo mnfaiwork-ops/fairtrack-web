@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import * as XLSX from 'xlsx'
 import { save } from '@tauri-apps/plugin-dialog'
 import { writeFile } from '@tauri-apps/plugin-fs'
-import { ArrowDown, ArrowUp, ArrowUpDown, Download, Phone } from 'lucide-react'
+import { ArrowDown, ArrowUp, ArrowUpDown, Phone } from 'lucide-react'
 import { getDB } from '../lib/db'
 import { getMonitorCsKpi, type MonitorCsKpiRow } from '../lib/laporanQueries'
 import { getGmvBasis } from '../lib/gmvTargets'
@@ -19,7 +19,8 @@ import ProblemEscalationPanel from '../components/ProblemEscalationPanel'
 import CsActivityPanel from '../components/CsActivityPanel'
 import FollowUpRecapPanel from '../components/FollowUpRecapPanel'
 import CsAchievementPanel from '../components/CsAchievementPanel'
-import { cardStyle, ghostBtnStyle } from '../lib/styles'
+import { cardStyle } from '../lib/styles'
+import ExportXlsxButton from '../components/ExportXlsxButton'
 
 function rupiah(n: number): string {
   return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n)
@@ -576,9 +577,7 @@ export default function MonitorCS() {
                 <option value="">Semua Status</option>
                 {statusOptions.map(s => <option key={s} value={s}>{s}</option>)}
               </Select>
-              <button onClick={handleExportTracker} disabled={dateEntries.length === 0} style={{ ...ghostBtnStyle, opacity: dateEntries.length === 0 ? 0.5 : 1 }}>
-                <Download size={14} /> Export .xlsx
-              </button>
+              <ExportXlsxButton onExport={handleExportTracker} disabled={dateEntries.length === 0} style={{}} />
             </div>
             {dateEntries.length === 0 ? (
               <div style={{ padding: 24, textAlign: 'center', color: 'var(--color-text-muted)', fontSize: 13 }}>Tidak ada entri.</div>

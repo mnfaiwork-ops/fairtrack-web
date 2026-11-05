@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Truck, AlertTriangle, CheckCircle2, X, Search, ChevronLeft, ChevronRight, Download } from 'lucide-react'
+import { Truck, AlertTriangle, CheckCircle2, X, Search, ChevronLeft, ChevronRight } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import {
   getReturnAlerts, getReturnAlertCount, getAttemptCounts, markHandled, RETURN_ALERTS_PAGE_SIZE,
@@ -14,6 +14,7 @@ import { todayStr } from '../lib/trackerQueries'
 import Select from '../../components/Select'
 import PhoneCopyButton from '../components/PhoneCopyButton'
 import { cardStyle, primaryBtnStyle, ghostBtnStyle, textareaStyle, labelStyle, inputStyle } from '../../lib/styles'
+import ExportXlsxButton from '../../components/ExportXlsxButton'
 
 const CATEGORY_META: Record<ReturnCategory, { label: string, bg: string, color: string }> = {
   problem: { label: 'Bermasalah di Jalan', bg: 'var(--color-warning-subtle)', color: 'var(--color-warning)' },
@@ -155,7 +156,6 @@ export default function ReturnAlert() {
   // book, not the slice the filters happen to show, so it must not move when a filter changes.
   const [esc, setEsc] = useState<ProblemEscalationCounts | null>(null)
   const [handlingRow, setHandlingRow] = useState<ReturnAlertRow | null>(null)
-  const [exporting, setExporting] = useState(false)
   const navigate = useNavigate()
 
   function currentFilters(): ReturnAlertFilters {
@@ -218,37 +218,32 @@ export default function ReturnAlert() {
   }
 
   async function handleExport() {
-    setExporting(true)
-    try {
-      // pageSize -1 exports every row matching the active filters, not just the visible page.
-      const all = await getReturnAlerts(currentFilters(), 0, -1)
-      const sheetRows = all.map(r => ({
-        Customer: r.customer_name ?? '',
-        HP: r.customer_phone ?? '',
-        Alamat: r.customer_address ?? '',
-        Kategori: CATEGORY_META[r.category].label,
-        Status: r.is_handled ? 'Sudah Ditangani' : 'Belum Ditangani',
-        'Status Akhir': r.resolution ? RESOLUTION_META[r.resolution].label : '',
-        Produk: r.product_summary ?? '',
-        Total: r.total ?? 0,
-        AWB: r.awb ?? '',
-        Kurir: [r.courier, r.courier_services].filter(Boolean).join(' '),
-        'Alasan Retur': r.reason_return ?? '',
-        'Catatan Order': r.order_note ?? '',
-        'Catatan Penanganan': r.handling_note ?? '',
-        'Tanggal Order': r.order_at?.slice(0, 10) ?? '',
-        Terdeteksi: r.detected_at?.slice(0, 10) ?? '',
-        Ditangani: r.handled_at?.slice(0, 10) ?? '',
-        CS: r.cs_retention_name ?? '',
-        Brand: r.brand ?? '',
-      }))
-      const user = getCurrentUser()
-      const csName = user?.display_name || user?.username || 'cs'
-      const slug = csName.trim().toLowerCase().replace(/\s+/g, '_').replace(/[^a-z0-9_]/g, '')
-      await exportToXLSX(sheetRows, `CS_${slug}_ReturnAlert_${todayStr().replace(/-/g, '')}.xlsx`, 'Return Alert')
-    } finally {
-      setExporting(false)
-    }
+    // pageSize -1 exports every row matching the active filters, not just the visible page.
+    const all = await getReturnAlerts(currentFilters(), 0, -1)
+    const sheetRows = all.map(r => ({
+      Customer: r.customer_name ?? '',
+      HP: r.customer_phone ?? '',
+      Alamat: r.customer_address ?? '',
+      Kategori: CATEGORY_META[r.category].label,
+      Status: r.is_handled ? 'Sudah Ditangani' : 'Belum Ditangani',
+      'Status Akhir': r.resolution ? RESOLUTION_META[r.resolution].label : '',
+      Produk: r.product_summary ?? '',
+      Total: r.total ?? 0,
+      AWB: r.awb ?? '',
+      Kurir: [r.courier, r.courier_services].filter(Boolean).join(' '),
+      'Alasan Retur': r.reason_return ?? '',
+      'Catatan Order': r.order_note ?? '',
+      'Catatan Penanganan': r.handling_note ?? '',
+      'Tanggal Order': r.order_at?.slice(0, 10) ?? '',
+      Terdeteksi: r.detected_at?.slice(0, 10) ?? '',
+      Ditangani: r.handled_at?.slice(0, 10) ?? '',
+      CS: r.cs_retention_name ?? '',
+      Brand: r.brand ?? '',
+    }))
+    const user = getCurrentUser()
+    const csName = user?.display_name || user?.username || 'cs'
+    const slug = csName.trim().toLowerCase().replace(/\s+/g, '_').replace(/[^a-z0-9_]/g, '')
+    await exportToXLSX(sheetRows, `CS_${slug}_ReturnAlert_${todayStr().replace(/-/g, '')}.xlsx`, 'Return Alert')
   }
 
   return (
@@ -265,9 +260,7 @@ export default function ReturnAlert() {
             style={{ ...inputStyle, height: 44, paddingLeft: 40 }}
           />
         </div>
-        <button onClick={handleExport} disabled={exporting || total === 0} style={{ ...ghostBtnStyle, height: 44, opacity: exporting || total === 0 ? 0.6 : 1 }}>
-          <Download size={14} /> {exporting ? 'Mengekspor...' : 'Export .xlsx'}
-        </button>
+        <ExportXlsxButton onExport={handleExport} disabled={total === 0} style={{ height: 44 }} />
       </div>
 
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>

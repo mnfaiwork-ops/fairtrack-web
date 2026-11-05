@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Info, X, ChevronLeft, ChevronRight, Search, Download } from 'lucide-react'
+import { Info, X, ChevronLeft, ChevronRight, Search } from 'lucide-react'
 import {
   getWinbackList, markWinbackDone, markWinbackSkip, winbackKey,
   type WinbackRow, type WinbackKey,
@@ -15,6 +15,7 @@ import { cardStyle, infoBoxStyle, inputStyle, ghostBtnStyle } from '../../lib/st
 import { exportToXLSX } from '../../lib/laporanQueries'
 import { getCurrentUser } from '../../lib/db'
 import { todayStr } from '../lib/trackerQueries'
+import ExportXlsxButton from '../../components/ExportXlsxButton'
 
 const PAGE_SIZE = 50
 
@@ -48,7 +49,6 @@ export default function WinbackTab() {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [markDone, setMarkDone] = useState<WinbackKey[] | null>(null)
   const [skip, setSkip] = useState<WinbackKey[] | null>(null)
-  const [exporting, setExporting] = useState(false)
 
   async function load() {
     setLoading(true)
@@ -115,29 +115,24 @@ export default function WinbackTab() {
   }
 
   async function handleExport() {
-    setExporting(true)
-    try {
-      const sheetRows = filteredRows.map(r => ({
-        Nama: r.customer_name ?? '',
-        HP: r.customer_phone ?? '',
-        Brand: brandLabel(r.brand),
-        'Produk Terakhir': r.product_summary ?? '',
-        'Order Terakhir': r.last_order_at.slice(0, 10),
-        'Hari Sejak Order': r.days_since_order,
-        'Jumlah Beli': r.total_orders,
-        'Total Beli': r.total_spend,
-        Segmen: r.rfm_segment ?? '',
-        Status: STATUS_BADGE[r.status].label,
-        Channel: r.channel ?? '',
-        'Status Kontak': r.contact_status ?? '',
-        Catatan: r.note ?? '',
-      }))
-      const user = getCurrentUser()
-      const slug = (user?.display_name || user?.username || 'cs').trim().toLowerCase().replace(/\s+/g, '_').replace(/[^a-z0-9_]/g, '')
-      await exportToXLSX(sheetRows, `CS_${slug}_Winback_${todayStr().replace(/-/g, '')}.xlsx`, 'Winback')
-    } finally {
-      setExporting(false)
-    }
+    const sheetRows = filteredRows.map(r => ({
+      Nama: r.customer_name ?? '',
+      HP: r.customer_phone ?? '',
+      Brand: brandLabel(r.brand),
+      'Produk Terakhir': r.product_summary ?? '',
+      'Order Terakhir': r.last_order_at.slice(0, 10),
+      'Hari Sejak Order': r.days_since_order,
+      'Jumlah Beli': r.total_orders,
+      'Total Beli': r.total_spend,
+      Segmen: r.rfm_segment ?? '',
+      Status: STATUS_BADGE[r.status].label,
+      Channel: r.channel ?? '',
+      'Status Kontak': r.contact_status ?? '',
+      Catatan: r.note ?? '',
+    }))
+    const user = getCurrentUser()
+    const slug = (user?.display_name || user?.username || 'cs').trim().toLowerCase().replace(/\s+/g, '_').replace(/[^a-z0-9_]/g, '')
+    await exportToXLSX(sheetRows, `CS_${slug}_Winback_${todayStr().replace(/-/g, '')}.xlsx`, 'Winback')
   }
 
   return (
@@ -162,9 +157,7 @@ export default function WinbackTab() {
         </div>
         <StatusFilter value={statuses} onChange={setStatuses} />
         {!filtersAtDefault && <ResetFilterButton onClick={() => setStatuses(['belum'])} />}
-        <button onClick={handleExport} disabled={exporting || filteredRows.length === 0} style={{ ...ghostBtnStyle, marginLeft: 'auto', height: FILTER_HEIGHT, fontSize: 13, opacity: exporting || filteredRows.length === 0 ? 0.6 : 1 }}>
-          <Download size={14} /> {exporting ? 'Mengekspor...' : 'Export .xlsx'}
-        </button>
+        <ExportXlsxButton onExport={handleExport} disabled={filteredRows.length === 0} style={{ marginLeft: 'auto', height: FILTER_HEIGHT, fontSize: 13 }} />
       </FilterBar>
 
       <div style={{ ...cardStyle, minWidth: 0, padding: 4 }}>

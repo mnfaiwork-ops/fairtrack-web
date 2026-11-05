@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { save } from '@tauri-apps/plugin-dialog'
 import { writeFile } from '@tauri-apps/plugin-fs'
 import * as XLSX from 'xlsx'
-import { Download, MapPin, X, Search } from 'lucide-react'
+import { MapPin, X, Search } from 'lucide-react'
 import {
   getProvinceBreakdown, getCityBreakdown, getGeoTotals, metricValue, METRIC_LABEL,
   type GeoFilters, type GeoMetric, type GeoRow, type GeoTotals,
@@ -14,6 +14,7 @@ import DatePicker from '../components/DatePicker'
 import Select from '../components/Select'
 import { SkeletonTableRows } from '../components/Skeleton'
 import { cardStyle, ghostBtnStyle } from '../lib/styles'
+import ExportXlsxButton from '../components/ExportXlsxButton'
 
 const TABS = ['Provinsi', 'Kota'] as const
 type Tab = typeof TABS[number]
@@ -258,7 +259,7 @@ export default function GeoLocation() {
           <option value="qty">Kuantiti</option>
         </Select>
         <div style={{ flex: 1 }} />
-        <button onClick={handleExport} style={{ ...ghostBtnStyle, height: 38 }}><Download size={15} /> Export .xlsx</button>
+        <ExportXlsxButton onExport={handleExport} style={{ height: 38 }} />
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12 }}>

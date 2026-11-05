@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { Download, ChevronLeft, ChevronRight, Users, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Users, X } from 'lucide-react'
 import { subscribeActiveBrand, getActiveBrand } from '../lib/brandStore'
 import Select from '../components/Select'
 import DatePicker from '../components/DatePicker'
 import ConversionFunnelChart from '../components/ConversionFunnelChart'
 import { cardStyle, infoBoxStyle, ghostBtnStyle } from '../lib/styles'
 import { exportToXLSX } from '../lib/laporanQueries'
+import ExportXlsxButton from '../components/ExportXlsxButton'
 import {
   CONVERSION_PAGE_SIZE, CONVERSION_STEPS, UNMAPPED_LABEL, NO_CS_NEW_LABEL,
   getConversionByCsPair, getConversionCustomers, getExcludedPreDataAnchors, funnelFromPairRows, stepRate,
@@ -360,9 +361,7 @@ export default function KonversiRepeat() {
               <h2 style={{ fontSize: 14, fontWeight: 700, color: 'var(--color-text-primary)', margin: 0, flex: 1 }}>
                 Konversi {step} → {step + 1} per Pasangan CS
               </h2>
-              <button onClick={handleExportPairs} disabled={sortedPairs.length === 0} style={{ ...ghostBtnStyle, height: 32, fontSize: 12, opacity: sortedPairs.length === 0 ? 0.5 : 1 }}>
-                <Download size={13} /> Export tabel
-              </button>
+              <ExportXlsxButton onExport={handleExportPairs} disabled={sortedPairs.length === 0} label="Export tabel" style={{ height: 32, fontSize: 12 }} />
             </div>
             <p style={{ fontSize: 11, color: 'var(--color-text-muted)', margin: '0 18px 10px' }}>
               Klik angka <b>Sudah closing</b> / <b>Belum closing</b> untuk lihat daftar customer-nya per CS — atau
@@ -436,9 +435,7 @@ export default function KonversiRepeat() {
                 <Select value={statusFilter} onChange={v => { setStatusFilter(v as ConversionStatusFilter); setDrillPage(0) }} style={{ width: 170 }}>
                   {STATUS_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
                 </Select>
-                <button onClick={handleExport} disabled={drillTotal === 0} style={{ ...ghostBtnStyle, height: 36, opacity: drillTotal === 0 ? 0.5 : 1 }}>
-                  <Download size={14} /> Export .xlsx
-                </button>
+                <ExportXlsxButton onExport={handleExport} disabled={drillTotal === 0} style={{ height: 36 }} />
                 <button onClick={() => setActivePair(null)} style={{ ...ghostBtnStyle, height: 36 }}>
                   <X size={14} /> Tutup
                 </button>

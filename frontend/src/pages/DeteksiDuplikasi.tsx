@@ -16,6 +16,7 @@ import Select from '../components/Select'
 import DatePicker from '../components/DatePicker'
 import { SkeletonCards } from '../components/Skeleton'
 import { cardStyle, primaryBtnStyle, ghostBtnStyle, textareaStyle, labelStyle } from '../lib/styles'
+import ExportXlsxButton from '../components/ExportXlsxButton'
 
 // Default to the last 3 months so the list opens on what's actually actionable — a full
 // historical backlog scan detects everything the same day regardless of how old the underlying
@@ -202,7 +203,7 @@ export default function DeteksiDuplikasi() {
         <div style={{ ...cardStyle, padding: 16, display: 'flex', alignItems: 'center', gap: 12, background: 'var(--color-danger-subtle)' }}>
           <DetectionPulse count={activeCount} />
           <span style={{ flex: 1, fontSize: 14, fontWeight: 600, color: 'var(--color-danger)' }}>{activeCount} pelanggaran belum ditangani</span>
-          <button onClick={handleExport} style={ghostBtnStyle}>Export .xlsx</button>
+          <ExportXlsxButton onExport={handleExport} style={{}} />
         </div>
       )}
 

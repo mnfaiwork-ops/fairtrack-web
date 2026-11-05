@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Plus, Upload, Download, X } from 'lucide-react'
+import { ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Plus, Upload, X } from 'lucide-react'
 import {
   getTodos, countTodos, getCustomersInTodo, createTodo, updateTodoStatus, addCustomerContact, TODOS_PAGE_SIZE,
   type TodoRow, type TodoCustomer, type TodoStatus, type TodoPriority,
@@ -15,6 +15,7 @@ import DatePicker from '../../components/DatePicker'
 import { cardStyle, primaryBtnStyle, ghostBtnStyle, inputStyle, labelStyle } from '../../lib/styles'
 import { exportToXLSX } from '../../lib/laporanQueries'
 import { getCurrentUser } from '../../lib/db'
+import ExportXlsxButton from '../../components/ExportXlsxButton'
 
 const PRIORITY_META: Record<TodoPriority, { label: string, color: string }> = {
   rendah: { label: 'Rendah', color: 'var(--color-text-secondary)' },
@@ -269,7 +270,6 @@ export default function ToDo() {
   const [showCreate, setShowCreate] = useState(false)
   const [importError, setImportError] = useState<string | null>(null)
   const [importing, setImporting] = useState(false)
-  const [exporting, setExporting] = useState(false)
 
   async function load() {
     setLoading(true)
@@ -318,36 +318,31 @@ export default function ToDo() {
   }
 
   async function handleExportTodos() {
-    setExporting(true)
-    try {
-      const filters = {
-        status: tab === 'semua' ? undefined : tab,
-        priority: priority || undefined,
-        brand: brand || undefined,
-      }
-      const rows = await getTodos(filters, 0, -1)
-      if (rows.length === 0) {
-        await message('Tidak ada To Do yang cocok dengan filter saat ini.', { title: 'Export To Do', kind: 'warning' })
-        return
-      }
-      const sheetRows = rows.map(r => ({
-        Judul: r.title,
-        Deskripsi: r.description ?? '',
-        Segmen: r.source_segment ?? '',
-        Deadline: r.deadline ?? '',
-        Prioritas: PRIORITY_META[r.priority].label,
-        Status: STATUS_META[r.status].label,
-        Brand: r.brand ?? '',
-        'Jumlah Customer': r.customer_count,
-        'Dibuat Tanggal': r.created_at,
-      }))
-      const user = getCurrentUser()
-      const slug = (user?.display_name || user?.username || 'cs').trim().toLowerCase().replace(/\s+/g, '_').replace(/[^a-z0-9_]/g, '')
-      const filename = `CS_${slug}_Todo_${todayStr().replace(/-/g, '')}.xlsx`
-      await exportToXLSX(sheetRows, filename, 'To Do')
-    } finally {
-      setExporting(false)
+    const filters = {
+      status: tab === 'semua' ? undefined : tab,
+      priority: priority || undefined,
+      brand: brand || undefined,
     }
+    const rows = await getTodos(filters, 0, -1)
+    if (rows.length === 0) {
+      await message('Tidak ada To Do yang cocok dengan filter saat ini.', { title: 'Export To Do', kind: 'warning' })
+      return
+    }
+    const sheetRows = rows.map(r => ({
+      Judul: r.title,
+      Deskripsi: r.description ?? '',
+      Segmen: r.source_segment ?? '',
+      Deadline: r.deadline ?? '',
+      Prioritas: PRIORITY_META[r.priority].label,
+      Status: STATUS_META[r.status].label,
+      Brand: r.brand ?? '',
+      'Jumlah Customer': r.customer_count,
+      'Dibuat Tanggal': r.created_at,
+    }))
+    const user = getCurrentUser()
+    const slug = (user?.display_name || user?.username || 'cs').trim().toLowerCase().replace(/\s+/g, '_').replace(/[^a-z0-9_]/g, '')
+    const filename = `CS_${slug}_Todo_${todayStr().replace(/-/g, '')}.xlsx`
+    await exportToXLSX(sheetRows, filename, 'To Do')
   }
 
   useEffect(() => { load() }, [tab, priority, brand, page])
@@ -366,9 +361,7 @@ export default function ToDo() {
           ))}
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
-          <button onClick={handleExportTodos} disabled={exporting} style={{ ...ghostBtnStyle, opacity: exporting ? 0.6 : 1 }}>
-            <Download size={16} /> {exporting ? 'Mengekspor...' : 'Export .xlsx'}
-          </button>
+          <ExportXlsxButton onExport={handleExportTodos} style={{}} />
           <button onClick={handleImportTodo} disabled={importing} style={{ ...ghostBtnStyle, opacity: importing ? 0.6 : 1 }}>
             <Upload size={16} /> Import To Do
           </button>

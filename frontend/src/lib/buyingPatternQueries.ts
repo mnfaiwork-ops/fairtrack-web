@@ -214,7 +214,7 @@ export async function getCustomersInGapBucket(
             g.cs_retention_name_n, g.cs_retention_name_n1
      FROM gaps g
      JOIN customers c ON c.id = g.customer_id
-     WHERE g.gap_days >= $3 AND ($4 IS NULL OR g.gap_days <= $4)`,
+     WHERE g.gap_days >= $3 AND g.gap_days <= COALESCE($4, g.gap_days)`,
     [brand, gapNumber, bucket.min, bucket.max]
   )
   const withTeam = rows.map(r => ({

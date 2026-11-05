@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Info, X, ChevronLeft, ChevronRight, Search, Download } from 'lucide-react'
+import { Info, X, ChevronLeft, ChevronRight, Search } from 'lucide-react'
 import {
   getAllCltvLists, countCltvCustomers, markCltvDone, markCltvSkip, type CltvBrand,
 } from '../lib/cltvListsQueries'
@@ -19,6 +19,7 @@ import { exportToXLSX } from '../../lib/laporanQueries'
 import { getCurrentUser } from '../../lib/db'
 import { getActiveBrand } from '../../lib/brandStore'
 import { todayStr } from '../lib/trackerQueries'
+import ExportXlsxButton from '../../components/ExportXlsxButton'
 
 const PAGE_SIZE = 50
 
@@ -51,7 +52,6 @@ export default function Cltv() {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [markDone, setMarkDone] = useState<CltvListKey[] | null>(null)
   const [skip, setSkip] = useState<CltvListKey[] | null>(null)
-  const [exporting, setExporting] = useState(false)
   // Dihitung server tiap malam, jadi halaman ini tidak pernah menunggu perhitungan.
   const running = false
   const version = 0
@@ -130,30 +130,25 @@ export default function Cltv() {
   }
 
   async function handleExport() {
-    setExporting(true)
-    try {
-      const sheetRows = filteredRows.map(r => ({
-        Daftar: meta.label,
-        Nama: r.customer_name ?? '',
-        HP: r.customer_phone ?? '',
-        Brand: r.brand === 'amura' ? 'Amura' : 'Reglow',
-        'Order Terakhir': r.last_order_at.slice(0, 10),
-        'Hari Sejak Order': r.days_since_last ?? '',
-        'Jumlah Beli': r.purchase_count ?? '',
-        'CLTV s.d. Hari Ini': r.cltv_to_date ?? '',
-        Info: rowInfo(kind, r),
-        'Kontak Terakhir': r.last_contact_at ? r.last_contact_at.slice(0, 10) : '',
-        Status: STATUS_BADGE[r.status].label,
-        Channel: r.channel ?? '',
-        'Status Kontak': r.contact_status ?? '',
-        Catatan: r.note ?? '',
-      }))
-      const user = getCurrentUser()
-      const slug = (user?.display_name || user?.username || 'cs').trim().toLowerCase().replace(/\s+/g, '_').replace(/[^a-z0-9_]/g, '')
-      await exportToXLSX(sheetRows, `CS_${slug}_CLTV_${kind}_${todayStr().replace(/-/g, '')}.xlsx`, 'CLTV')
-    } finally {
-      setExporting(false)
-    }
+    const sheetRows = filteredRows.map(r => ({
+      Daftar: meta.label,
+      Nama: r.customer_name ?? '',
+      HP: r.customer_phone ?? '',
+      Brand: r.brand === 'amura' ? 'Amura' : 'Reglow',
+      'Order Terakhir': r.last_order_at.slice(0, 10),
+      'Hari Sejak Order': r.days_since_last ?? '',
+      'Jumlah Beli': r.purchase_count ?? '',
+      'CLTV s.d. Hari Ini': r.cltv_to_date ?? '',
+      Info: rowInfo(kind, r),
+      'Kontak Terakhir': r.last_contact_at ? r.last_contact_at.slice(0, 10) : '',
+      Status: STATUS_BADGE[r.status].label,
+      Channel: r.channel ?? '',
+      'Status Kontak': r.contact_status ?? '',
+      Catatan: r.note ?? '',
+    }))
+    const user = getCurrentUser()
+    const slug = (user?.display_name || user?.username || 'cs').trim().toLowerCase().replace(/\s+/g, '_').replace(/[^a-z0-9_]/g, '')
+    await exportToXLSX(sheetRows, `CS_${slug}_CLTV_${kind}_${todayStr().replace(/-/g, '')}.xlsx`, 'CLTV')
   }
 
   const tabs = CLTV_LIST_ORDER.map(k => ({ key: k, label: listMeta(k).label, cp: String(actionableCount(lists[k])) }))
@@ -201,9 +196,7 @@ export default function Cltv() {
           Sembunyikan yang dihubungi {CONTACT_WINDOW_DAYS} hari terakhir
         </label>
         {!filtersAtDefault && <ResetFilterButton onClick={resetFilters} />}
-        <button onClick={handleExport} disabled={exporting || filteredRows.length === 0} style={{ ...ghostBtnStyle, marginLeft: 'auto', height: FILTER_HEIGHT, fontSize: 13, opacity: exporting || filteredRows.length === 0 ? 0.6 : 1 }}>
-          <Download size={14} /> {exporting ? 'Mengekspor...' : 'Export .xlsx'}
-        </button>
+        <ExportXlsxButton onExport={handleExport} disabled={filteredRows.length === 0} style={{ marginLeft: 'auto', height: FILTER_HEIGHT, fontSize: 13 }} />
       </FilterBar>
 
       <div style={{ ...cardStyle, minWidth: 0, padding: 4 }}>

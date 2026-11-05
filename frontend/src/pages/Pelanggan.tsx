@@ -2,7 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import * as XLSX from 'xlsx'
 import { save } from '@tauri-apps/plugin-dialog'
 import { writeFile } from '@tauri-apps/plugin-fs'
-import { Search, ChevronLeft, ChevronRight, Download, Loader2 } from 'lucide-react'
+import { Search, ChevronLeft, ChevronRight } from 'lucide-react'
 import {
   searchCustomers, searchCustomersAll, getCurrentCsOptions, CUSTOMERS_PAGE_SIZE,
   type CustomerListRow, type CustomerSearchFilters,
@@ -11,8 +11,10 @@ import { subscribeActiveBrand, getActiveBrand } from '../lib/brandStore'
 import { LABEL_TEXT } from '../lib/btyd/btydQueries'
 import Select from '../components/Select'
 import CustomerDrawer from '../components/CustomerDrawer'
+import ExportXlsxButton from '../components/ExportXlsxButton'
+import { assertExportSize } from '../lib/xlsxSave'
 import { SkeletonTableRows } from '../components/Skeleton'
-import { cardStyle, inputStyle, ghostBtnStyle } from '../lib/styles'
+import { cardStyle, inputStyle } from '../lib/styles'
 
 const SEGMENT_LABELS_FOR_EXPORT: Record<string, string> = {
   new_customer: 'New Customer', developing: 'Developing', active: 'Active',
@@ -62,8 +64,7 @@ export default function Pelanggan() {
   const [loading, setLoading] = useState(true)
   const [sort, setSort] = useState<'spend' | 'peluang'>('spend')
   const [detailId, setDetailId] = useState<number | null>(null)
-  const [exporting, setExporting] = useState(false)
-  const [exportProgress, setExportProgress] = useState<{ done: number, total: number } | null>(null)
+  const [exportProgress, setExportProgress] = useState('')
 
   useEffect(() => { getCurrentCsOptions().then(setCsOptions) }, [])
 
@@ -87,14 +88,12 @@ export default function Pelanggan() {
   }
 
   async function handleExport() {
-    setExporting(true)
-    setExportProgress({ done: 0, total: 0 })
+    assertExportSize(total)
     try {
-      const allRows = await searchCustomersAll(query, currentFilters(), (done, t) => setExportProgress({ done, total: t }))
+      const allRows = await searchCustomersAll(query, currentFilters(), (done, t) => setExportProgress(t > 0 ? `${Math.round(done / t * 100)}%` : ''))
       await exportCustomers(allRows)
     } finally {
-      setExporting(false)
-      setExportProgress(null)
+      setExportProgress('')
     }
   }
 
@@ -140,11 +139,9 @@ export default function Pelanggan() {
           background: hasOpenOnboarding ? 'var(--color-primary)' : 'var(--color-surface)',
           color: hasOpenOnboarding ? '#fff' : 'var(--color-text-primary)',
         }}>Ada Onboarding Aktif</button>
-        <button onClick={handleExport} disabled={exporting || total === 0} style={{ ...ghostBtnStyle, height: 40, marginLeft: 'auto', opacity: (exporting || total === 0) ? 0.5 : 1 }}>
-          {exporting
-            ? <><Loader2 size={14} className="spin" /> Export... {exportProgress && exportProgress.total > 0 ? `${Math.round(exportProgress.done / exportProgress.total * 100)}%` : ''}</>
-            : <><Download size={14} /> Export .xlsx</>}
-        </button>
+        <div style={{ marginLeft: 'auto' }}>
+          <ExportXlsxButton onExport={handleExport} disabled={total === 0} progress={exportProgress} />
+        </div>
       </div>
 
       <div style={{ ...cardStyle, padding: 4 }}>

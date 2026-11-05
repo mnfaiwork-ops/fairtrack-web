@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { DEFAULT_HIDDEN, type OptionalColumn } from '../lib/tableColumns'
-import { Info, X, ChevronLeft, ChevronRight, Search, Download } from 'lucide-react'
+import { Info, X, ChevronLeft, ChevronRight, Search } from 'lucide-react'
 import {
   getScheduleList, getScheduleCounts, markScheduleDone, markScheduleSkip,
   bulkMarkScheduleDone, bulkMarkScheduleSkip,
@@ -18,6 +18,7 @@ import { StageTabs, FilterBar, StatusFilter, ResetFilterButton, FILTER_HEIGHT } 
 import { exportToXLSX } from '../../lib/laporanQueries'
 import { getCurrentUser } from '../../lib/db'
 import { todayStr } from '../lib/trackerQueries'
+import ExportXlsxButton from '../../components/ExportXlsxButton'
 
 const STATUS_LABEL: Record<ScheduleStatus, string> = { belum: 'Belum', sudah: 'Sudah', skip: 'Skip' }
 
@@ -45,7 +46,6 @@ export default function ScheduleListPage({ table, headerNote, showOrganicContact
   const [markDoneIds, setMarkDoneIds] = useState<number[] | null>(null)
   const [skipRow, setSkipRow] = useState<ScheduleRow | null>(null)
   const [skipIds, setSkipIds] = useState<number[] | null>(null)
-  const [exporting, setExporting] = useState(false)
   const [hiddenColumns] = useState<Set<OptionalColumn>>(() => new Set(DEFAULT_HIDDEN[table]))
 
   const filters = {
@@ -136,34 +136,29 @@ export default function ScheduleListPage({ table, headerNote, showOrganicContact
   }
 
   async function handleExport() {
-    setExporting(true)
-    try {
-      const sheetRows = filteredRows.map(r => ({
-        Nama: r.customer_name ?? '',
-        HP: r.customer_phone ?? '',
-        Produk: r.product_summary ?? '',
-        Brand: r.brand ?? '',
-        Tahap: stageLabel(r.stage),
-        Prioritas: r.priority.tier ? PRIORITY_LABEL[r.priority.tier] : '',
-        'Alasan Prioritas': r.priority.reason,
-        'Broadcast CP3': r.broadcast_at ? `${r.broadcast_at.slice(0, 16)} ${r.broadcast_source === 'kirimdev' ? 'Kirimdev' : 'EverPro'}` : '',
-        'Tanggal Jadwal': r.scheduled_date,
-        'Sisa Hari': r.sisa_hari,
-        Status: STATUS_LABEL[r.status],
-        Channel: r.channel ?? '',
-        'Status Kontak': r.contact_status ?? '',
-        Catatan: r.note ?? '',
-        AWB: r.awb ?? '',
-      }))
-      const user = getCurrentUser()
-      const csName = user?.display_name || user?.username || 'cs'
-      const slug = csName.trim().toLowerCase().replace(/\s+/g, '_').replace(/[^a-z0-9_]/g, '')
-      const label = table === 'onboarding' ? 'Onboarding' : 'FollowUp'
-      const filename = `CS_${slug}_${label}_${todayStr().replace(/-/g, '')}.xlsx`
-      await exportToXLSX(sheetRows, filename, label)
-    } finally {
-      setExporting(false)
-    }
+    const sheetRows = filteredRows.map(r => ({
+      Nama: r.customer_name ?? '',
+      HP: r.customer_phone ?? '',
+      Produk: r.product_summary ?? '',
+      Brand: r.brand ?? '',
+      Tahap: stageLabel(r.stage),
+      Prioritas: r.priority.tier ? PRIORITY_LABEL[r.priority.tier] : '',
+      'Alasan Prioritas': r.priority.reason,
+      'Broadcast CP3': r.broadcast_at ? `${r.broadcast_at.slice(0, 16)} ${r.broadcast_source === 'kirimdev' ? 'Kirimdev' : 'EverPro'}` : '',
+      'Tanggal Jadwal': r.scheduled_date,
+      'Sisa Hari': r.sisa_hari,
+      Status: STATUS_LABEL[r.status],
+      Channel: r.channel ?? '',
+      'Status Kontak': r.contact_status ?? '',
+      Catatan: r.note ?? '',
+      AWB: r.awb ?? '',
+    }))
+    const user = getCurrentUser()
+    const csName = user?.display_name || user?.username || 'cs'
+    const slug = csName.trim().toLowerCase().replace(/\s+/g, '_').replace(/[^a-z0-9_]/g, '')
+    const label = table === 'onboarding' ? 'Onboarding' : 'FollowUp'
+    const filename = `CS_${slug}_${label}_${todayStr().replace(/-/g, '')}.xlsx`
+    await exportToXLSX(sheetRows, filename, label)
   }
 
   const tabs: { key: StageTab, cp: string, sub?: string, count: number }[] = [
@@ -204,9 +199,7 @@ export default function ScheduleListPage({ table, headerNote, showOrganicContact
           <DatePicker value={dateTo} onChange={setDateTo} placeholder="Sampai" style={{ height: FILTER_HEIGHT, fontSize: 13, width: 140, padding: '0 12px' }} />
         </div>
         {!filtersAtDefault && <ResetFilterButton onClick={() => setStatuses(['belum'])} />}
-        <button onClick={handleExport} disabled={exporting || filteredRows.length === 0} style={{ ...ghostBtnStyle, marginLeft: 'auto', height: FILTER_HEIGHT, fontSize: 13, opacity: exporting || filteredRows.length === 0 ? 0.6 : 1 }}>
-          <Download size={14} /> {exporting ? 'Mengekspor...' : 'Export .xlsx'}
-        </button>
+        <ExportXlsxButton onExport={handleExport} disabled={filteredRows.length === 0} style={{ marginLeft: 'auto', height: FILTER_HEIGHT, fontSize: 13 }} />
       </FilterBar>
 
       <div>

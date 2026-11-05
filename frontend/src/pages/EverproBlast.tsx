@@ -2,7 +2,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import * as XLSX from 'xlsx'
 import { save } from '@tauri-apps/plugin-dialog'
 import { writeFile } from '@tauri-apps/plugin-fs'
-import { ChevronLeft, ChevronRight, Phone, Download } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Phone } from 'lucide-react'
 import {
   getEverproBlasts, getEverproSummary, getBlastedNotClosing, getBlastCsPrefixes,
   type EverproBlastRow, type EverproSummary, type CrossReferenceRow, type EverproFilters,
@@ -12,7 +12,8 @@ import Select from '../components/Select'
 import DatePicker from '../components/DatePicker'
 import EverproReadStatusPanel from '../components/EverproReadStatusPanel'
 import { Skeleton, SkeletonTableRows } from '../components/Skeleton'
-import { cardStyle, inputStyle, ghostBtnStyle } from '../lib/styles'
+import { cardStyle, inputStyle } from '../lib/styles'
+import ExportXlsxButton from '../components/ExportXlsxButton'
 
 const PAGE_SIZE = 50
 const STATUS_META: Record<string, { bg: string, color: string }> = {
@@ -149,9 +150,7 @@ export default function EverproBlast() {
           <option value="read">Read</option>
           <option value="failed">Failed</option>
         </Select>
-        <button onClick={handleExportList} disabled={rows.length === 0} style={{ ...ghostBtnStyle, height: 38, marginLeft: 'auto', opacity: rows.length === 0 ? 0.5 : 1, cursor: rows.length === 0 ? 'not-allowed' : 'pointer' }}>
-          <Download size={14} /> Export ({rows.length})
-        </button>
+        <ExportXlsxButton onExport={handleExportList} disabled={rows.length === 0} label={`Export (${rows.length})`} style={{ height: 38, marginLeft: 'auto', cursor: rows.length === 0 ? 'not-allowed' : 'pointer' }} />
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 14 }}>
@@ -230,9 +229,7 @@ export default function EverproBlast() {
             <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--color-text-primary)' }}>
               Customer yang di-blast tapi belum closing
             </div>
-            <button onClick={handleExportCrossRef} disabled={crossRef.length === 0} style={{ ...ghostBtnStyle, opacity: crossRef.length === 0 ? 0.5 : 1, cursor: crossRef.length === 0 ? 'not-allowed' : 'pointer' }}>
-              <Download size={14} /> Export ({crossRef.length})
-            </button>
+            <ExportXlsxButton onExport={handleExportCrossRef} disabled={crossRef.length === 0} label={`Export (${crossRef.length})`} style={{ cursor: crossRef.length === 0 ? 'not-allowed' : 'pointer' }} />
           </div>
           <div style={{ padding: '0 16px 14px', display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             <Select value={crossRefCs} onChange={setCrossRefCs} style={{ height: 38, width: 180 }}>

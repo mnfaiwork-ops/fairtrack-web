@@ -1,11 +1,12 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { Download, ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { subscribeActiveBrand, getActiveBrand } from '../lib/brandStore'
 import Select from '../components/Select'
 import { SkeletonTableRows } from '../components/Skeleton'
 import { cardStyle, infoBoxStyle, ghostBtnStyle } from '../lib/styles'
 import { exportToXLSX } from '../lib/laporanQueries'
 import ChurnByPurchaseChart from '../components/ChurnByPurchaseChart'
+import ExportXlsxButton from '../components/ExportXlsxButton'
 import {
   BUYING_PATTERN_PAGE_SIZE,
   getGapDistribution, getCustomersInGapBucket,
@@ -273,9 +274,7 @@ export default function BuyingPattern() {
           {activeBucket !== null && cadenceTotal > 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <PaginationBar page={cadencePage} total={cadenceTotal} onPageChange={setCadencePage} />
-              <button onClick={exportCadence} style={{ ...ghostBtnStyle, alignSelf: 'flex-end', height: 36 }}>
-                <Download size={14} /> Export .xlsx
-              </button>
+              <ExportXlsxButton onExport={exportCadence} style={{ alignSelf: 'flex-end', height: 36 }} />
             </div>
           )}
         </div>
@@ -326,9 +325,7 @@ export default function BuyingPattern() {
           {activePurchaseNumber !== null && churnedTotal > 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
               <PaginationBar page={churnedPage} total={churnedTotal} onPageChange={setChurnedPage} />
-              <button onClick={exportChurn} style={{ ...ghostBtnStyle, alignSelf: 'flex-end', height: 36 }}>
-                <Download size={14} /> Export .xlsx
-              </button>
+              <ExportXlsxButton onExport={exportChurn} style={{ alignSelf: 'flex-end', height: 36 }} />
             </div>
           )}
         </div>

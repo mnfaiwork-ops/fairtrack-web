@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { Download, ChevronLeft, ChevronRight } from 'lucide-react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { getFollowUpBulanan, FOLLOW_UP_BULANAN_PAGE_SIZE, type FollowUpBulananRow, type FollowUpBulananMode } from '../lib/followUpBulananQueries'
 import { exportToXLSX } from '../lib/laporanQueries'
 import { getDB } from '../lib/db'
@@ -7,7 +7,8 @@ import { subscribeActiveBrand, getActiveBrand } from '../lib/brandStore'
 import Select from '../components/Select'
 import CustomerDrawer from '../components/CustomerDrawer'
 import { SkeletonTableRows } from '../components/Skeleton'
-import { cardStyle, ghostBtnStyle } from '../lib/styles'
+import { cardStyle } from '../lib/styles'
+import ExportXlsxButton from '../components/ExportXlsxButton'
 
 const MONTH_NAMES = [
   'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -238,9 +239,7 @@ export default function FollowUpBulanan() {
         </div>
       )}
 
-      <button onClick={handleExport} disabled={rows.length === 0} style={{ ...ghostBtnStyle, opacity: rows.length === 0 ? 0.5 : 1 }}>
-        <Download size={14} /> Export .xlsx
-      </button>
+      <ExportXlsxButton onExport={handleExport} disabled={rows.length === 0} style={{}} />
 
       {detailId && <CustomerDrawer id={detailId} onClose={() => setDetailId(null)} />}
     </div>

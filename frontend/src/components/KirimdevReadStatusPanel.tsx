@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react'
 import * as XLSX from 'xlsx'
 import { save } from '@tauri-apps/plugin-dialog'
 import { writeFile } from '@tauri-apps/plugin-fs'
-import { Download } from 'lucide-react'
 import {
   getKirimdevReadByCs, getKirimdevBlastRows, getKirimdevCsOptions,
   type KirimdevStatus, type KirimdevReadByCsRow, type KirimdevBlastRow, type KirimdevCsOption,
@@ -11,7 +10,8 @@ import Select from './Select'
 import DatePicker from './DatePicker'
 import Pager, { pageSlice } from './Pager'
 import { Skeleton, SkeletonTableRows } from './Skeleton'
-import { cardStyle, ghostBtnStyle } from '../lib/styles'
+import { cardStyle } from '../lib/styles'
+import ExportXlsxButton from './ExportXlsxButton'
 
 export const KD_STATUS_LABEL: Record<string, string> = {
   read: 'Read',
@@ -120,9 +120,7 @@ export default function KirimdevReadStatusPanel({ brand, refreshKey }: { brand: 
           <option value="">Semua Status</option>
           {Object.entries(KD_STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </Select>
-        <button onClick={handleExport} disabled={rows.length === 0} style={{ ...ghostBtnStyle, height: 38, marginLeft: 'auto', opacity: rows.length === 0 ? 0.5 : 1, cursor: rows.length === 0 ? 'not-allowed' : 'pointer' }}>
-          <Download size={14} /> Export ({rows.length})
-        </button>
+        <ExportXlsxButton onExport={handleExport} disabled={rows.length === 0} label={`Export (${rows.length})`} style={{ height: 38, marginLeft: 'auto', cursor: rows.length === 0 ? 'not-allowed' : 'pointer' }} />
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 14 }}>
