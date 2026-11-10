@@ -15,3 +15,4 @@ Status: `selesai`, `sebagian`, `berhenti: tanya Fai`, `gagal`.
 | 2026-11-10 | T02 | selesai | Semua endpoint Dashboard CS di bawah 0,7 s, angka sama dengan desktop pada tanggal data yang sama, uji browser lulus; `freq_12m`/`repeat_3m` di-cast ke angka | belum commit, `kartu/T02-verifikasi-dashboard-cs` | T03 atau T08; F3 sudah bisa dijalankan Fai |
 | 2026-11-10 | T03 | selesai | Lead 1.22.0 masuk (Report Weekly, GMV Finance tanpa order batal, harga RG-PG-20 + target Nov lewat migrasi); replay tanpa selisih baru | commit di master lokal | T04 |
 | 2026-11-10 | T04 | selesai | CS 1.0.47: order batal bernilai 0 di Dashboard CS, CP4 ditutup kalau CP5 sudah ditandai; tanggal WIB dan target/harga sudah ada | commit di master lokal | T05 |
+| 2026-11-10 | T05 | selesai | 12.031 baris kosong = satu CSV berheader Indonesia (batch 65, 21 Sep) yang tidak dibaca parser; 9.035 blast 3-8 Sep hilang; parser web diperbaiki, data menunggu Fai | commit di master lokal | T06 |

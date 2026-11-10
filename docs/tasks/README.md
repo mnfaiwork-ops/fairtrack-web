@@ -56,7 +56,7 @@ Status: `siap` · `jalan` · `sebagian` · `berhenti` (tunggu Fai) · `selesai` 
 | T02 | [Verifikasi Dashboard CS di verify + angka vs desktop](T02-verifikasi-dashboard-cs.md) | T01 | selesai |
 | T03 | [Sinkron FT Lead 1.20.0 ke 1.22.0](T03-sinkron-lead-1-22.md) | | selesai |
 | T04 | [Sinkron FT CS 1.0.45 ke 1.0.47](T04-sinkron-cs-1-0-47.md) | T01 | selesai |
-| T05 | [Selidiki 12.031 `everpro_blasts` tanpa `broadcast_name`](T05-everpro-tanpa-nama.md) | | siap |
+| T05 | [Selidiki 12.031 `everpro_blasts` tanpa `broadcast_name`](T05-everpro-tanpa-nama.md) | | selesai |
 | T06 | [Uji browser yang tertunda (langkah 10, 13)](T06-uji-browser-tertunda.md) | | siap |
 | T07 | [Penerima callback Everpro Chat](T07-everpro-callback.md) | T05 dibaca dulu (soal `broadcast_name`). Uji asli: F1 bagian B + F7 | sebagian (kode selesai, uji asli tunggu F7 + F1 B) |
 | T08 | [Sinkron Kirimdev lewat API di server](T08-kirimdev-sync.md) | Bangun: tidak ada. Uji asli: F1 bagian A | siap |
