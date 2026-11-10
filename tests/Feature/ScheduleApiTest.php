@@ -138,6 +138,26 @@ class ScheduleApiTest extends TestCase
         $this->assertSame([$done], array_column($this->getJson('/api/schedules/follow_ups?brand=amura&statuses[]=sudah')->json('rows'), 'order_id'));
     }
 
+    public function test_cp4_menunggu_ditutup_tanpa_kontak_kalau_cp5_sudah_ditandai(): void
+    {
+        [$early, $both, $waiting] = [$this->order(), $this->order(), $this->order()];
+        $cp4Early = $this->row('follow_ups', $early, ['stage' => 35]);
+        $this->row('follow_ups', $early, ['stage' => 39, 'status' => 'sudah', 'contact_status' => 'follow_up_promo', 'completed_at' => '2026-11-03 10:00:00+07']);
+        $cp4Done = $this->row('follow_ups', $both, ['stage' => 35, 'status' => 'sudah', 'contact_status' => 'closing', 'completed_at' => '2026-11-03 09:00:00+07']);
+        $this->row('follow_ups', $both, ['stage' => 39, 'status' => 'sudah', 'contact_status' => 'closing', 'completed_at' => '2026-11-04 09:00:00+07']);
+        $cp4Waiting = $this->row('follow_ups', $waiting, ['stage' => 35]);
+        $this->row('follow_ups', $waiting, ['stage' => 39]);
+        $generator = app(ScheduleGenerator::class);
+
+        $this->assertSame(1, $generator->closeCp4WhenCp5Done('follow_ups'));
+        $this->assertSame(0, $generator->closeCp4WhenCp5Done('follow_ups'));
+
+        $closed = DB::table('follow_ups')->find($cp4Early);
+        $this->assertSame(['sudah', null, null, null, 'Sudah dihubungi saat CP5'], [$closed->status, $closed->contact_status, $closed->channel, $closed->completed_at, $closed->skip_reason]);
+        $this->assertSame('closing', DB::table('follow_ups')->find($cp4Done)->contact_status);
+        $this->assertSame('belum', DB::table('follow_ups')->find($cp4Waiting)->status);
+    }
+
     public function test_generator_memilih_tabel_dan_tanggal_wib(): void
     {
         $order = $this->order(['leads' => 'REPEAT', 'awb_date' => '2026-10-01 08:00:00+07', 'complete_date' => '2026-10-02 23:30:00+07']);

@@ -25,4 +25,25 @@ Yang tidak dibawa: `walCheckpoint.ts` dan backup WAL di `db.ts` (khusus SQLite d
 
 ## Temuan
 
+- `closeReopenedCp5Sql` (CP5 yang dibuka lagi oleh perbaikan 1.0.45) tidak punya padanan di web. Baris seperti itu hanya bisa masuk lewat gabung status desktop (F4). CS desktop 1.0.47 menutupnya sendiri saat dibuka, jadi F4 sebaiknya memakai file DB dari CS yang sudah di 1.0.47.
+- Verify: 0 baris CP4 menunggu dengan CP5 selesai, jadi migrasi tidak mengubah apa pun di sana.
+- Mulai 1.0.47 GMV Dashboard CS tidak lagi memasukkan order batal. Angka T02 (GMV Sep 127.326.000 dst.) memakai aturan lama; angka baru lebih kecil sebesar nilai order batal.
+
 ## Log
+
+### 2026-11-10 (selesai)
+
+| Commit desktop | Status | Di web |
+|---|---|---|
+| `6b7976b` tanggal lokal | sudah ada, tidak diubah | Klien memakai `todayStr()` WIB (`cs/lib/trackerQueries.ts`), dipakai `scheduleQueries.ts`, `achievements.ts`, `CsShell.tsx`. Server: `ScheduleController` dan `ScheduleGenerator` memakai `now('Asia/Jakarta')`, timezone app `Asia/Jakarta`. |
+| `6b7976b` CP4/CP5 satu kontak | dibawa | `ScheduleGenerator::closeCp4WhenCp5Done` (padanan `closeCp4WhenCp5DoneSql`), dipanggil migrasi `2026_11_10_000003` dan tiap `syncBroadcastCheckpoints`. `closeReopenedCp5Sql` tidak dibawa (lihat Temuan). |
+| `6b7976b` CP4 mengikuti broadcast CP3 terbaru | sudah ada | `moveToBroadcast` memakai `max(b.at)`. |
+| `6b7976b` backup membawa WAL (`walCheckpoint.ts`, `db.ts`, `exportReport.ts`, `Pengaturan.tsx`) | tidak dibawa | Khusus file SQLite desktop. |
+| `38f7391` GMV Finance tanpa order batal | dibawa | `CsDashboardController::GMV` (order batal = 0, retur tetap). `gmvValue.ts` klien sudah ikut dari T03. |
+| `38f7391` harga RG-PG-20 | sudah dari T03 | Migrasi `2026_11_10_000002`, tidak dibuat dobel. |
+| `c3309fd` + `ebdf8e2` target CS November + buffer 2 jt | sudah dari T03 | Nilai seed CS sama dengan Lead (Amura 714 jt, Reglow 427 jt), migrasi yang sama. |
+| `dashboardQueries.ts`, `AppShell.tsx`, `achievements.ts` | tidak perlu | Perubahannya komentar dan `localToday`; web sudah WIB. |
+
+- Test: `CsDashboardApiTest` (order batal dan `request_cancel` bernilai 0, retur tetap GMV), `ScheduleApiTest::test_cp4_menunggu_ditutup_tanpa_kontak_kalau_cp5_sudah_ditandai`. Test desktop `localDate` dan `walCheckpoint` tidak di-port (logika tidak ada di server).
+- Uji: `tsc` bersih, build lulus, `php artisan test` 212 lulus. Migrasi `2026_11_10_000003` jalan di verify.
+- `CLAUDE.md`: CS sinkron sampai 1.0.47.

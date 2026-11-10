@@ -59,12 +59,15 @@ class ScheduleGenerator
         }
     }
 
-    /** Selaraskan CP4/CP5 dengan broadcast CP3 terbaru. @return array{created:int, moved:int, skipped:int} */
+    /** Selaraskan CP4/CP5 dengan broadcast CP3 terbaru. @return array{created:int, moved:int, skipped:int, closed:int} */
     public function syncBroadcastCheckpoints(?string $today = null): array
     {
         $today ??= now('Asia/Jakarta')->toDateString();
-        $result = ['created' => 0, 'moved' => 0, 'skipped' => 0];
+        $result = ['created' => 0, 'moved' => 0, 'skipped' => 0, 'closed' => 0];
         foreach (self::TABLES as $table) {
+            // Sebelum aturan skip, seperti di desktop. Diulang tiap sync karena gabung status desktop
+            // (F4) bisa membawa CP5 selesai dengan CP4 masih menunggu setelah migrasi sekali jalan.
+            $result['closed'] += $this->closeCp4WhenCp5Done($table);
             foreach (self::BROADCAST_STAGES as $stage => $days) {
                 $result['created'] += $this->createFromBroadcast($table, $stage, $days, $today);
                 $result['moved'] += $this->moveToBroadcast($table, $stage, $days);
@@ -129,6 +132,21 @@ class ScheduleGenerator
                        WHERE c3.order_id = t.order_id AND c3.stage = ?),
                      substr(t.scheduled_date, 1, 10)::date - ?::int))",
             [$stage, self::CP3_STAGE, $days]
+        );
+    }
+
+    /**
+     * CP4 yang masih menunggu padahal CP5-nya sudah ditandai: customer sudah dihubungi sekali, jadi CP4
+     * ditutup tanpa channel, status kontak, atau waktu selesai supaya tidak terhitung kontak kedua di
+     * Daily Tracker dan Achievement (closeCp4WhenCp5DoneSql FT CS 1.0.46).
+     */
+    public function closeCp4WhenCp5Done(string $table): int
+    {
+        return DB::affectingStatement(
+            "UPDATE {$table} t SET status = 'sudah', channel = NULL, contact_status = NULL, completed_at = NULL,
+                    skip_reason = 'Sudah dihubungi saat CP5', updated_at = now()
+              WHERE t.stage = 35 AND t.status = 'belum' AND EXISTS (
+                SELECT 1 FROM {$table} c5 WHERE c5.order_id = t.order_id AND c5.stage = 39 AND c5.status = 'sudah')"
         );
     }
 

@@ -9,13 +9,15 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Dashboard sisi CS (dashboardQueries.ts FT CS). Angka uang memakai aturan CS Performa Lead: GMV Finance
- * semua order yang dipegang CS sebagai retention, dikelompokkan per hari bisnis.
+ * semua order yang dipegang CS sebagai retention (retur ikut, batal 0), dikelompokkan per hari bisnis.
  */
 class CsDashboardController extends Controller
 {
     private const VALID_ORDER = "o.status_order NOT IN ('cancelled','returned') AND o.status_fulfillment NOT IN ('cancelled','request_cancel','request_return')";
 
-    private const GMV = 'COALESCE(o.finance_value, GREATEST(0, COALESCE(o.total, 0) - COALESCE(o.shipping_fee, 0) - COALESCE(o.cod_fee, 0)))';
+    /** Order batal bernilai 0 (gmvValue.CANCELLED, FT CS 1.0.47); retur tetap dihitung. */
+    private const GMV = "(CASE WHEN COALESCE(o.status_order, '') = 'cancelled' OR COALESCE(o.status_fulfillment, '') IN ('cancelled', 'request_cancel') THEN 0
+        ELSE COALESCE(o.finance_value, GREATEST(0, COALESCE(o.total, 0) - COALESCE(o.shipping_fee, 0) - COALESCE(o.cod_fee, 0))) END)";
 
     private const DATE = 'date_format:Y-m-d';
 

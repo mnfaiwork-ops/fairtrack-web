@@ -40,7 +40,7 @@ class ScheduleSync extends Command
             return self::SUCCESS;
         }
         $r = $generator->syncBroadcastCheckpoints();
-        $this->info("CP4/CP5 dibuat {$r['created']}, dipindah {$r['moved']}, dilewati {$r['skipped']}");
+        $this->info("CP4/CP5 dibuat {$r['created']}, dipindah {$r['moved']}, dilewati {$r['skipped']}, CP4 ditutup {$r['closed']}");
 
         return self::SUCCESS;
     }

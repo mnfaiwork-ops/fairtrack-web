@@ -50,15 +50,18 @@ class CsDashboardApiTest extends TestCase
         $this->getJson('/api/cs/dashboard/cltv?brand=amura')->assertUnauthorized();
     }
 
-    public function test_ringkasan_hanya_order_milik_cs_dan_batal_tidak_dihitung_closing(): void
+    public function test_ringkasan_hanya_order_milik_cs_dan_order_batal_bernilai_nol(): void
     {
         $this->order();
         $this->order(['finance_value' => 250000]);
         $this->order(['status_order' => 'cancelled']);
+        $this->order(['status_fulfillment' => 'request_cancel', 'finance_value' => 500000]);
+        $this->order(['status_order' => 'returned']); // retur tetap GMV, bukan closing
         $this->order(['cs_retention_name' => 'Agita', 'total' => 9000000]);
         $this->order(['brand' => 'reglow']);
         $this->actingAs($this->user());
 
+        // Order batal bernilai 0 sejak FT CS 1.0.47: GMV = 100 rb + 250 rb + retur 100 rb.
         $this->getJson('/api/cs/dashboard/summary?brand=amura')->assertOk()->assertExactJson([
             'closing_count' => 2, 'gmv' => 450000, 'gmv_valid' => 350000,
         ]);
