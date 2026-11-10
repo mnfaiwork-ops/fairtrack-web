@@ -10,9 +10,13 @@ import type { RevenueBasis } from '../lib/laporanQueries'
 import { cardStyle } from '../lib/styles'
 import KpiComparisonChart, { type ComparisonPoint } from '../components/KpiComparisonChart'
 import Select from '../components/Select'
+import PillToggle from '../components/PillToggle'
+import ReportWeeklyTab from '../components/ReportWeeklyTab'
 import { Skeleton } from '../components/Skeleton'
 
-type Tab = 'mom' | 'runrate'
+type Tab = 'mom' | 'runrate' | 'weekly'
+
+const TAB_LABEL: Record<Tab, string> = { mom: 'Month-over-Month', runrate: 'Runrate', weekly: 'Report Weekly' }
 
 const MONTH_NAMES = [
   'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -33,29 +37,6 @@ function compact(n: number): string {
 function monthLabel(ym: string): string {
   const [y, m] = ym.split('-').map(Number)
   return `${MONTH_NAMES[m - 1]} ${y}`
-}
-
-// Small pill toggle, shared by the basis and scope switches.
-function PillToggle<T extends string>({ value, onChange, options }: {
-  value: T
-  onChange: (v: T) => void
-  options: { value: T, label: string }[]
-}) {
-  return (
-    <div style={{ display: 'inline-flex', border: '1px solid var(--color-border)', borderRadius: 9, overflow: 'hidden' }}>
-      {options.map(o => (
-        <button
-          key={o.value}
-          onClick={() => onChange(o.value)}
-          style={{
-            border: 'none', cursor: 'pointer', fontFamily: 'inherit', padding: '7px 12px', fontSize: 12, fontWeight: 600,
-            background: value === o.value ? 'var(--color-primary)' : 'transparent',
-            color: value === o.value ? '#fff' : 'var(--color-text-secondary)',
-          }}
-        >{o.label}</button>
-      ))}
-    </div>
-  )
 }
 
 function SummaryCard({ title, value, color }: { title: string, value: string, color?: string }) {
@@ -205,60 +186,66 @@ export default function MomRunrate() {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {/* Tabs */}
       <div style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--color-border)' }}>
-        {(['mom', 'runrate'] as Tab[]).map(t => (
+        {(['mom', 'runrate', 'weekly'] as Tab[]).map(t => (
           <button key={t} onClick={() => setTab(t)} style={{
             border: 'none', background: 'transparent', cursor: 'pointer', fontFamily: 'inherit',
             padding: '10px 16px', fontSize: 13, fontWeight: 600,
             color: tab === t ? 'var(--color-primary)' : 'var(--color-text-secondary)',
             borderBottom: tab === t ? '2px solid var(--color-primary)' : '2px solid transparent',
-          }}>{t === 'mom' ? 'Month-over-Month' : 'Runrate'}</button>
+          }}>{TAB_LABEL[t]}</button>
         ))}
       </div>
 
-      {/* Controls: month pickers + basis/scope toggles */}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Bulan Ini:</span>
-          <Select value={curMonth} onChange={m => { setCmpTouched(false); setCurMonth(m) }} style={{ width: 170 }}>
-            {months.map(m => <option key={m} value={m}>{monthLabel(m)}</option>)}
-          </Select>
-        </div>
-        {tab === 'mom' && (
+      {tab === 'weekly' && <ReportWeeklyTab brand={brand} />}
+
+      {tab !== 'weekly' && (
+        <>
+        {/* Controls: month pickers + basis/scope toggles */}
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Banding:</span>
-            <Select value={cmpMonth} onChange={m => { setCmpTouched(true); setCmpMonth(m) }} style={{ width: 170 }}>
+            <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Bulan Ini:</span>
+            <Select value={curMonth} onChange={m => { setCmpTouched(false); setCurMonth(m) }} style={{ width: 170 }}>
               {months.map(m => <option key={m} value={m}>{monthLabel(m)}</option>)}
             </Select>
           </div>
-        )}
-        {tab === 'runrate' && (
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Target GMV (Rp):</span>
-            <input
-              value={rrTarget}
-              onChange={e => setRrTarget(e.target.value)}
-              placeholder="Contoh: 715000000"
-              style={{
-                width: 170, height: 38, padding: '0 12px', border: '1px solid var(--color-border)',
-                borderRadius: 9, fontSize: 14, fontFamily: 'inherit', color: 'var(--color-text-primary)',
-                background: 'var(--color-surface)', outline: 'none',
-              }}
-            />
+          {tab === 'mom' && (
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Banding:</span>
+              <Select value={cmpMonth} onChange={m => { setCmpTouched(true); setCmpMonth(m) }} style={{ width: 170 }}>
+                {months.map(m => <option key={m} value={m}>{monthLabel(m)}</option>)}
+              </Select>
+            </div>
+          )}
+          {tab === 'runrate' && (
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Target GMV (Rp):</span>
+              <input
+                value={rrTarget}
+                onChange={e => setRrTarget(e.target.value)}
+                placeholder="Contoh: 715000000"
+                style={{
+                  width: 170, height: 38, padding: '0 12px', border: '1px solid var(--color-border)',
+                  borderRadius: 9, fontSize: 14, fontFamily: 'inherit', color: 'var(--color-text-primary)',
+                  background: 'var(--color-surface)', outline: 'none',
+                }}
+              />
+            </div>
+          )}
+          <div style={{ marginLeft: 'auto', display: 'flex', gap: 10, alignItems: 'center' }}>
+            <PillToggle value={basis} onChange={setBasis} options={[{ value: 'net', label: 'Net' }, { value: 'gross', label: 'Gross' }]} />
+            <PillToggle value={scope} onChange={setScope} options={[
+              { value: 'retention', label: 'Tim Repeat' },
+              { value: 'repeat', label: 'Repeat (Sinetrack)' },
+              { value: 'brand', label: 'Semua Brand' },
+            ]} />
           </div>
-        )}
-        <div style={{ marginLeft: 'auto', display: 'flex', gap: 10, alignItems: 'center' }}>
-          <PillToggle value={basis} onChange={setBasis} options={[{ value: 'net', label: 'Net' }, { value: 'gross', label: 'Gross' }]} />
-          <PillToggle value={scope} onChange={setScope} options={[
-            { value: 'retention', label: 'Tim Repeat' },
-            { value: 'repeat', label: 'Repeat (Sinetrack)' },
-            { value: 'brand', label: 'Semua Brand' },
-          ]} />
         </div>
-      </div>
 
-      <p style={{ fontSize: 11, color: 'var(--color-text-muted)', margin: '-6px 0 0' }}>
-        Tanggal efektif cutoff 14:00 WIB · {scopeNote} · {basisNote}
-      </p>
+        <p style={{ fontSize: 11, color: 'var(--color-text-muted)', margin: '-6px 0 0' }}>
+          Tanggal efektif cutoff 14:00 WIB · {scopeNote} · {basisNote}
+        </p>
+        </>
+      )}
 
       {tab === 'mom' && (
         <>

@@ -9,8 +9,9 @@
 //
 // Reglow: vault "18 Product Knowledge/Pricing Level/02 Price Leveling - Reglow (Update_ Aug).csv",
 // END USER column, keyed by product NAME there. Only SKUs whose code matches the name and size
-// unambiguously are seeded (spec A9). RG-PG-20 (the most common SKU), RG-TR, RG-SR, RG-PSY-30/60,
-// RG-PDRN*, RG-SPB-150, RG-KPS, RG-SGS, RG-FW, RG-DC and RG-NC are left for Fai to confirm.
+// unambiguously are seeded (spec A9). RG-TR, RG-SR, RG-PSY-30/60, RG-PDRN*, RG-SPB-150, RG-KPS,
+// RG-SGS, RG-FW, RG-DC and RG-NC are left for Fai to confirm. RG-PG-20 (the most common SKU, the
+// warehouse's "SR NEW" column) was confirmed by Fai on 2026-11-09 at Rp 90.000.
 export interface SkuPriceSeedRow {
   brand: 'amura' | 'reglow'
   sku: string
@@ -54,5 +55,15 @@ export const SKU_PRICE_SEED: SkuPriceSeedRow[] = [
   reglow('RG-RPC-80', 'Reglow Rice PDRN Pore Cleanser (Facial Wash)', 94_000),
   reglow('RG-RES-50', 'Reglow Rice PDRN Hydra Smooth Essences', 94_000),
   reglow('RG-RSR-20', 'Reglow Rice PDRN Boosting Serum', 189_000),
+  reglow('RG-PG-20', 'New Reglow Perfect Glowing & Whitening Serum 20ml', 90_000),
   gift('reglow', 'TAS'), gift('reglow', 'RG-PCH'), gift('reglow', 'RG-TB'), gift('reglow', 'RG-SCR'),
+]
+
+/**
+ * Prices confirmed after the starting list shipped. The starting list only reaches a brand with no
+ * rows, so each batch here is inserted once per database behind its own flag, and only where the
+ * SKU has no price yet: a price typed in Pengaturan (or, in CS, sent by Lead) is never replaced.
+ */
+export const SKU_PRICE_ADDITIONS: { flag: string, rows: SkuPriceSeedRow[] }[] = [
+  { flag: 'sku_prices_added_2026_11_09', rows: SKU_PRICE_SEED.filter(r => r.brand === 'reglow' && r.sku === 'RG-PG-20') },
 ]

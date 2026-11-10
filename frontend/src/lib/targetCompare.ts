@@ -116,5 +116,32 @@ export const KPI_JUNE_CS_TARGETS: Record<'amura' | 'reglow', [string, number][]>
   ],
 }
 export const KPI_SEED_MONTH = '2026-10'
+
+/**
+ * November 2026 targets per CS on the Finance basis (End User price per SKU), the GMV this app
+ * reports. Fai's final split of 5 Nov 2026 (Amura 700 jt, Reglow 415 jt, Regina raised to 60 jt),
+ * plus a 2 jt buffer per CS asked by the CRM Lead on 9 Nov: Amura 714 jt, Reglow 427 jt.
+ * Note 11 KPI Management/SMT II 2026/2026-11-05-pencapaian-oktober.
+ */
+export const FINANCE_CS_TARGETS_MONTH = '2026-11'
+export const FINANCE_CS_TARGETS: Record<'amura' | 'reglow', [string, number][]> = {
+  amura: [
+    ['Nurul Khadijah', 148600000],
+    ['Siti Asiah', 139000000],
+    ['Fetiya Rahmawati', 100400000], // Tia
+    ['Dwi Lestari', 96000000],
+    ['Melisa', 85300000],
+    ['Putri Fauziah', 80000000],
+    ['Maudy Fitri Fazriani', 64700000],
+  ],
+  reglow: [
+    ['Agita', 109300000],
+    ['CS Rizka', 69600000],
+    ['CS Sefti', 68600000],
+    ['CS Regina', 62000000],
+    ['CS Dilla', 60000000],
+    ['CS Indah', 57500000],
+  ],
+}
 /** Reglow's team target for October 2026 (Fai, 2026-10-06). */
 export const REGLOW_TEAM_TARGET_SEED = 400000000

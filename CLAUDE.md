@@ -35,7 +35,7 @@ Cron: `* * * * * php artisan schedule:run` di PC kantor (sync Soscom 30 menit, `
 
 ## Repo desktop (sumber paritas)
 
-- Lead: `~/ClaudeCode/ProjectInternal/fairtrack-lead` (tag `vX.Y.Z`). Web sudah sinkron sampai 1.20.0.
+- Lead: `~/ClaudeCode/ProjectInternal/fairtrack-lead` (tag `vX.Y.Z`). Web sudah sinkron sampai 1.22.0.
 - CS: `~/ClaudeCode/ProjectInternal/fairtrack-cs` (tag `v1.0.N`). Web sudah sinkron sampai 1.0.45.
 - Keputusan Fai 3 Nov: kejar paritas tiap rilis desktop. Cara: `git diff vLAMA vBARU -- src/` lalu `git apply --3way` ke `frontend/` (Lead) atau `frontend/src/cs/` (CS). `App.tsx` tetap versi web.
 - Bagian desktop yang tidak dibawa: import file warehouse, `importCsDb`, `dbMerge`, `leadTransfer`, backup WAL, reset brand / reset semua.

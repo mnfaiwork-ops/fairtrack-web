@@ -127,6 +127,12 @@ export const SKU_PRICE_UPSERT_SQL = `
 
 export const SKU_PRICE_COUNT_SQL = `SELECT COUNT(*) AS c FROM sku_prices WHERE brand = $1`
 
+// Adds a price only when the SKU has none for this brand yet (any valid_from).
+export const SKU_PRICE_INSERT_IF_NEW_SQL = `
+  INSERT INTO sku_prices (brand, sku, product_name, end_user_price, is_gift, valid_from)
+  SELECT $1, TRIM($2), $3, $4, $5, '2000-01-01'
+  WHERE NOT EXISTS (SELECT 1 FROM sku_prices WHERE brand = $1 AND sku = TRIM($2) COLLATE NOCASE)`
+
 // Splits product_summary ("2 AM-EGC-100,1 TAS,2 AM-NG-20") into one row per line item. A line with
 // no leading quantity ("AM-NG-20", or the real "1 RG-SPC-90 RG-IW-20" whose 2nd SKU lost its comma)
 // gets qty 0, which the Finance rule below treats as unpriceable -> fallback. Never as Rp 0.

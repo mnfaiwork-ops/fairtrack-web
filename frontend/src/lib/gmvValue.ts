@@ -2,8 +2,9 @@
  * Which money figure the Dashboard calls GMV (Pengaturan > Target & GMV).
  *
  * - 'finance': the order valued at End User price per SKU, the basis Finance reports on and the
- *   default (Fai, 2026-10-06). Returns and cancels stay in: Finance books GMV as it happened and
- *   takes returns out later, as a cost against NPM.
+ *   default (Fai, 2026-10-06). Returns stay in: Finance books GMV as it happened and takes returns
+ *   out later, as a cost against NPM. Cancelled orders count 0 (Fai, 2026-11-09): Finance never
+ *   books them, and keeping them put October Amura retention 4,5 jt above Finance's figure.
  * - 'omzet': the order total exactly as the warehouse file has it, the figure the team's
  *   spreadsheet tracks. This was the only figure before 1.10.0.
  */
@@ -20,7 +21,18 @@ export type GmvBasis = 'finance' | 'omzet'
 export function GMV_VALUE(basis: GmvBasis, alias = ''): string {
   const p = alias ? `${alias}.` : ''
   if (basis === 'omzet') return `COALESCE(${p}total, 0)`
-  return `COALESCE(${p}finance_value, MAX(0, COALESCE(${p}total, 0) - COALESCE(${p}shipping_fee, 0) - COALESCE(${p}cod_fee, 0)))`
+  return `(CASE WHEN ${CANCELLED(alias)} THEN 0 ELSE COALESCE(${p}finance_value, MAX(0, COALESCE(${p}total, 0) - COALESCE(${p}shipping_fee, 0) - COALESCE(${p}cod_fee, 0))) END)`
+}
+
+/**
+ * The order was cancelled, by the order status or by the warehouse. The same statuses
+ * orderScopeSql.VALID_ORDER_SCOPE leaves out, minus the return ones: a returned order is still
+ * Finance GMV. COALESCE so a blank status never reads as cancelled.
+ */
+export function CANCELLED(alias = ''): string {
+  const p = alias ? `${alias}.` : ''
+  return `(COALESCE(${p}status_order, '') = 'cancelled'
+    OR COALESCE(${p}status_fulfillment, '') IN ('cancelled', 'request_cancel'))`
 }
 
 /** One monthly GMV target per brand for the repeat team, in Rupiah. month is 'YYYY-MM'. */

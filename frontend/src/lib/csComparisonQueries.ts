@@ -48,9 +48,10 @@ export interface CsGmvComparisonRow { cs: string, gmv: Delta, orders: Delta }
  * GMV and order count per CS across both periods in one pass. One query with CASE-per-period
  * rather than two calls to getCsGmvRanking.
  */
-// GMV here follows Pengaturan › Target & GMV (`value`) and counts every order, returns and cancels
-// included, like the Dashboard and Finance (returns cost NPM later, not GMV). Closingan stays
-// valid orders only. Before 2026-10-06 GMV was net omzet, which no target was set in.
+// GMV here follows Pengaturan › Target & GMV (`value`) and counts every order with returns included,
+// like the Dashboard and Finance (returns cost NPM later, not GMV). On the Finance basis a cancelled
+// order counts 0 (gmvValue.CANCELLED, since 2026-11-09). Closingan stays valid orders only. Before
+// 2026-10-06 GMV was net omzet, which no target was set in.
 export async function getGmvComparison(brand: Brand | null, cur: PeriodRange, prev: PeriodRange, value: GmvBasis = 'omzet'): Promise<CsGmvComparisonRow[]> {
   const d = getDB()
   const params: unknown[] = [cur.from, cur.to, prev.from, prev.to]

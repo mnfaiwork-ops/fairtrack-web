@@ -1,7 +1,7 @@
 import { getDB, setConfig } from './db'
 import { api } from '../web/api'
 import type { GmvBasis } from './gmvValue'
-import { KPI_JUNE_CS_TARGETS, KPI_SEED_MONTH, REGLOW_TEAM_TARGET_SEED } from './targetCompare'
+import { KPI_JUNE_CS_TARGETS, KPI_SEED_MONTH, REGLOW_TEAM_TARGET_SEED, FINANCE_CS_TARGETS, FINANCE_CS_TARGETS_MONTH } from './targetCompare'
 
 export type TargetBrand = 'amura' | 'reglow'
 const BRANDS: TargetBrand[] = ['amura', 'reglow']
@@ -102,3 +102,22 @@ export async function seedCsTargetsOnce(): Promise<void> {
   await d.execute(`INSERT OR REPLACE INTO app_config (key, value) VALUES ($1, $2)`, [SEED_KEY, new Date().toISOString()])
 }
 
+const FINANCE_SEED_KEY = `cs_targets_finance_${FINANCE_CS_TARGETS_MONTH.replace('-', '_')}`
+
+/**
+ * Once per database: the November 2026 per-CS targets on the Finance basis (targetCompare
+ * FINANCE_CS_TARGETS). They replace any November row already there, because they are the official
+ * split; an edit made afterwards in Pengaturan stays. The To Do file carries them to each CS.
+ */
+export async function seedFinanceCsTargetsOnce(): Promise<void> {
+  const d = getDB()
+  const done = await d.select<{ value: string }[]>(`SELECT value FROM app_config WHERE key = $1`, [FINANCE_SEED_KEY])
+  if (done.length > 0) return
+  for (const brand of ['amura', 'reglow'] as const) {
+    for (const [cs, amount] of FINANCE_CS_TARGETS[brand]) {
+      await d.execute(`DELETE FROM cs_targets WHERE brand = $1 AND month = $2 AND lower(trim(cs_name)) = lower($3)`, [brand, FINANCE_CS_TARGETS_MONTH, cs])
+      await d.execute(`INSERT INTO cs_targets (brand, month, cs_name, amount) VALUES ($1, $2, $3, $4)`, [brand, FINANCE_CS_TARGETS_MONTH, cs, amount])
+    }
+  }
+  await d.execute(`INSERT OR REPLACE INTO app_config (key, value) VALUES ($1, $2)`, [FINANCE_SEED_KEY, new Date().toISOString()])
+}

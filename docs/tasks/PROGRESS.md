@@ -13,3 +13,4 @@ Status: `selesai`, `sebagian`, `berhenti: tanya Fai`, `gagal`.
 | 2026-11-10 | T07 | sebagian | Penerima callback Everpro dibangun dan diuji dengan key palsu (12 test, 211 total, curl verify 200/401/404); uji asli menunggu F7 + F1 B | belum commit, `kartu/T07-everpro-callback` (memuat juga perubahan T01) | Bagian "Uji asli" kartu T07 |
 | 2026-11-10 | (commit) | selesai | T01, T07, dan docs kartu di-commit ke master lokal, tidak di-push | `7dfece7`, `ff8d800`, `c912c11` | T02 |
 | 2026-11-10 | T02 | selesai | Semua endpoint Dashboard CS di bawah 0,7 s, angka sama dengan desktop pada tanggal data yang sama, uji browser lulus; `freq_12m`/`repeat_3m` di-cast ke angka | belum commit, `kartu/T02-verifikasi-dashboard-cs` | T03 atau T08; F3 sudah bisa dijalankan Fai |
+| 2026-11-10 | T03 | selesai | Lead 1.22.0 masuk (Report Weekly, GMV Finance tanpa order batal, harga RG-PG-20 + target Nov lewat migrasi); replay tanpa selisih baru | commit di master lokal | T04 |

@@ -51,7 +51,7 @@ async function pickOption(page, current, n) {
 
 // Halaman analitik: buka lalu klik tiap tombol di area utama satu per satu. Tombol yang mengubah
 // data atau mengunduh file dilewati.
-const SKIP_BUTTON = /export|download|unduh|import|hapus|simpan|kirim|buat|generate|segarkan|tarik|refresh|keluar|ganti/i
+const SKIP_BUTTON = /export|download|unduh|import|hapus|simpan|salin|kirim|buat|generate|segarkan|tarik|refresh|keluar|ganti/i
 function analytics(path) {
   return async page => {
     await page.goto(`${base}/#${path}`); await idle(page)

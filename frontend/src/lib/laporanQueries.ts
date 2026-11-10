@@ -268,7 +268,7 @@ export interface MonitorCsKpiRow {
   gmv_problem: number
   gmv_at_risk: number
   gmv_lost: number
-  /** Every closing, returns and cancels included. The Dashboard compares months on this. */
+  /** Every closing, returns included; cancels too on the omzet basis, 0 on Finance. The Dashboard compares months on this. */
   gmv_gross: number
 }
 

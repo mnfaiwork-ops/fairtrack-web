@@ -1,9 +1,9 @@
 import { getDB, getConfig, setConfig } from './db'
 import {
   CLTV_VERSION, ORDER_FINANCE_COLUMNS_SQL, cltvSchemaStatements,
-  SKU_PRICE_UPSERT_SQL, SKU_PRICE_COUNT_SQL, CLTV_REFRESH_PLAN, asOfNow,
+  SKU_PRICE_UPSERT_SQL, SKU_PRICE_COUNT_SQL, SKU_PRICE_INSERT_IF_NEW_SQL, CLTV_REFRESH_PLAN, asOfNow,
 } from './cltvSql'
-import { SKU_PRICE_SEED } from './skuPriceSeed'
+import { SKU_PRICE_SEED, SKU_PRICE_ADDITIONS } from './skuPriceSeed'
 import { withDerivedWriteLock } from './derivedWriteLock'
 import { scheduleBtydRefresh } from './btyd/btydEngine'
 
@@ -21,6 +21,19 @@ export async function ensureCltvSchema(): Promise<void> {
     try { await d.execute(sql) } catch { /* column already exists */ }
   }
   await ensureSkuPriceSeed()
+  await applySkuPriceAdditions()
+}
+
+// See skuPriceSeed.SKU_PRICE_ADDITIONS. finance_value picks the new prices up on the next refresh.
+export async function applySkuPriceAdditions(): Promise<void> {
+  const d = getDB()
+  for (const batch of SKU_PRICE_ADDITIONS) {
+    if (await getConfig(batch.flag)) continue
+    for (const r of batch.rows) {
+      await d.execute(SKU_PRICE_INSERT_IF_NEW_SQL, [r.brand, r.sku, r.productName, r.price, r.isGift ? 1 : 0])
+    }
+    await setConfig(batch.flag, new Date().toISOString())
+  }
 }
 
 // Seeds a brand only while it has no rows at all, so editing or deleting single rows in Pengaturan >

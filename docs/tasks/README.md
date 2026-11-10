@@ -54,7 +54,7 @@ Status: `siap` · `jalan` · `sebagian` · `berhenti` (tunggu Fai) · `selesai` 
 |---|---|---|---|
 | T01 | [Selesaikan WIP Dashboard CS, Achievement, Tampilan Tabel](T01-wip-dashboard-cs.md) | | selesai |
 | T02 | [Verifikasi Dashboard CS di verify + angka vs desktop](T02-verifikasi-dashboard-cs.md) | T01 | selesai |
-| T03 | [Sinkron FT Lead 1.20.0 ke 1.22.0](T03-sinkron-lead-1-22.md) | | siap |
+| T03 | [Sinkron FT Lead 1.20.0 ke 1.22.0](T03-sinkron-lead-1-22.md) | | selesai |
 | T04 | [Sinkron FT CS 1.0.45 ke 1.0.47](T04-sinkron-cs-1-0-47.md) | T01 | siap |
 | T05 | [Selidiki 12.031 `everpro_blasts` tanpa `broadcast_name`](T05-everpro-tanpa-nama.md) | | siap |
 | T06 | [Uji browser yang tertunda (langkah 10, 13)](T06-uji-browser-tertunda.md) | | siap |
