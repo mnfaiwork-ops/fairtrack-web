@@ -160,9 +160,9 @@ class CsDashboardController extends Controller
                 CASE WHEN COUNT(cltv_3m) = COUNT(*) THEN AVG(cltv_3m) END AS cltv_3m,
                 CASE WHEN COUNT(cltv_6m) = COUNT(*) THEN AVG(cltv_6m) END AS cltv_6m,
                 CASE WHEN COUNT(cltv_12m) = COUNT(*) THEN AVG(cltv_12m) END AS cltv_12m,
-                CASE WHEN COUNT(cltv_12m) = COUNT(*) THEN SUM(purchases_12m) * 1.0 / COUNT(*) END AS freq_12m,
+                (CASE WHEN COUNT(cltv_12m) = COUNT(*) THEN SUM(purchases_12m) * 1.0 / COUNT(*) END)::float AS freq_12m,
                 CASE WHEN COUNT(cltv_12m) = COUNT(*) THEN SUM(cltv_12m) / NULLIF(SUM(purchases_12m), 0) END AS aov_12m,
-                CASE WHEN COUNT(cltv_3m) = COUNT(*) THEN AVG(CASE WHEN purchases_3m >= 2 THEN 1.0 ELSE 0 END) END AS repeat_3m
+                (CASE WHEN COUNT(cltv_3m) = COUNT(*) THEN AVG(CASE WHEN purchases_3m >= 2 THEN 1.0 ELSE 0 END) END)::float AS repeat_3m
                FROM customer_cltv cl
               WHERE cl.brand = ? AND NOT cl.is_pre_data AND {$mine}
               GROUP BY 1 ORDER BY 1",

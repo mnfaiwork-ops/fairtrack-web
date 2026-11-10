@@ -163,6 +163,7 @@ class CsDashboardApiTest extends TestCase
         $this->assertSame(['2026-08', 1], [$card['trend'][0]['month'], $card['trend'][0]['customers']]);
         $this->assertEquals(300000, $card['trend'][0]['cltv_3m']);
         $this->assertEquals(1, $card['trend'][0]['repeat_3m']);
+        $this->assertIsNotString($card['trend'][0]['repeat_3m']); // numeric Postgres keluar sebagai teks kalau tidak di-cast
         $this->assertNull($card['trend'][0]['cltv_12m']);
         $this->assertSame([1, 1, 0], [$card['quality']['valid_orders'], $card['quality']['fallback_orders'], $card['quality']['future_orders']]);
         $this->getJson('/api/cs/dashboard/cltv')->assertUnprocessable();
