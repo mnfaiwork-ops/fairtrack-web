@@ -39,6 +39,13 @@ return [
         ],
     ],
 
+    // Kirimdev API. Satu key per brand, hanya di server (jangan pernah lewat VITE_).
+    'kirimdev' => [
+        'base_url' => env('KIRIMDEV_API_URL', 'https://api.kirimdev.com/v1'),
+        'amura' => env('KIRIMDEV_KEY_AMURA'),
+        'reglow' => env('KIRIMDEV_KEY_REGLOW'),
+    ],
+
     // Everpro Chat Open API. Akun per brand: callback key untuk signature, encryption key untuk encrypted_data.
     'everpro' => [
         'base_url' => env('EVERPRO_API_URL', 'https://client-api-sandbox.everpro.id'),

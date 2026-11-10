@@ -19,3 +19,5 @@ Schedule::command('fairtrack:derived-refresh')->dailyAt('02:00')->withoutOverlap
 Schedule::command('fairtrack:derived-run-requested')->everyMinute()->withoutOverlapping(180);
 // Callback Everpro diproses lewat queue. PC kantor hanya menjalankan schedule:run, jadi worker dinyalakan dari sini.
 Schedule::command('queue:work --stop-when-empty --max-time=50')->everyMinute()->withoutOverlapping(5);
+// Broadcast Kirimdev dan penerimanya, seperti auto-sync 15 menit di desktop. Brand tanpa key dilewati.
+Schedule::command('fairtrack:kirimdev-sync')->everyFifteenMinutes()->withoutOverlapping(60);

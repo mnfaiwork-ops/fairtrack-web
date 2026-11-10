@@ -16,3 +16,4 @@ Status: `selesai`, `sebagian`, `berhenti: tanya Fai`, `gagal`.
 | 2026-11-10 | T03 | selesai | Lead 1.22.0 masuk (Report Weekly, GMV Finance tanpa order batal, harga RG-PG-20 + target Nov lewat migrasi); replay tanpa selisih baru | commit di master lokal | T04 |
 | 2026-11-10 | T04 | selesai | CS 1.0.47: order batal bernilai 0 di Dashboard CS, CP4 ditutup kalau CP5 sudah ditandai; tanggal WIB dan target/harga sudah ada | commit di master lokal | T05 |
 | 2026-11-10 | T05 | selesai | 12.031 baris kosong = satu CSV berheader Indonesia (batch 65, 21 Sep) yang tidak dibaca parser; 9.035 blast 3-8 Sep hilang; parser web diperbaiki, data menunggu Fai | commit di master lokal | T06 |
+| 2026-11-10 | T08 | sebagian | Sinkron Kirimdev (nomor, broadcast, penerima) di server tiap 15 menit, status di Pengaturan, key keluar dari frontend; 8 test, 220 total; pesan chat belum dipindah | commit di master lokal | Bagian "Uji asli" kartu T08 setelah F1 A |

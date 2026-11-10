@@ -1,11 +1,10 @@
+// Web: key ada di server, jadi bagian isi/tes/hapus key versi desktop diganti keterangan terisi atau belum.
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Loader2 } from 'lucide-react'
 import type { Brand } from '../lib/brandStore'
-import { loadKirimdevKeys, loadSavedKirimdevKeys, builtInKirimdevKey, saveKirimdevKey, isValidKirimdevKey, maskKey, type KirimdevKeys } from '../lib/kirimdevKeys'
-import { getMe, type KdMe } from '../lib/kirimdevApi'
 import { syncKirimdev, getKirimdevSyncStatus, subscribeKirimdevSync } from '../lib/kirimdevSync'
 import { getKirimdevAccountStats, type KirimdevAccountStat } from '../lib/kirimdevQueries'
-import { cardStyle, primaryBtnStyle, ghostBtnStyle, inputStyle, labelStyle } from '../lib/styles'
+import { cardStyle, primaryBtnStyle, labelStyle } from '../lib/styles'
 
 const BRANDS: { id: Brand, label: string }[] = [
   { id: 'amura', label: 'Amura' },
@@ -21,96 +20,13 @@ function errorText(e: unknown): string {
   return e instanceof Error ? e.message : String(e)
 }
 
-function BrandKeyRow({ brand, label, savedKey, onChanged }: {
-  brand: Brand, label: string, savedKey: string | undefined, onChanged: () => void
-}) {
-  const builtInKey = builtInKirimdevKey(brand)
-  const activeKey = savedKey ?? builtInKey
-  const [draft, setDraft] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [me, setMe] = useState<KdMe | null>(null)
-  const [error, setError] = useState<string | null>(null)
-
-  async function handleSave() {
-    const key = draft.trim()
-    if (!isValidKirimdevKey(key)) { setError('Format key tidak cocok. Key Kirimdev diawali kdv_live_ lalu 24 karakter.'); return }
-    setBusy(true); setError(null)
-    try {
-      // Check the key against the API before it is stored, so a typo never reaches the sync.
-      setMe(await getMe(key))
-      await saveKirimdevKey(brand, key)
-      setDraft('')
-      onChanged()
-    } catch (e) {
-      setError(`Key ditolak Kirimdev: ${errorText(e)}`)
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  async function handleTest() {
-    if (!activeKey) return
-    setBusy(true); setError(null)
-    try { setMe(await getMe(activeKey)) } catch (e) { setMe(null); setError(`Koneksi gagal: ${errorText(e)}`) } finally { setBusy(false) }
-  }
-
-  async function handleRemove() {
-    setBusy(true); setError(null)
-    try { await saveKirimdevKey(brand, null); setMe(null); onChanged() } catch (e) { setError(errorText(e)) } finally { setBusy(false) }
-  }
-
-  return (
-    <div style={{ padding: '14px 0', borderTop: '1px solid var(--color-border)' }}>
-      <label style={labelStyle}>{label}</label>
-      {savedKey ? (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <span className="font-mono" style={{ fontSize: 13, color: 'var(--color-text-primary)' }}>{maskKey(savedKey)}</span>
-          <button onClick={handleTest} disabled={busy} style={ghostBtnStyle}>{busy ? 'Mengecek…' : 'Tes koneksi'}</button>
-          <button onClick={handleRemove} disabled={busy} style={{ ...ghostBtnStyle, color: 'var(--color-danger)' }}>
-            {builtInKey ? 'Kembali ke key bawaan' : 'Hapus key'}
-          </button>
-        </div>
-      ) : (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          {builtInKey && (
-            <>
-              <span className="font-mono" style={{ fontSize: 13, color: 'var(--color-text-primary)' }}>{maskKey(builtInKey)}</span>
-              <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>bawaan aplikasi</span>
-              <button onClick={handleTest} disabled={busy} style={ghostBtnStyle}>{busy ? 'Mengecek…' : 'Tes koneksi'}</button>
-            </>
-          )}
-          <input
-            type="password" value={draft} onChange={e => setDraft(e.target.value)} placeholder={builtInKey ? 'Ganti dengan key lain (kdv_live_…)' : 'kdv_live_…'}
-            autoComplete="off" spellCheck={false}
-            style={{ ...inputStyle, height: 40, fontSize: 13, textAlign: 'left', width: 320, maxWidth: '100%' }}
-          />
-          <button onClick={handleSave} disabled={busy || !draft.trim()} style={primaryBtnStyle}>{busy ? 'Mengecek…' : 'Simpan'}</button>
-        </div>
-      )}
-      {me && (
-        <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 8 }}>
-          Terhubung ke {me.organization.name}, paket {me.rate_limits.tier}.
-        </div>
-      )}
-      {error && <div role="alert" style={{ fontSize: 12, color: 'var(--color-danger)', marginTop: 8 }}>{error}</div>}
-    </div>
-  )
-}
-
 export default function KirimdevSettings() {
-  const [keys, setKeys] = useState<KirimdevKeys | null>(null)
   const [stats, setStats] = useState<KirimdevAccountStat[] | null>(null)
   const [syncError, setSyncError] = useState<string | null>(null)
   const sync = useSyncExternalStore(subscribeKirimdevSync, getKirimdevSyncStatus)
 
-  const [activeKeys, setActiveKeys] = useState<KirimdevKeys>({})
-  const reloadKeys = () => {
-    loadSavedKirimdevKeys().then(setKeys)
-    loadKirimdevKeys().then(setActiveKeys)
-  }
   const reloadStats = () => { getKirimdevAccountStats().then(setStats).catch(e => setSyncError(errorText(e))) }
 
-  useEffect(reloadKeys, [])
   // Refresh the table whenever a run finishes, including the automatic ones.
   useEffect(reloadStats, [sync.lastFinishedAt])
 
@@ -119,19 +35,34 @@ export default function KirimdevSettings() {
     try { await syncKirimdev() } catch (e) { setSyncError(errorText(e)) }
   }
 
-  const hasKey = Object.keys(activeKeys).length > 0
+  const hasKey = sync.brands.some(b => b.has_key)
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div style={{ ...cardStyle, padding: 24 }}>
         <h2 style={{ fontSize: 16, fontWeight: 600, color: 'var(--color-text-primary)', margin: '0 0 6px' }}>API Key Kirimdev</h2>
         <p style={{ fontSize: 12, color: 'var(--color-text-muted)', margin: '0 0 4px' }}>
-          Satu key per brand, dibuat di dashboard Kirimdev bagian Settings, API Keys.
-          Aplikasi sudah membawa key bawaan untuk kedua brand. Key yang disimpan di sini hanya berlaku di komputer ini dan dipakai menggantikan key bawaan.
+          Key Kirimdev disimpan di server, satu per brand. Browser tidak pernah menerima isinya.
+          Untuk mengganti key, ubah file .env di server lalu jalankan php artisan config:clear.
         </p>
-        {keys === null
-          ? <div style={{ fontSize: 12, color: 'var(--color-text-muted)', paddingTop: 12 }}>Memuat key…</div>
-          : BRANDS.map(b => <BrandKeyRow key={b.id} brand={b.id} label={b.label} savedKey={keys[b.id]} onChanged={reloadKeys} />)}
+        {sync.brands.length === 0
+          ? <div style={{ fontSize: 12, color: 'var(--color-text-muted)', paddingTop: 12 }}>Memuat status key…</div>
+          : BRANDS.map(b => {
+            const s = sync.brands.find(x => x.brand === b.id)
+            return (
+              <div key={b.id} style={{ padding: '14px 0', borderTop: '1px solid var(--color-border)' }}>
+                <label style={labelStyle}>{b.label}</label>
+                <div style={{ fontSize: 13, color: s?.has_key ? 'var(--color-text-primary)' : 'var(--color-danger)' }}>
+                  {s?.has_key ? 'Key terisi' : 'Key belum diisi'}
+                  {s?.has_key && (
+                    <span style={{ color: 'var(--color-text-secondary)' }}>
+                      {' '}· {s.broadcasts.toLocaleString('id-ID')} broadcast, {s.recipients.toLocaleString('id-ID')} penerima ditarik pada sinkron terakhir ({formatTime(s.finished_at)})
+                    </span>
+                  )}
+                </div>
+              </div>
+            )
+          })}
       </div>
 
       <div style={{ ...cardStyle, padding: 24 }}>
@@ -139,30 +70,28 @@ export default function KirimdevSettings() {
           <div>
             <h2 style={{ fontSize: 16, fontWeight: 600, color: 'var(--color-text-primary)', margin: '0 0 6px' }}>Sinkronisasi</h2>
             <p style={{ fontSize: 12, color: 'var(--color-text-muted)', margin: 0 }}>
-              Berjalan otomatis saat aplikasi dibuka dan tiap 15 menit. Terakhir selesai: {formatTime(sync.lastFinishedAt)}.
+              Server menarik broadcast dan penerimanya tiap 15 menit. Terakhir selesai: {formatTime(sync.lastFinishedAt)}.
             </p>
           </div>
           <button onClick={handleSyncNow} disabled={sync.running || !hasKey} style={{ ...primaryBtnStyle, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
             {sync.running && <Loader2 size={14} className="animate-spin" />}
-            {sync.running ? 'Menyinkronkan…' : 'Sinkron sekarang'}
+            {sync.running ? 'Menunggu giliran di server…' : 'Sinkron sekarang'}
           </button>
         </div>
         {syncError && <div role="alert" style={{ fontSize: 12, color: 'var(--color-danger)', marginBottom: 10 }}>{syncError}</div>}
-        {sync.lastResults.filter(r => r.error).map(r => (
-          <div key={r.brand} role="alert" style={{ fontSize: 12, color: 'var(--color-danger)', marginBottom: 10 }}>
-            {r.brand === 'amura' ? 'Amura' : 'Reglow'}: daftar nomor gagal diambil ({r.error}).
+        {sync.brands.filter(b => b.error).map(b => (
+          <div key={b.brand} role="alert" style={{ fontSize: 12, color: 'var(--color-danger)', marginBottom: 10 }}>
+            {b.brand === 'amura' ? 'Amura' : 'Reglow'}: sinkron terakhir gagal ({b.error}).
           </div>
         ))}
-        {sync.lastResults.filter(r => r.broadcastError).map(r => (
-          <div key={`${r.brand}-bc`} role="alert" style={{ fontSize: 12, color: 'var(--color-danger)', marginBottom: 10 }}>
-            {r.brand === 'amura' ? 'Amura' : 'Reglow'}: data broadcast gagal diambil ({r.broadcastError}).
-          </div>
-        ))}
+        <p style={{ fontSize: 12, color: 'var(--color-text-muted)', margin: '0 0 10px' }}>
+          Kolom Pesan, Percakapan, dan Terakhir sinkron di tabel berasal dari data desktop sampai 21 Okt 2026. Server belum menarik pesan chat.
+        </p>
         {stats === null ? (
           <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>Memuat status…</div>
         ) : stats.length === 0 ? (
           <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>
-            {hasKey ? 'Belum ada data. Klik Sinkron sekarang untuk menarik data pertama kali.' : 'Belum ada data. Simpan API key di atas dulu.'}
+            {hasKey ? 'Belum ada data. Klik Sinkron sekarang untuk menarik data pertama kali.' : 'Belum ada data. Isi key di server dulu.'}
           </div>
         ) : (
           <div style={{ overflowX: 'auto' }}>

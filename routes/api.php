@@ -5,6 +5,7 @@ use App\Http\Controllers\CltvListController;
 use App\Http\Controllers\CsToolsController;
 use App\Http\Controllers\ConfigController;
 use App\Http\Controllers\CsAchievementController;
+use App\Http\Controllers\KirimdevSyncController;
 use App\Http\Controllers\CsDashboardController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DeadCustomerController;
@@ -154,6 +155,8 @@ Route::middleware(['role:admin', 'password.changed'])->group(function () {
     Route::post('/lead/segments', [LeadWriteController::class, 'segmentSave']);
     Route::delete('/lead/segments/{segment}', [LeadWriteController::class, 'segmentDelete']);
     Route::post('/lead/segments/{segment}/touch', [LeadWriteController::class, 'segmentTouch']);
+    Route::get('/lead/kirimdev/status', [KirimdevSyncController::class, 'status']);
+    Route::post('/lead/kirimdev/sync', [KirimdevSyncController::class, 'run']);
     Route::put('/lead/sku-prices', [LeadSettingsController::class, 'skuPriceSave']);
     Route::delete('/lead/sku-prices/{id}', [LeadSettingsController::class, 'skuPriceDelete'])->whereNumber('id');
     Route::post('/lead/cs-new-mappings', [LeadSettingsController::class, 'mappingAdd']);
