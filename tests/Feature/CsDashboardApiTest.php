@@ -111,16 +111,17 @@ class CsDashboardApiTest extends TestCase
 
     public function test_target_hanya_milik_cs_dan_null_kalau_belum_diisi(): void
     {
+        // Bulan di luar seed migrasi (target November 2026 sudah terisi).
         DB::table('cs_targets')->insert([
-            ['brand' => 'amura', 'month' => '2026-11', 'cs_name' => ' nurul khadijah ', 'amount' => 50000000],
-            ['brand' => 'reglow', 'month' => '2026-11', 'cs_name' => self::ME, 'amount' => 10000000],
-            ['brand' => 'amura', 'month' => '2026-11', 'cs_name' => 'Agita', 'amount' => 99000000],
+            ['brand' => 'amura', 'month' => '2027-03', 'cs_name' => ' nurul khadijah ', 'amount' => 50000000],
+            ['brand' => 'reglow', 'month' => '2027-03', 'cs_name' => self::ME, 'amount' => 10000000],
+            ['brand' => 'amura', 'month' => '2027-03', 'cs_name' => 'Agita', 'amount' => 99000000],
         ]);
         $this->actingAs($this->user());
 
-        $this->assertEquals(60000000, $this->getJson('/api/cs/dashboard/target?month=2026-11')->assertOk()->json('amount'));
-        $this->assertEquals(50000000, $this->getJson('/api/cs/dashboard/target?month=2026-11&brand=amura')->json('amount'));
-        $this->assertNull($this->getJson('/api/cs/dashboard/target?month=2026-12')->assertOk()->json('amount'));
+        $this->assertEquals(60000000, $this->getJson('/api/cs/dashboard/target?month=2027-03')->assertOk()->json('amount'));
+        $this->assertEquals(50000000, $this->getJson('/api/cs/dashboard/target?month=2027-03&brand=amura')->json('amount'));
+        $this->assertNull($this->getJson('/api/cs/dashboard/target?month=2027-04')->assertOk()->json('amount'));
         $this->getJson('/api/cs/dashboard/target')->assertUnprocessable();
     }
 
