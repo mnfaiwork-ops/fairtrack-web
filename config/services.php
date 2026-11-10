@@ -39,6 +39,23 @@ return [
         ],
     ],
 
+    // Everpro Chat Open API. Akun per brand: callback key untuk signature, encryption key untuk encrypted_data.
+    'everpro' => [
+        'base_url' => env('EVERPRO_API_URL', 'https://client-api-sandbox.everpro.id'),
+        'amura' => [
+            'client_key' => env('EVERPRO_CLIENT_KEY_AMURA'),
+            'client_secret' => env('EVERPRO_CLIENT_SECRET_AMURA'),
+            'callback_key' => env('EVERPRO_CALLBACK_KEY_AMURA'),
+            'encryption_key' => env('EVERPRO_ENCRYPTION_KEY_AMURA'),
+        ],
+        'reglow' => [
+            'client_key' => env('EVERPRO_CLIENT_KEY_REGLOW'),
+            'client_secret' => env('EVERPRO_CLIENT_SECRET_REGLOW'),
+            'callback_key' => env('EVERPRO_CALLBACK_KEY_REGLOW'),
+            'encryption_key' => env('EVERPRO_ENCRYPTION_KEY_REGLOW'),
+        ],
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

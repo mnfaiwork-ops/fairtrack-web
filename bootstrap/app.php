@@ -19,6 +19,8 @@ return Application::configure(basePath: dirname(__DIR__))
             // AuthenticateSession: sesi yang tersimpan dengan hash password lama otomatis logout,
             // apa pun driver sesinya (ganti/reset password memutus perangkat lain).
             Route::middleware(['web', AuthenticateSession::class])->prefix('api')->group(base_path('routes/api.php'));
+            // Callback Everpro datang dari server Everpro: tanpa sesi, tanpa CSRF, dijaga signature.
+            Route::middleware('throttle:everpro-callback')->prefix('api')->group(base_path('routes/everpro.php'));
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {

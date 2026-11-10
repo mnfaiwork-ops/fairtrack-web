@@ -17,3 +17,5 @@ Schedule::command('fairtrack:schedule-sync')->hourlyAt(40)->withoutOverlapping(5
 // Status CLTV, kematangan, dan recency RFM bergantung pada tanggal, jadi dihitung ulang tiap hari.
 Schedule::command('fairtrack:derived-refresh')->dailyAt('02:00')->withoutOverlapping(120);
 Schedule::command('fairtrack:derived-run-requested')->everyMinute()->withoutOverlapping(180);
+// Callback Everpro diproses lewat queue. PC kantor hanya menjalankan schedule:run, jadi worker dinyalakan dari sini.
+Schedule::command('queue:work --stop-when-empty --max-time=50')->everyMinute()->withoutOverlapping(5);
