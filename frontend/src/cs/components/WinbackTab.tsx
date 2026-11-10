@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { checkAchievements } from '../lib/achievements'
 import { Info, X, ChevronLeft, ChevronRight, Search } from 'lucide-react'
 import {
   getWinbackList, markWinbackDone, markWinbackSkip, winbackKey,
@@ -104,6 +105,7 @@ export default function WinbackTab() {
 
   async function handleMarkDoneConfirm(channel: 'organic_wa' | 'everpro', status: TrackerStatus, note: string) {
     if (markDone) await markWinbackDone(markDone, channel, status, note)
+    void checkAchievements()
     setMarkDone(null)
     await load()
   }

@@ -36,7 +36,7 @@ export default function CltvCard({ brand }: { brand: 'amura' | 'reglow' }) {
     setError(null)
     ;(async () => {
       try {
-        const [rows, q] = await Promise.all([getCohortTrend(brand), getDataQuality(brand)])
+        const { trend: rows, quality: q } = await getCltvCard(brand)
         if (cancelled) return
         setSummary(summarizeTrend(rows))
         setEmpty(rows.length === 0)
@@ -48,7 +48,7 @@ export default function CltvCard({ brand }: { brand: 'amura' | 'reglow' }) {
       }
     })()
     return () => { cancelled = true }
-  }, [brand, version])
+  }, [brand])
 
   return (
     <div style={{
@@ -67,11 +67,10 @@ export default function CltvCard({ brand }: { brand: 'amura' | 'reglow' }) {
         <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>Memuat…</div>
       ) : empty ? (
         <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
-          {running ? 'CLTV sedang dihitung…' : 'Belum ada data CLTV. Import file warehouse dulu.'}
+          Belum ada data CLTV. Import file warehouse dulu.
         </div>
       ) : (
         <>
-          {running && <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>CLTV sedang dihitung…</div>}
           <StatLine
             label="CLTV 12 bulan"
             value={summary?.latest12m ? rupiah(summary.latest12m.cltv) : 'Belum matang'}

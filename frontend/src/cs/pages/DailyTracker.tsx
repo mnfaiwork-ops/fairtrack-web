@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { checkAchievements } from '../lib/achievements'
 import { AlertTriangle, Phone, Pencil, Trash2, X, Search, ChevronLeft, ChevronRight } from 'lucide-react'
 import {
   getTodayEntries, getEntriesByDate, getTodaySummary, getSummaryByDate,
@@ -222,6 +223,7 @@ export default function DailyTracker() {
       })
       clearCustomerSelection()
       setNote('')
+      void checkAchievements()
       setStatus('closing')
       setChannel('organic_wa')
       await loadToday()

@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { NavLink, Route, Routes, useLocation } from 'react-router-dom'
-import { AlertTriangle, ChevronLeft, ChevronRight, ClipboardList, Gem, Images, ListTodo, LogOut, MessageCircle, MessageSquareText, Moon, Repeat, RotateCw, ShoppingCart, Sun, UserCheck, Users, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, BarChart2, ChevronLeft, ChevronRight, ClipboardList, Gem, Images, ListTodo, LogOut, MessageCircle, MessageSquareText, Moon, Repeat, RotateCw, Settings, ShoppingCart, Sun, UserCheck, Users, type LucideIcon } from 'lucide-react'
 import { clearSession, getCurrentUser } from '../lib/db'
 import { getActiveBrand, subscribeActiveBrand } from '../lib/brandStore'
 import { FairTrackLogo } from '../components/FairTrackLogo'
@@ -176,6 +176,7 @@ export default function CsShell({ onLogout, onSwitchWorkspace }: { onLogout: () 
         </div>
       </aside>
 
+      <AchievementCelebration />
       <main style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, background: 'var(--color-bg)' }}>
         <header style={{
           height: 64, flexShrink: 0, borderBottom: '1px solid var(--color-border)', background: 'var(--color-surface)',

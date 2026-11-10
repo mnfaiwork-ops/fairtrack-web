@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { checkAchievements } from '../lib/achievements'
 import { DEFAULT_HIDDEN, getHiddenColumns, type OptionalColumn } from '../lib/tableColumns'
 import { Info, X, ChevronLeft, ChevronRight, Search } from 'lucide-react'
 import {
@@ -127,6 +128,7 @@ export default function ScheduleListPage({ table, headerNote, showOrganicContact
     else if (markDoneIds) await bulkMarkScheduleDone(table, markDoneIds, channel, status, note)
     setMarkDoneRow(null); setMarkDoneIds(null)
     await load()
+    void checkAchievements()
   }
 
   async function handleSkipConfirm(reason: string) {
