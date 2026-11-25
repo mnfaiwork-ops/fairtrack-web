@@ -69,6 +69,7 @@ class FairtrackSchemaTest extends TestCase
             'broadcast_list_members->broadcast_lists',
             'cltv_contacts->users',
             'cltv_contacts->users',
+            'cs_saved_segments->users',
             'customers->users',
             'customers->users',
             'daily_tracker->users',

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { NavLink, Route, Routes, useLocation } from 'react-router-dom'
-import { AlertTriangle, BarChart2, ChevronLeft, ChevronRight, ClipboardList, Gem, Images, ListTodo, LogOut, Menu, MessageCircle, MessageSquareText, Moon, Repeat, RotateCw, Settings, ShoppingCart, Sun, UserCheck, Users, X, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, BarChart2, ChevronLeft, ChevronRight, ClipboardList, Gem, Images, ListTodo, LogOut, Menu, MessageCircle, MessageSquareText, Moon, PieChart, Repeat, RotateCw, Settings, ShoppingCart, Sun, UserCheck, Users, X, type LucideIcon } from 'lucide-react'
 import { clearSession, getCurrentUser } from '../lib/db'
 import { getActiveBrand, subscribeActiveBrand } from '../lib/brandStore'
 import { FairTrackLogo } from '../components/FairTrackLogo'
@@ -19,6 +19,7 @@ import FollowUpBulanan from './pages/FollowUpBulanan'
 import POS from './pages/POS'
 import PesanGabung from './pages/PesanGabung'
 import GabungGambar from './pages/GabungGambar'
+import Segmentasi from './pages/Segmentasi'
 import { resetAllDrafts } from './lib/draftRegistry'
 import { getActivityCountForDate, todayStr } from './lib/trackerQueries'
 import { getScheduleCounts } from './lib/scheduleQueries'
@@ -34,6 +35,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/return-alert': 'Return Alert',
   '/data-pelanggan': 'Data Pelanggan',
   '/cltv': 'CLTV',
+  '/segmentasi': 'Segmentasi',
   '/todo': 'To Do',
   '/pos': 'POS',
   '/pesan-gabung': 'Gabung Pesan',
@@ -137,6 +139,7 @@ export default function CsShell({ onLogout, onSwitchWorkspace }: { onLogout: () 
     { to: '/return-alert', label: 'Return Alert', icon: AlertTriangle, badge: countBadge(returnCount) },
     { to: '/todo', label: 'To Do', icon: ListTodo },
     { to: '/cltv', label: 'CLTV', icon: Gem },
+    { to: '/segmentasi', label: 'Segmentasi', icon: PieChart },
     { to: '/data-pelanggan', label: 'Data Pelanggan', icon: Users },
     { to: '/pos', label: 'POS', icon: ShoppingCart },
     { to: '/pesan-gabung', label: 'Gabung Pesan', icon: MessageSquareText },
@@ -273,6 +276,7 @@ export default function CsShell({ onLogout, onSwitchWorkspace }: { onLogout: () 
                 <Route path="/follow-up-bulanan" element={<FollowUpBulanan />} />
                 <Route path="/return-alert" element={<ReturnAlert />} />
                 <Route path="/cltv" element={<Cltv />} />
+                <Route path="/segmentasi" element={<Segmentasi />} />
                 <Route path="/data-pelanggan" element={<DataPelanggan />} />
                 <Route path="/todo" element={<ToDo />} />
                 <Route path="/pos" element={<POS />} />
