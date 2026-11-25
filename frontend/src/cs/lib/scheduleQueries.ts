@@ -43,6 +43,8 @@ export interface ScheduleFilters {
   statuses?: ScheduleStatus[]
   dateFrom?: string
   dateTo?: string
+  /** Web: jadwal selalu per brand; tanpa ini dipakai brand workspace aktif. Diisi Laporan. */
+  brand?: 'amura' | 'reglow'
 }
 
 export interface ScheduleCounts { all: number, day0: number, day15: number, day30: number, cp4: number, cp5: number }
@@ -50,7 +52,7 @@ export interface ScheduleCounts { all: number, day0: number, day15: number, day3
 const BULK_SIZE = 500
 
 function query(filters: ScheduleFilters): string {
-  const p = new URLSearchParams({ brand: getActiveBrand() ?? '' })
+  const p = new URLSearchParams({ brand: filters.brand ?? getActiveBrand() ?? '' })
   if (filters.stage !== undefined) p.set('stage', String(filters.stage))
   for (const s of filters.statuses ?? []) p.append('statuses[]', s)
   if (filters.dateFrom) p.set('date_from', filters.dateFrom)

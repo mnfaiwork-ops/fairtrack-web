@@ -22,6 +22,8 @@ class TodoController extends Controller
             'status' => ['nullable', Rule::in(self::STATUSES)],
             'priority' => ['nullable', Rule::in(self::PRIORITIES)],
             'brand' => ['nullable', 'in:amura,reglow'],
+            'deadline_from' => ['nullable', 'date_format:Y-m-d'],
+            'deadline_to' => ['nullable', 'date_format:Y-m-d'],
             'page' => ['nullable', 'integer', 'min:0'],
             'page_size' => ['nullable', 'integer', 'min:1', 'max:5000'],
         ]);
@@ -30,6 +32,13 @@ class TodoController extends Controller
             if (! empty($data[$col])) {
                 $query->where("t.{$col}", $data[$col]);
             }
+        }
+        // Filter Laporan (todosQueries.ts FT CS): To Do tanpa deadline ikut tersaring keluar.
+        if (! empty($data['deadline_from'])) {
+            $query->where('t.deadline', '>=', $data['deadline_from']);
+        }
+        if (! empty($data['deadline_to'])) {
+            $query->where('t.deadline', '<=', $data['deadline_to']);
         }
         $total = (clone $query)->count();
         $size = $data['page_size'] ?? 50;

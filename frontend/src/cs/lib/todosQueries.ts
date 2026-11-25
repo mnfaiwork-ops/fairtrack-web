@@ -31,7 +31,10 @@ export const TODOS_PAGE_SIZE = 50
 interface TodoPage { rows: TodoRow[], total: number }
 
 function fetchTodos(filters: TodoFilters, page: number, pageSize: number): Promise<TodoPage> {
-  return api.get<TodoPage>(`/todos${qs({ status: filters.status, priority: filters.priority, brand: filters.brand, page, page_size: pageSize })}`)
+  return api.get<TodoPage>(`/todos${qs({
+    status: filters.status, priority: filters.priority, brand: filters.brand,
+    deadline_from: filters.deadlineFrom, deadline_to: filters.deadlineTo, page, page_size: pageSize,
+  })}`)
 }
 
 // pageSize -1 = semua baris (dipakai export), sama seperti LIMIT -1 di SQLite desktop.

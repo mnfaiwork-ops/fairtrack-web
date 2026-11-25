@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { NavLink, Route, Routes, useLocation } from 'react-router-dom'
-import { AlertTriangle, BarChart2, ChevronLeft, ChevronRight, ClipboardList, Gem, Images, ListTodo, LogOut, Menu, MessageCircle, MessageSquareText, Moon, PieChart, Repeat, RotateCw, Settings, ShoppingCart, Sun, UserCheck, Users, X, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, BarChart2, ChevronLeft, ChevronRight, ClipboardList, Gem, Images, ListTodo, LogOut, Menu, MessageCircle, MessageSquareText, Moon, PieChart, FileText, TrendingUp, Repeat, RotateCw, Settings, ShoppingCart, Sun, UserCheck, Users, X, type LucideIcon } from 'lucide-react'
 import { clearSession, getCurrentUser } from '../lib/db'
 import { getActiveBrand, subscribeActiveBrand } from '../lib/brandStore'
 import { FairTrackLogo } from '../components/FairTrackLogo'
@@ -20,6 +20,8 @@ import POS from './pages/POS'
 import PesanGabung from './pages/PesanGabung'
 import GabungGambar from './pages/GabungGambar'
 import Segmentasi from './pages/Segmentasi'
+import AnalisaProduk from './pages/AnalisaProduk'
+import Laporan from './pages/Laporan'
 import { resetAllDrafts } from './lib/draftRegistry'
 import { getActivityCountForDate, todayStr } from './lib/trackerQueries'
 import { getScheduleCounts } from './lib/scheduleQueries'
@@ -36,6 +38,8 @@ const PAGE_TITLES: Record<string, string> = {
   '/data-pelanggan': 'Data Pelanggan',
   '/cltv': 'CLTV',
   '/segmentasi': 'Segmentasi',
+  '/analisis-produk': 'Analisis Produk',
+  '/laporan': 'Laporan',
   '/todo': 'To Do',
   '/pos': 'POS',
   '/pesan-gabung': 'Gabung Pesan',
@@ -140,6 +144,8 @@ export default function CsShell({ onLogout, onSwitchWorkspace }: { onLogout: () 
     { to: '/todo', label: 'To Do', icon: ListTodo },
     { to: '/cltv', label: 'CLTV', icon: Gem },
     { to: '/segmentasi', label: 'Segmentasi', icon: PieChart },
+    { to: '/analisis-produk', label: 'Analisis Produk', icon: TrendingUp },
+    { to: '/laporan', label: 'Laporan', icon: FileText },
     { to: '/data-pelanggan', label: 'Data Pelanggan', icon: Users },
     { to: '/pos', label: 'POS', icon: ShoppingCart },
     { to: '/pesan-gabung', label: 'Gabung Pesan', icon: MessageSquareText },
@@ -277,6 +283,8 @@ export default function CsShell({ onLogout, onSwitchWorkspace }: { onLogout: () 
                 <Route path="/return-alert" element={<ReturnAlert />} />
                 <Route path="/cltv" element={<Cltv />} />
                 <Route path="/segmentasi" element={<Segmentasi />} />
+                <Route path="/analisis-produk" element={<AnalisaProduk />} />
+                <Route path="/laporan" element={<Laporan />} />
                 <Route path="/data-pelanggan" element={<DataPelanggan />} />
                 <Route path="/todo" element={<ToDo />} />
                 <Route path="/pos" element={<POS />} />

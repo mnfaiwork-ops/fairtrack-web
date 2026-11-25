@@ -105,6 +105,28 @@ class ScheduleController extends Controller
         ]);
     }
 
+    /**
+     * Completion rate Laporan (getCompletionRate FT CS): semua jadwal milik CS di semua brand, satu baris
+     * per (order, tahap). CP3 yang masih menunggu adalah tugas broadcast, jadi tidak dihitung.
+     */
+    public function completion(Request $request, string $table): JsonResponse
+    {
+        [$scope, $bindings] = CsScope::orders($request->user());
+        $row = DB::selectOne(
+            "WITH t AS (
+               SELECT DISTINCT ON (s.order_id, s.stage) s.stage, s.status FROM {$table} s JOIN orders o ON o.id = s.order_id
+                WHERE {$scope}
+                ORDER BY s.order_id, s.stage, CASE s.status WHEN 'sudah' THEN 0 WHEN 'skip' THEN 1 ELSE 2 END, s.id DESC)
+             SELECT count(*) FILTER (WHERE NOT (stage = ".self::READONLY_STAGE." AND status = 'belum')) AS total,
+                    count(*) FILTER (WHERE status = 'sudah') AS done FROM t",
+            $bindings
+        );
+        $total = (int) $row->total;
+        $done = (int) $row->done;
+
+        return response()->json(['total' => $total, 'done' => $done, 'rate' => $total > 0 ? round($done / $total * 100, 1) : 0]);
+    }
+
     public function markDone(Request $request, string $table): JsonResponse
     {
         $data = $request->validate([

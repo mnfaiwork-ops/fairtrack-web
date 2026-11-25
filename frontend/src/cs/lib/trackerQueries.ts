@@ -56,6 +56,14 @@ export async function getEntriesByDate(date: string): Promise<TrackerEntry[]> {
   return entries.map(e => ({ ...e, id: `${e.source}-${e.id}`, raw_id: e.id }))
 }
 
+/** Semua aktivitas dalam rentang tanggal (Laporan). Tanpa batas = semua aktivitas akun ini. */
+export async function getEntriesInRange(dateFrom?: string, dateTo?: string): Promise<TrackerEntry[]> {
+  const { entries } = await api.get<{ entries: (Omit<TrackerEntry, 'id' | 'raw_id'> & { id: number })[] }>(
+    `/tracker/entries${qs({ range: 1, date_from: dateFrom, date_to: dateTo })}`
+  )
+  return entries.map(e => ({ ...e, id: `${e.source}-${e.id}`, raw_id: e.id }))
+}
+
 export async function getTodayEntries(): Promise<TrackerEntry[]> {
   return getEntriesByDate(todayStr())
 }

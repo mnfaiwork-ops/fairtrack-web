@@ -7,6 +7,7 @@ use App\Http\Controllers\ConfigController;
 use App\Http\Controllers\CsAchievementController;
 use App\Http\Controllers\KirimdevSyncController;
 use App\Http\Controllers\CsDashboardController;
+use App\Http\Controllers\CsProductController;
 use App\Http\Controllers\CsSegmentController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DeadCustomerController;
@@ -82,6 +83,7 @@ Route::middleware(['role:cs', 'password.changed'])->group(function () {
     Route::post('/cs/saved-segments', [CsSegmentController::class, 'store']);
     Route::delete('/cs/saved-segments/{segment}', [CsSegmentController::class, 'destroy']);
     Route::post('/cs/saved-segments/{segment}/touch', [CsSegmentController::class, 'touch']);
+    Route::get('/cs/products/orders', [CsProductController::class, 'orders']);
     Route::get('/cs/achievements/context', [CsAchievementController::class, 'context']);
     Route::post('/cs/achievements/targets', [CsAchievementController::class, 'saveTarget']);
     Route::post('/cs/achievements', [CsAchievementController::class, 'store']);
@@ -94,6 +96,7 @@ Route::middleware(['role:cs', 'password.changed'])->group(function () {
 
     Route::get('/schedules/{scheduleTable}', [ScheduleController::class, 'index']);
     Route::get('/schedules/{scheduleTable}/counts', [ScheduleController::class, 'counts']);
+    Route::get('/schedules/{scheduleTable}/completion', [ScheduleController::class, 'completion']);
     Route::post('/schedules/{scheduleTable}/done', [ScheduleController::class, 'markDone']);
     Route::post('/schedules/{scheduleTable}/skip', [ScheduleController::class, 'skip']);
 

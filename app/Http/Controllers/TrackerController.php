@@ -23,52 +23,82 @@ class TrackerController extends Controller
         'tidak_respon', 'komplain_retur', 'lain_lain',
     ];
 
+    /**
+     * Daftar aktivitas satu hari (date) atau satu rentang (date_from/date_to, dipakai Laporan:
+     * getEntriesInRange FT CS). Rentang tanpa batas = semua aktivitas akun ini.
+     */
     public function index(Request $request): JsonResponse
     {
-        $data = $request->validate(['date' => ['required', 'date_format:Y-m-d']]);
+        $data = $request->validate([
+            'date' => ['required_without_all:date_from,date_to,range', 'nullable', 'date_format:Y-m-d'],
+            'date_from' => ['nullable', 'date_format:Y-m-d'],
+            'date_to' => ['nullable', 'date_format:Y-m-d'],
+            'range' => ['nullable', 'in:1'],
+        ]);
+        $from = $data['date'] ?? $data['date_from'] ?? null;
+        $to = $data['date'] ?? $data['date_to'] ?? null;
 
         $user = $request->user()->id;
         $wib = fn (string $col) => "to_char({$col} AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI:SS')";
-        $schedule = fn (string $table, string $source) => "SELECT t.id, '{$source}' AS source, ? AS track_date, t.customer_id,
+        $day = fn (string $col) => "to_char({$col} AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD')";
+        $bindings = [];
+        // Tanggal aktivitas (hari WIB kolom waktunya) dibatasi rentang; binding ditambahkan berurutan.
+        $within = function (string $expr) use ($from, $to, &$bindings): string {
+            $parts = [];
+            if ($from !== null) {
+                $parts[] = "{$expr} >= ?";
+                $bindings[] = $from;
+            }
+            if ($to !== null) {
+                $parts[] = "{$expr} <= ?";
+                $bindings[] = $to;
+            }
+
+            return $parts ? implode(' AND ', $parts) : 'TRUE';
+        };
+        $owner = function () use ($user, &$bindings): string {
+            $bindings[] = $user;
+
+            return '?';
+        };
+        $schedule = fn (string $table, string $source) => "SELECT t.id, '{$source}' AS source, {$day('t.completed_at')} AS track_date, t.customer_id,
                 c.customer_name, c.customer_phone, t.channel, t.contact_status AS status, t.note,
                 {$wib('t.completed_at')} AS created_at, c.rfm_segment, t.completed_at AS sort_at
               FROM (SELECT DISTINCT ON (order_id, stage) * FROM {$table}
-                     WHERE completed_by = ? AND contact_status IS NOT NULL
-                       AND to_char(completed_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD') = ?
+                     WHERE completed_by = {$owner()} AND contact_status IS NOT NULL
+                       AND {$within($day('completed_at'))}
                      ORDER BY order_id, stage, id DESC) t
               JOIN customers c ON c.id = t.customer_id";
 
-        $rows = DB::select(
-            "SELECT dt.id, 'manual' AS source, dt.track_date, dt.customer_id, dt.customer_name, dt.customer_phone,
+        $sql = "SELECT dt.id, 'manual' AS source, dt.track_date, dt.customer_id, dt.customer_name, dt.customer_phone,
                 dt.channel, dt.status, dt.note, {$wib('dt.created_at')} AS created_at, c.rfm_segment, dt.created_at AS sort_at
               FROM daily_tracker dt LEFT JOIN customers c ON c.id = dt.customer_id
-              WHERE dt.user_id = ? AND dt.track_date = ?
+              WHERE dt.user_id = {$owner()} AND {$within('dt.track_date')}
              UNION ALL {$schedule('onboarding', 'onboarding')}
              UNION ALL {$schedule('follow_ups', 'follow_up')}
-             UNION ALL SELECT tc.id, 'todo', ?, tc.customer_id, c.customer_name, c.customer_phone, tc.channel, tc.status, tc.note,
+             UNION ALL SELECT tc.id, 'todo', {$day('tc.contacted_at')}, tc.customer_id, c.customer_name, c.customer_phone, tc.channel, tc.status, tc.note,
                 {$wib('tc.contacted_at')}, c.rfm_segment, tc.contacted_at
               FROM todo_customers tc JOIN customers c ON c.id = tc.customer_id
-              WHERE tc.contacted_by = ? AND tc.status IS NOT NULL
-                AND to_char(tc.contacted_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD') = ?
-             UNION ALL SELECT ra.id, 'return_alert', ?, ra.customer_id, c.customer_name, c.customer_phone, NULL, 'komplain_retur', ra.handling_note,
+              WHERE tc.contacted_by = {$owner()} AND tc.status IS NOT NULL
+                AND {$within($day('tc.contacted_at'))}
+             UNION ALL SELECT ra.id, 'return_alert', {$day('ra.handled_at')}, ra.customer_id, c.customer_name, c.customer_phone, NULL, 'komplain_retur', ra.handling_note,
                 {$wib('ra.handled_at')}, c.rfm_segment, ra.handled_at
               FROM (SELECT DISTINCT ON (order_id) * FROM return_alerts
-                     WHERE handled_by = ? AND to_char(handled_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD') = ?
+                     WHERE handled_by = {$owner()} AND handled_at IS NOT NULL AND {$within($day('handled_at'))}
                      ORDER BY order_id, id DESC) ra
               JOIN customers c ON c.id = ra.customer_id
-             UNION ALL SELECT w.id, 'winback', ?, w.customer_id, c.customer_name, c.customer_phone, w.channel, w.contact_status, w.note,
+             UNION ALL SELECT w.id, 'winback', {$day('w.completed_at')}, w.customer_id, c.customer_name, c.customer_phone, w.channel, w.contact_status, w.note,
                 {$wib('w.completed_at')}, c.rfm_segment, w.completed_at
               FROM winback_contacts w JOIN customers c ON c.id = w.customer_id
-              WHERE w.completed_by = ? AND w.contact_status IS NOT NULL
-                AND to_char(w.completed_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD') = ?
-             UNION ALL SELECT cc.id, 'cltv', ?, cc.customer_id, c.customer_name, c.customer_phone, cc.channel, cc.contact_status, cc.note,
+              WHERE w.completed_by = {$owner()} AND w.contact_status IS NOT NULL
+                AND {$within($day('w.completed_at'))}
+             UNION ALL SELECT cc.id, 'cltv', {$day('cc.completed_at')}, cc.customer_id, c.customer_name, c.customer_phone, cc.channel, cc.contact_status, cc.note,
                 {$wib('cc.completed_at')}, c.rfm_segment, cc.completed_at
               FROM cltv_contacts cc JOIN customers c ON c.id = cc.customer_id
-              WHERE cc.completed_by = ? AND cc.contact_status IS NOT NULL
-                AND to_char(cc.completed_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD') = ?
-             ORDER BY sort_at DESC, id DESC",
-            [$user, $data['date'], $data['date'], $user, $data['date'], $data['date'], $user, $data['date'], $data['date'], $user, $data['date'], $data['date'], $user, $data['date'], $data['date'], $user, $data['date'], $data['date'], $user, $data['date']]
-        );
+              WHERE cc.completed_by = {$owner()} AND cc.contact_status IS NOT NULL
+                AND {$within($day('cc.completed_at'))}
+             ORDER BY sort_at DESC, id DESC";
+        $rows = DB::select($sql, $bindings);
 
         return response()->json(['entries' => $rows]);
     }
