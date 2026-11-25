@@ -83,6 +83,22 @@ class CsDashboardApiTest extends TestCase
         $this->getJson('/api/cs/dashboard/summary?brand=lain')->assertUnprocessable();
     }
 
+    public function test_nama_cs_retensi_cocok_tanpa_peduli_huruf_dan_spasi(): void
+    {
+        // FT CS 1.0.50 (CS_RETENTION_SCOPE): "Identitas CS" bisa diketik beda huruf atau berspasi.
+        $this->order(['cs_retention_name' => 'nurul khadijah']);
+        $this->order(['cs_retention_name' => ' NURUL KHADIJAH ']);
+        $this->order(['cs_retention_name' => 'nurul k']);
+        $this->order(['cs_retention_name' => 'Nurul Khadijah Lain']);
+        DB::table('cs_alias')->insert(['cs_name' => self::ME, 'alias' => 'Nurul K']);
+        $user = $this->user();
+        $this->actingAs($user);
+
+        $this->assertSame(3, $this->getJson('/api/cs/dashboard/summary')->assertOk()->json('closing_count'));
+        [$sql, $bindings] = \App\Cs\CsScope::orders($user);
+        $this->assertSame(3, DB::table('orders as o')->whereRaw($sql, $bindings)->count());
+    }
+
     public function test_harian_dikelompokkan_per_hari_bisnis_milik_cs(): void
     {
         $this->order();

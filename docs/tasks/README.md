@@ -64,7 +64,7 @@ Status: `siap` · `jalan` · `sebagian` · `berhenti` (tunggu Fai) · `selesai` 
 | T10 | [Halaman CS yang belum ada di web](T10-halaman-cs-sisa.md) | T01, T04 | siap |
 | T11 | [Percepat drilldown segmen besar](T11-drilldown-segmen.md) | | selesai |
 | T12 | [`PRODUCT.md` + `AGENTS.md` repo](T12-product-agents-md.md) | Draft: kapan saja. Final: setelah cut-over | sebagian (draft selesai, final setelah cut-over) |
-| T13 | [Sinkron FT CS 1.0.47 ke 1.0.50](T13-sinkron-cs-1-0-50.md) | T04 | siap |
+| T13 | [Sinkron FT CS 1.0.47 ke 1.0.50](T13-sinkron-cs-1-0-50.md) | T04 | selesai |
 
 ## Tugas Fai (agent tidak bisa), urut dari F1
 

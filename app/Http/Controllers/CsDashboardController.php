@@ -24,9 +24,7 @@ class CsDashboardController extends Controller
     /** @return array{0:string, 1:list<mixed>} predikat order milik CS sebagai retention, plus brand */
     private function mine(Request $request): array
     {
-        $names = CsScope::retentionNames($request->user());
-        $marks = implode(',', array_fill(0, count($names), '?'));
-        $sql = "o.cs_retention_name IN ({$marks})";
+        [$sql, $names] = CsScope::retentionPredicate($request->user());
         if ($brand = $request->query('brand')) {
             $sql .= ' AND o.brand = ?';
             $names[] = $brand;

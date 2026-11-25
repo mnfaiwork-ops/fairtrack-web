@@ -33,6 +33,21 @@ class CsScope
     }
 
     /**
+     * Order yang CS retensinya CS ini (nama akun atau cs_alias), tanpa peduli huruf besar dan spasi di
+     * ujung: padanan CS_RETENTION_SCOPE FT CS 1.0.50. Di DB utama ada "c Tiara Santi" dan
+     * "C Tiara Santi", "Cs Putri Melisa" dalam tiga bentuk. Memakai indeks orders_cs_retention_name_norm_index.
+     *
+     * @return array{0:string, 1:list<string>}
+     */
+    public static function retentionPredicate(User $user, string $o = 'o'): array
+    {
+        $names = array_values(array_unique(array_map(fn (string $n) => mb_strtolower(trim($n)), self::retentionNames($user))));
+        $marks = implode(',', array_fill(0, count($names), '?'));
+
+        return ["lower(trim({$o}.cs_retention_name)) IN ({$marks})", $names];
+    }
+
+    /**
      * Order yang CS New-nya masuk daftar CS ini pada hari bisnis order, tanpa bagian retensi. Dipakai
      * cohort konversi: pembelian pertama milik CS New. 'FALSE' bila daftarnya kosong.
      *
@@ -73,14 +88,13 @@ class CsScope
         $names = DB::table('cs_new_list')->where('is_active', true)->where('cs_retention_name', $name)
             ->selectRaw('DISTINCT lower(trim(cs_new_name)) AS n')->pluck('n')->all();
         // Nama lain di kolom retensi milik CS yang sama (cs_alias), mis. customer Mia dipegang Putri.
-        $retention = self::retentionNames($user);
-        $retentionMarks = implode(',', array_fill(0, count($retention), '?'));
+        [$retentionSql, $retention] = self::retentionPredicate($user, $o);
         if (! $names) {
-            return ["{$o}.cs_retention_name IN ({$retentionMarks})", $retention];
+            return [$retentionSql, $retention];
         }
         $marks = implode(',', array_fill(0, count($names), '?'));
 
-        return ["({$o}.cs_retention_name IN ({$retentionMarks}) OR (lower(trim({$o}.cs_new_name)) IN ({$marks}) AND ".self::csNewExists($o).'))', [...$retention, ...$names, $name]];
+        return ["({$retentionSql} OR (lower(trim({$o}.cs_new_name)) IN ({$marks}) AND ".self::csNewExists($o).'))', [...$retention, ...$names, $name]];
     }
 
     /**
