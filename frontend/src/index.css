@@ -281,6 +281,22 @@ body {
   outline-offset: 2px;
 }
 
+/* Token warna FT CS desktop (branch fix/kontras-emdash-sumbu-grafik, audit antislop T09): teks redup,
+   merah, dan hijau lolos WCAG AA, menu aktif mode gelap terbaca. Hanya di dalam shell CS supaya halaman
+   Lead tetap sama dengan FT Lead desktop. */
+.cs-shell {
+  --color-text-muted: #64748B;
+  --color-danger: #DC2626;
+  --color-success: #047857;
+  --color-primary-text: #4F46E5;
+}
+.dark .cs-shell {
+  --color-text-muted: #8796AB;
+  --color-danger: #EF4444;
+  --color-success: #10B981;
+  --color-primary-text: #A5B4FC;
+}
+
 /* Text for screen readers only: labels a control whose purpose the layout shows visually. */
 .sr-only {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;

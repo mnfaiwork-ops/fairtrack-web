@@ -66,7 +66,7 @@ function DeltaChip({ delta, format }: { delta: SameDayDelta, format: (n: number)
       <Icon size={13} />
       <span>{up ? '+' : '−'}{format(Math.abs(delta.diff))}</span>
       <span style={{ color: 'var(--color-text-muted)', fontWeight: 500 }}>
-        ({delta.pct === null ? '—' : `${up ? '+' : '−'}${Math.abs(delta.pct).toFixed(0)}%`}) vs periode sama bulan lalu
+        {delta.pct === null ? '' : `(${up ? '+' : '−'}${Math.abs(delta.pct).toFixed(0)}%) `}vs periode sama bulan lalu
       </span>
     </div>
   )
@@ -276,7 +276,7 @@ export default function Dashboard() {
         <div style={{ display: 'flex', gap: 16, alignItems: 'stretch', flexWrap: 'wrap' }}>
           <div style={{ flex: '1 1 62%', display: 'flex', minWidth: 320 }}>
             <MoMChart
-              title={`GMV Finance Kumulatif — ${curMonthLabel} vs ${prevMonthLabel}`}
+              title={`GMV Finance Kumulatif: ${curMonthLabel} vs ${prevMonthLabel}`}
               current={momCurrent.map(p => p.gmv)}
               previous={momPrevious.map(p => p.gmv)}
               today={momSeries.today}
@@ -318,7 +318,7 @@ export default function Dashboard() {
         <div style={{ display: 'flex', gap: 16, alignItems: 'stretch', flexWrap: 'wrap' }}>
           <div style={{ flex: '1 1 62%', display: 'flex', minWidth: 320 }}>
             <MoMChart
-              title={`Konversi New \u2192 Repeat \u2014 ${convCurLabel} vs ${convPrevLabel}`}
+              title={`Konversi New \u2192 Repeat: ${convCurLabel} vs ${convPrevLabel}`}
               current={convCurrentPct}
               previous={convPreviousPct}
               today={conversion.today}
@@ -382,7 +382,7 @@ export default function Dashboard() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {returnPreview.map(r => (
                   <div key={r.id} style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
-                    <strong style={{ color: 'var(--color-text-primary)' }}>{r.customer_name}</strong> — {CATEGORY_LABELS[r.category] ?? r.category}
+                    <strong style={{ color: 'var(--color-text-primary)' }}>{r.customer_name}</strong> · {CATEGORY_LABELS[r.category] ?? r.category}
                   </div>
                 ))}
               </div>

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { niceScale } from '../lib/momScale'
 
 export interface MoMChartProps {
   title: string
@@ -20,12 +21,6 @@ export interface MoMChartProps {
 }
 
 const PAD = { top: 12, right: 12, bottom: 22, left: 52 }
-
-function niceMax(v: number): number {
-  if (v <= 0) return 1
-  const magnitude = Math.pow(10, Math.floor(Math.log10(v)))
-  return Math.ceil(v / (magnitude / 2)) * (magnitude / 2)
-}
 
 function buildPath(values: number[], x: (i: number) => number, y: (v: number) => number): string {
   return values.map((v, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ')
@@ -53,14 +48,14 @@ export default function MoMChart({
   const currentVisible = current.slice(0, Math.min(today, current.length))
   // The reference line joins the scale: a KPI target above every plotted value must still be
   // visible, otherwise the one thing the chart exists to answer sits off the top edge.
-  const max = niceMax(Math.max(...currentVisible, ...previous, referenceLine?.value ?? 0, 0))
+  const { max, step } = niceScale(Math.max(...currentVisible, ...previous, referenceLine?.value ?? 0, 0))
 
   const plotW = Math.max(width - PAD.left - PAD.right, 1)
   const plotH = height - PAD.top - PAD.bottom
   const x = (i: number) => PAD.left + (dayCount > 1 ? (i / (dayCount - 1)) * plotW : plotW / 2)
   const y = (v: number) => PAD.top + plotH - (v / max) * plotH
 
-  const ticks = [0, 0.25, 0.5, 0.75, 1].map(f => f * max)
+  const ticks = Array.from({ length: Math.round(max / step) + 1 }, (_, i) => i * step)
   const dayLabels = Array.from(new Set([1, 5, 10, 15, 20, 25, dayCount])).filter(d => d <= dayCount)
 
   const hoverIdx = hoverDay !== null ? hoverDay - 1 : null
@@ -147,10 +142,10 @@ export default function MoMChart({
         }}>
           <div style={{ fontWeight: 700, color: 'var(--color-text-primary)', marginBottom: 4 }}>Tanggal {hoverDay}</div>
           <div style={{ color: 'var(--color-text-secondary)' }}>
-            {currentLabel}: <strong style={{ color: 'var(--color-primary)' }}>{hoverCurrent !== undefined ? formatValue(hoverCurrent) : '—'}</strong>
+            {currentLabel}: <strong style={{ color: 'var(--color-primary)' }}>{hoverCurrent !== undefined ? formatValue(hoverCurrent) : 'belum ada'}</strong>
           </div>
           <div style={{ color: 'var(--color-text-secondary)' }}>
-            {previousLabel}: <strong style={{ color: 'var(--color-text-primary)' }}>{hoverPrevious !== undefined ? formatValue(hoverPrevious) : '—'}</strong>
+            {previousLabel}: <strong style={{ color: 'var(--color-text-primary)' }}>{hoverPrevious !== undefined ? formatValue(hoverPrevious) : 'tidak ada'}</strong>
           </div>
         </div>
       )}

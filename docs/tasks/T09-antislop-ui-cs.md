@@ -1,6 +1,6 @@
 # T09: Antislop UI CS baru
 
-Status: sebagian (audit selesai; nomor 1, 5, 2 selesai 25 Nov 2026; 3, 4, 6, 7 tunggu keputusan Fai: repo desktop atau web).
+Status: selesai (25 Nov 2026): audit, nomor 1, 2, 3, 4, 5, 6, 7 selesai; 8-13 tidak dikerjakan (lihat audit). Desktop branch menunggu push/rilis oleh Fai.
 
 ## Tanya Fai di awal sesi
 
@@ -66,3 +66,12 @@ Lanjut dari: Fai memilih nomor temuan di laporan audit. Usul: 1, 5, 2 dulu (khus
 - Screenshot sesudah: `/tmp/claude-0/-home-crm-sinergi-ClaudeCode-FTWeb/4a5393d4-9d19-4c31-ab3f-4ea75d916b2a/scratchpad/t09/after/`.
 
 Lanjut dari: Fai memutuskan 3, 4, 6, 7 (repo desktop `fairtrack-cs` lalu sinkron, atau di web).
+
+### 25 Nov 2026 (Claude): nomor 3, 4, 6, 7 lewat repo desktop
+
+- Fai memilih repo desktop dulu. `fairtrack-cs` branch `fix/kontras-emdash-sumbu-grafik`, commit `52386d7` (lokal, belum push, versi tetap 1.0.50). Detail di bagian "Tindak lanjut" audit.
+- Web: diff desktop di-apply ke `frontend/src/cs/`; token CS lewat `.cs-shell` di `body` (Lead tidak berubah); teks Pilih Workspace tanpa em dash.
+- Uji: desktop `npm run test:sql` 88 lulus + build; web `tsc`, build, `npx tsx --test src/cs/lib/momScale.test.mjs` 4 lulus, `php artisan test` 221 lulus, Playwright `tokens.cjs` dan `drawer.cjs` (20 cek) lulus. Akun `t09cs` dihapus.
+- Temuan 8-13 (urutan Tab, pesan kosong, emoji, bobot kartu, label kapital, pola dashboard) tidak dikerjakan: semua di file desktop dan butuh keputusan desain. Tetap tercatat di audit.
+
+Lanjut dari: Fai push branch desktop dan rilis 1.0.51 kalau setuju; T13 (sinkron 1.0.47 ke 1.0.50) atau T10.

@@ -93,6 +93,12 @@ export default function CsShell({ onLogout, onSwitchWorkspace }: { onLogout: () 
     document.documentElement.classList.toggle('dark', dark)
   }, [dark])
 
+  // Token warna CS (index.css .cs-shell) dipasang di body, supaya dropdown yang dirender lewat portal ikut.
+  useEffect(() => {
+    document.body.classList.add('cs-shell')
+    return () => document.body.classList.remove('cs-shell')
+  }, [])
+
   // Pindah halaman atau layar melebar menutup laci.
   useEffect(() => { setDrawerOpen(false) }, [location.pathname, narrow])
 
@@ -189,7 +195,7 @@ export default function CsShell({ onLogout, onSwitchWorkspace }: { onLogout: () 
                 display: 'flex', alignItems: 'center', gap: 11, height: narrow ? 44 : 38, padding: '0 11px',
                 borderRadius: 9, textDecoration: 'none', cursor: 'pointer', flexShrink: 0,
                 background: isActive ? 'var(--color-primary-subtle)' : 'transparent',
-                color: isActive ? 'var(--color-primary)' : 'var(--color-text-secondary)',
+                color: isActive ? 'var(--color-primary-text)' : 'var(--color-text-secondary)',
                 fontWeight: isActive ? 600 : 500, fontSize: 13,
               })}>
                 <span style={{ display: 'flex', flexShrink: 0 }}><Icon size={17} /></span>

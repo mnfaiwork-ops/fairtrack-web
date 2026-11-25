@@ -80,12 +80,12 @@ export default function CltvCard({ brand }: { brand: 'amura' | 'reglow' }) {
           />
           <StatLine
             label="Beli lagi dalam 3 bulan"
-            value={summary?.latestRepeat3m ? `${(summary.latestRepeat3m.rate * 100).toFixed(1).replace('.', ',')}%` : '—'}
+            value={summary?.latestRepeat3m ? `${(summary.latestRepeat3m.rate * 100).toFixed(1).replace('.', ',')}%` : 'Belum ada'}
             hint={summary?.latestRepeat3m ? `Cohort ${monthLabel(summary.latestRepeat3m.month)}` : undefined}
           />
           <StatLine
             label="Nilai per pembelian"
-            value={summary?.latest12m ? rupiah(summary.latest12m.aov) : '—'}
+            value={summary?.latest12m ? rupiah(summary.latest12m.aov) : 'Belum ada'}
           />
         </>
       )}

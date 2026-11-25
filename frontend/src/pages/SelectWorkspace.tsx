@@ -29,7 +29,7 @@ export default function SelectWorkspace({ onSelected }: { onSelected: () => void
       </div>
       <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--color-text-primary)', margin: '8px 0 4px' }}>Pilih Workspace</h1>
       <p style={{ fontSize: 14, color: 'var(--color-text-secondary)', margin: '0 0 32px', textAlign: 'center', maxWidth: 380 }}>
-        Amura dan Reglow adalah brand terpisah. Data, dashboard, dan laporan akan mengikuti workspace yang dipilih — bisa diganti kapan saja dari sidebar.
+        Amura dan Reglow adalah brand terpisah. Data, dashboard, dan laporan akan mengikuti workspace yang dipilih. Workspace bisa diganti kapan saja lewat tombol Ganti di menu.
       </p>
       {/* Web: kartu menyusut di HP (dua kartu 200 px tidak muat di 375 px) dan turun baris kalau tetap sempit. */}
       <div style={{ display: 'flex', gap: 'clamp(12px, 4vw, 20px)', flexWrap: 'wrap', justifyContent: 'center', width: '100%', maxWidth: 420 }}>
