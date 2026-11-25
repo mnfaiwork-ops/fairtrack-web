@@ -7,11 +7,11 @@ Setelah satu tugas selesai, ubah statusnya di tabel README atau bilang ke agent 
 <a id="f2"></a>
 ## F2: Tanggal uji paralel
 
-Yang diputuskan: satu minggu tim CS dan Lead memakai web, desktop tetap jalan sebagai cadangan. Usulan Senin 16 sampai Sabtu 21 Nov 2026.
+Tim CS dan Lead memakai web, desktop tetap jalan sebagai cadangan. **Tanggal final (Fai 25 Nov): Sabtu 12 sampai Selasa 22 Des 2026.**
 
 Syarat sebelum hari pertama: T01-T04 selesai, F1 bagian A, F3, F4, F5.
 
-Kalau T01-T04 belum selesai sampai Jumat 13 Nov, geser satu minggu (23-28 Nov). Tulis tanggal final di README bagian Cut-over langkah 14.
+F4 dijalankan pagi 12 Des sebelum CS mulai. Katalog F5 disusun untuk bundle Desember yang jalan di periode ini.
 
 <a id="f3"></a>
 ## F3: Migrasi + build di DB utama
@@ -54,6 +54,22 @@ cd /home/crm-sinergi/ClaudeCode/FTWeb && sudo -u crm-sinergi php artisan migrate
 
 Hasil benar: angka `0`, dan tanggal `index.html` hari ini. Buka web, login, cek Dashboard CS tampil.
 
+### F3.6 Uji lewat jaringan kantor (sebelum ada URL publik)
+
+Laptop/HP tim yang tersambung ke WiFi kantor yang sama bisa membuka web dari PC ini. Matikan mode debug dulu supaya pesan error tidak menampilkan isi kode:
+
+```bash
+cd /home/crm-sinergi/ClaudeCode/FTWeb && sed -i 's/^APP_DEBUG=true/APP_DEBUG=false/' .env && sudo -u crm-sinergi php artisan config:clear
+```
+
+Jalankan server (biarkan terminal terbuka, `Ctrl+C` untuk berhenti):
+
+```bash
+cd /home/crm-sinergi/ClaudeCode/FTWeb && sudo -u crm-sinergi php artisan serve --host=0.0.0.0 --port=8000
+```
+
+Tim membuka `http://<IP PC ini>:8000/app/`. Cek IP dengan `hostname -I` (25 Nov: `192.168.100.12`, bisa berubah kalau router memberi IP baru). Ini memakai DB utama, jadi semua yang diklik tim tercatat sungguhan. `artisan serve` hanya melayani satu permintaan sekaligus: cukup untuk uji beberapa orang, bukan untuk seluruh tim saat uji paralel.
+
 <a id="f4"></a>
 ## F4: Gabung status CS dari DB Lead desktop
 
@@ -84,12 +100,11 @@ Setelah ini CS tidak boleh mengubah status di desktop lagi.
 <a id="f5"></a>
 ## F5: Katalog POS per brand
 
-Sekali per brand, lewat browser:
+File siap (25 Nov): `~/Documents/Claude Code/FTWeb Katalog POS/Katalog POS FairTrack - Desember 2026.xlsx`, dibuat dari `build_katalog.py` di folder yang sama. Isi: 23 produk Amura (Price Leveling MASTER rev 3), 25 produk Reglow (CSV Agustus + Essence Pad), bundle Gebyar Des B1-B5, Mega Sale Gold Serum GS1-GS5, Lanjutkan Langkahmu Des B1-B5. Satu file memuat dua brand, sudah lolos parser web. Kalau isi bundle berubah, ubah script lalu jalankan `python3 build_katalog.py`.
 
-1. Login web sebagai owner atau admin, pilih brand Amura.
-2. Buka halaman POS, unduh template katalog, isi produk, unggah lagi.
-3. Ulangi untuk Reglow.
-4. Cek: login sebagai satu akun CS, buka POS, produk tampil.
+1. Login web sebagai owner atau admin.
+2. Buka POS > Upload Katalog (.xlsx), pilih file di atas.
+3. Cek: login sebagai satu akun CS, buka POS, produk dan bundle tampil.
 
 Katalog dipakai bersama per brand. Template pesan dan preset tetap milik masing-masing CS.
 
@@ -99,8 +114,9 @@ Katalog dipakai bersama per brand. Template pesan dan preset tetap milik masing-
 Lewat browser, kapan saja di luar jam sibuk:
 
 1. Login sebagai owner, buka halaman Deteksi Duplikasi.
-2. Jalankan analisis untuk tiap brand. Sekitar 16 rb baris baru, bisa makan beberapa menit.
-3. Tinjau hasil sebelum menggabungkan apa pun.
+2. Jalankan analisis untuk tiap brand. Antrean per 25 Nov: sekitar 80 rb order (Amura 64,6 rb, Reglow 15,3 rb), bisa makan beberapa menit sampai puluhan menit. Tombol di web hanya menaruh permintaan; cron `fairtrack:derived-run-requested` yang mengerjakannya tiap menit.
+   Lewat terminal (sama hasilnya): `cd /home/crm-sinergi/ClaudeCode/FTWeb && sudo -u crm-sinergi php artisan fairtrack:derived-refresh --only=duplicates`. Diuji di DB verify 25 Nov: jalan normal.
+3. Tinjau hasil sebelum menggabungkan apa pun. Analisis hanya menulis kandidat ke `duplicate_detections` dan menandai order `dup_checked`; penggabungan tetap lewat klik di halaman itu.
 
 <a id="f7"></a>
 ## F7: Everpro Chat API
