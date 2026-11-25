@@ -1,6 +1,6 @@
 # T09: Antislop UI CS baru
 
-Status: tunggu T01 dan T04 (UI harus final dulu, supaya tidak dirapikan dua kali).
+Status: berhenti (audit selesai 25 Nov 2026, tunggu Fai memilih nomor temuan).
 
 ## Tanya Fai di awal sesi
 
@@ -39,4 +39,18 @@ Cari daftar file pasti dengan `git diff --stat 78824e5 HEAD -- frontend/src/cs`.
 
 ## Temuan
 
+- Hampir semua file cakupan salinan FT CS 1.0.47 (6 file identik persis: `AchievementCelebration`, `TargetCard`, `TaskCardGrid`, `MoMChart`, `AchievementMedal`, `achievementMessages`). Merapikan di web saja membuat web beda dari desktop. Keputusan Fai 25 Nov: audit dulu, kode diubah setelah Fai memilih nomor.
+- Desktop FT CS sudah 1.0.50; web 1.0.47. Dibuat kartu T13 (keputusan Fai).
+- Halaman Pilih Workspace meluber di HP (di luar cakupan, nomor 2 di audit).
+
 ## Log
+
+### 25 Nov 2026 (Claude): audit, belum ada perubahan kode
+
+- Antislop dipakai "setelah" (jawaban Fai). Skill dimuat: antislop, antislop-ui, antislop-human, antislop-layoutmobile.
+- Laporan: [T09-audit-001-2026-11-25.md](T09-audit-001-2026-11-25.md), 13 temuan (6 tinggi, 6 sedang, 1 rendah), tiap temuan diberi label [desktop] atau [web].
+- Cara cek: verify port 8011, akun CS uji `t09cs` (O Tia, Amura; dibuat lalu dihapus), Playwright 1366 dan 375 px, terang dan gelap, uji Tab, kontras dengan `contrast-check.py`.
+- Screenshot sebelum: `/tmp/claude-0/-home-crm-sinergi-ClaudeCode-FTWeb/4a5393d4-9d19-4c31-ab3f-4ea75d916b2a/scratchpad/t09/before/` (scratchpad sesi; skrip `shots.cjs`, `shots2.cjs` di folder induknya).
+- Tidak ada file kode diubah, jadi `tsc`/build/test tidak dijalankan ulang.
+
+Lanjut dari: Fai memilih nomor temuan di laporan audit. Usul: 1, 5, 2 dulu (khusus web), lalu putuskan 3, 4, 6, 7 dikerjakan di repo desktop atau di web.

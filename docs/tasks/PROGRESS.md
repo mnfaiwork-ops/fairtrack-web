@@ -20,3 +20,5 @@ Status: `selesai`, `sebagian`, `berhenti: tanya Fai`, `gagal`.
 | 2026-11-10 | T12 | sebagian | Draft `PRODUCT.md` dan `AGENTS.md` ditulis; `CLAUDE.md` merujuk ke `AGENTS.md` | commit di master lokal | Fai membaca draft; final setelah cut-over |
 | 2026-11-10 | T06 | selesai | 6 uji browser tertunda + halaman Kirimdev lulus di verify, tanpa bug; data uji dibersihkan | commit di master lokal | T11, lalu T09 dan T10 (keduanya perlu tanya Fai soal antislop di awal) |
 | 2026-11-25 | T11 | selesai | Drilldown segmen terbesar 5,2 ke 2,4 dtk, builder 134 rb baris 8,3 ke 4,0 dtk lewat HTTP; kolom CS jadi satu agregat per pelanggan + jalur cepat timestamp WIB di gateway; 15 kasus hasil identik | `kartu/T11-drilldown-segmen` | T09 lalu T10 (tanya Fai soal antislop di awal) |
+
+| 2026-11-25 | T09 | berhenti: tanya Fai | Audit antislop UI CS: 13 temuan (shell CS tanpa tampilan HP, kontras token teks redup, select tanpa tanda fokus, em dash, sumbu grafik berulang); kode belum diubah karena sebagian besar file salinan desktop; kartu T13 (sinkron CS 1.0.50) dibuat | `kartu/T09-antislop-ui-cs` | Fai memilih nomor di `T09-audit-001-2026-11-25.md` |
