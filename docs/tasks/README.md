@@ -72,7 +72,7 @@ Status: `siap` · `jalan` · `sebagian` · `berhenti` (tunggu Fai) · `selesai` 
 |---|---|---|---|---|
 | F1 | Isi 10 nilai key di `.env` server: 2 Kirimdev (bagian A, sekarang) + 8 Everpro (bagian B, setelah F7) | [F1-isi-key.md](F1-isi-key.md) | A sekarang, B setelah F7 | belum |
 | F2 | Putuskan tanggal uji paralel (usulan Senin 16 sampai Sabtu 21 Nov) | [F-tugas-fai.md](F-tugas-fai.md#f2) | sekarang | belum |
-| F3 | DB utama: migrate + build | [F-tugas-fai.md](F-tugas-fai.md#f3) | setelah T01, T02 (lagi setelah tiap kartu yang punya migrasi) | belum |
+| F3 | DB utama: migrate + build | [F-tugas-fai.md](F-tugas-fai.md#f3) | setelah T01, T02 (lagi setelah tiap kartu yang punya migrasi) | migrasi selesai 25 Nov (sampai `2026_11_25_000002`); build di server web tim belum dicek |
 | F4 | DB utama: gabung status CS dari DB Lead desktop | [F-tugas-fai.md](F-tugas-fai.md#f4) | tepat sebelum CS pindah ke web | belum |
 | F5 | Unggah katalog POS sekali per brand | [F-tugas-fai.md](F-tugas-fai.md#f5) | sebelum uji paralel | belum |
 | F6 | Analisis Duplikasi pertama di DB utama (sekitar 16 rb baris) | [F-tugas-fai.md](F-tugas-fai.md#f6) | kapan saja | belum |
