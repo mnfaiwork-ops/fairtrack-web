@@ -70,13 +70,13 @@ Status: `siap` · `jalan` · `sebagian` · `berhenti` (tunggu Fai) · `selesai` 
 
 | ID | Tugas | Panduan | Kapan | Status |
 |---|---|---|---|---|
-| F1 | Isi 10 nilai key di `.env` server: 2 Kirimdev (bagian A, sekarang) + 8 Everpro (bagian B, setelah F7) | [F1-isi-key.md](F1-isi-key.md) | A sekarang, B setelah F7 | A: script siap (`sudo bash scripts/f1-kirimdev-env.sh`, salin key dari FT Lead desktop di PC ini), belum dijalankan. Soscom sudah terisi, sama dengan Loyalty |
+| F1 | Isi 10 nilai key di `.env` server: 2 Kirimdev (bagian A, sekarang) + 8 Everpro (bagian B, setelah F7) | [F1-isi-key.md](F1-isi-key.md) | A sekarang, B setelah F7 | A selesai 25 Nov (script `scripts/f1-kirimdev-env.sh`, kedua brand HTTP 200). Soscom sudah terisi, sama dengan Loyalty. B: client key/secret bisa diisi sekarang (menu API sudah terbuka), callback key/encryption key tunggu URL HTTPS |
 | F2 | Putuskan tanggal uji paralel | [F-tugas-fai.md](F-tugas-fai.md#f2) | sekarang | selesai 25 Nov: Sabtu 12 sampai Selasa 22 Des 2026 |
 | F3 | DB utama: migrate + build | [F-tugas-fai.md](F-tugas-fai.md#f3) | setelah T01, T02 (lagi setelah tiap kartu yang punya migrasi) | migrasi selesai 25 Nov (sampai `2026_11_25_000002`); build `public/app` 25 Nov 10.14 sudah memuat T10. Belum ada server yang melayani tim: uji dulu lewat jaringan kantor (F3.6) |
 | F4 | DB utama: gabung status CS dari DB Lead desktop | [F-tugas-fai.md](F-tugas-fai.md#f4) | tepat sebelum CS pindah ke web | belum |
-| F5 | Unggah katalog POS sekali per brand | [F-tugas-fai.md](F-tugas-fai.md#f5) | sebelum uji paralel | file siap 25 Nov (48 produk, 15 bundle Desember), belum diunggah |
+| F5 | Unggah katalog POS sekali per brand | [F-tugas-fai.md](F-tugas-fai.md#f5) | sebelum uji paralel | selesai 25 Nov: diimpor ke DB utama atas izin Fai (48 produk, 15 bundle, 65 isi bundle, 0 dilewati) |
 | F6 | Analisis Duplikasi pertama di DB utama (sekitar 80 rb order per 25 Nov) | [F-tugas-fai.md](F-tugas-fai.md#f6) | kapan saja | belum |
-| F7 | Email Everpro ke Zaim + URL HTTPS publik | [F-tugas-fai.md](F-tugas-fai.md#f7) | sebelum uji asli T07 | belum |
+| F7 | Email Everpro ke Zaim + URL HTTPS publik | [F-tugas-fai.md](F-tugas-fai.md#f7) | sebelum uji asli T07 | F7a selesai 25 Nov (Zaim sudah punya email akun Amura dan Reglow, menu API terbuka). F7b URL HTTPS publik belum |
 
 ## Cut-over (urut)
 

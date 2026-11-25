@@ -125,6 +125,9 @@ Penting: Everpro tidak menyediakan backfill. Data callback hanya ada sejak callb
 
 ### F7a. Email ke Zaim
 
+Selesai 25 Nov: Zaim sudah punya email akun Everpro Chat Amura dan Reglow, dan Fai sudah bisa membuka menu API di kedua akun. Pertanyaan 1-5 di pesan WA vault `[[2026-11-25 Zaim (Everpro) - Buka API Everpro Chat Amura dan Reglow]]` masih bisa dikirim terpisah.
+
+
 Kirim email akun Everpro Chat Amura dan Reglow ke Zaim untuk dibukakan fitur API. Draft siap di vault: `[[2026-09-29 Everpro - Pesan Request Data (Siap Copy)]]`. Vault belum mencatat email ini terkirim. Tanyakan sekalian:
 
 1. URL production Chat API (docs hanya mencantumkan sandbox).
