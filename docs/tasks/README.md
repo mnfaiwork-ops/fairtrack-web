@@ -61,7 +61,7 @@ Status: `siap` · `jalan` · `sebagian` · `berhenti` (tunggu Fai) · `selesai` 
 | T07 | [Penerima callback Everpro Chat](T07-everpro-callback.md) | T05 dibaca dulu (soal `broadcast_name`). Uji asli: F1 bagian B + F7 | sebagian (kode selesai, uji asli tunggu F7 + F1 B) |
 | T08 | [Sinkron Kirimdev lewat API di server](T08-kirimdev-sync.md) | Bangun: tidak ada. Uji asli: F1 bagian A | sebagian (kode selesai, uji asli tunggu F1 A) |
 | T09 | [Antislop UI CS baru](T09-antislop-ui-cs.md) | T01, T04 | selesai (temuan 1-7; branch desktop tunggu push Fai) |
-| T10 | [Halaman CS yang belum ada di web](T10-halaman-cs-sisa.md) | T01, T04 | siap |
+| T10 | [Halaman CS yang belum ada di web](T10-halaman-cs-sisa.md) | T01, T04 | selesai (T10a usang; b, c, d selesai) |
 | T11 | [Percepat drilldown segmen besar](T11-drilldown-segmen.md) | | selesai |
 | T12 | [`PRODUCT.md` + `AGENTS.md` repo](T12-product-agents-md.md) | Draft: kapan saja. Final: setelah cut-over | sebagian (draft selesai, final setelah cut-over) |
 | T13 | [Sinkron FT CS 1.0.47 ke 1.0.50](T13-sinkron-cs-1-0-50.md) | T04 | selesai |
