@@ -1,6 +1,6 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { NavLink, Route, Routes, useLocation } from 'react-router-dom'
-import { AlertTriangle, BarChart2, ChevronLeft, ChevronRight, ClipboardList, Gem, Images, ListTodo, LogOut, MessageCircle, MessageSquareText, Moon, Repeat, RotateCw, Settings, ShoppingCart, Sun, UserCheck, Users, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, BarChart2, ChevronLeft, ChevronRight, ClipboardList, Gem, Images, ListTodo, LogOut, Menu, MessageCircle, MessageSquareText, Moon, Repeat, RotateCw, Settings, ShoppingCart, Sun, UserCheck, Users, X, type LucideIcon } from 'lucide-react'
 import { clearSession, getCurrentUser } from '../lib/db'
 import { getActiveBrand, subscribeActiveBrand } from '../lib/brandStore'
 import { FairTrackLogo } from '../components/FairTrackLogo'
@@ -48,9 +48,26 @@ const WS_COLOR: Record<string, { solid: string, subtle: string }> = {
   reglow: { solid: 'var(--color-ws-reglow)', subtle: 'var(--color-ws-reglow-subtle)' },
 }
 
+// Web (T09): desktop tidak punya tampilan HP. Di bawah 768 px sidebar jadi laci yang dibuka tombol
+// Menu di header, supaya isi halaman memakai seluruh lebar layar.
+const NARROW_QUERY = '(max-width: 767px)'
+function subscribeNarrow(cb: () => void) {
+  const m = window.matchMedia(NARROW_QUERY)
+  m.addEventListener('change', cb)
+  return () => m.removeEventListener('change', cb)
+}
+const isNarrow = () => window.matchMedia(NARROW_QUERY).matches
+
 // Shell akun CS. Tampilan mengikuti AppShell FT CS desktop; menu bertambah tiap halaman CS dipindah.
 export default function CsShell({ onLogout, onSwitchWorkspace }: { onLogout: () => void, onSwitchWorkspace: () => void }) {
   const [sidebarOpen, setSidebarOpen] = useState(true)
+  const narrow = useSyncExternalStore(subscribeNarrow, isNarrow)
+  const [drawerOpen, setDrawerOpen] = useState(false)
+  const menuButtonRef = useRef<HTMLButtonElement>(null)
+  const navRef = useRef<HTMLElement>(null)
+  // Di HP laci selalu menampilkan label; tombol ciutkan hanya untuk layar lebar.
+  const showLabels = narrow || sidebarOpen
+  const drawerHidden = narrow && !drawerOpen
   const [dark, setDark] = useState(false)
   const [trackerCount, setTrackerCount] = useState(0)
   const [onboardingCount, setOnboardingCount] = useState(0)
@@ -75,6 +92,21 @@ export default function CsShell({ onLogout, onSwitchWorkspace }: { onLogout: () 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', dark)
   }, [dark])
+
+  // Pindah halaman atau layar melebar menutup laci.
+  useEffect(() => { setDrawerOpen(false) }, [location.pathname, narrow])
+
+  useEffect(() => {
+    if (!narrow || !drawerOpen) return
+    navRef.current?.querySelector<HTMLElement>('a')?.focus()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      setDrawerOpen(false)
+      menuButtonRef.current?.focus()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [narrow, drawerOpen])
 
   // Keluar atau ganti workspace menutup shell: draft POS dan Gabung tidak boleh ikut ke akun/brand berikutnya.
   useEffect(() => resetAllDrafts, [])
@@ -108,14 +140,35 @@ export default function CsShell({ onLogout, onSwitchWorkspace }: { onLogout: () 
   const pageTitle = PAGE_TITLES[location.pathname] ?? 'Dashboard'
 
   return (
-    <div style={{ display: 'flex', height: '100%', width: '100%' }}>
-      <aside style={{
-        width: sidebarOpen ? 240 : 60, flexShrink: 0, display: 'flex', flexDirection: 'column',
+    <div className="focus-scope" style={{ display: 'flex', height: '100%', width: '100%' }}>
+      {narrow && drawerOpen && (
+        <button type="button" tabIndex={-1} aria-label="Tutup menu" onClick={() => setDrawerOpen(false)} style={{
+          position: 'fixed', inset: 0, zIndex: 39, border: 0, padding: 0, background: 'rgba(15, 23, 42, 0.45)', cursor: 'pointer',
+        }} />
+      )}
+      <aside id="cs-sidebar" aria-hidden={drawerHidden || undefined} style={{
+        width: narrow ? 264 : sidebarOpen ? 240 : 60, flexShrink: 0, display: 'flex', flexDirection: 'column',
         background: 'var(--color-surface)', borderRight: '1px solid var(--color-border)',
-        transition: 'width 0.15s ease', overflow: 'hidden',
+        // Membuka: langsung visible supaya fokus bisa pindah ke tautan pertama. Menutup: sembunyi setelah geser selesai.
+        transition: !narrow ? 'width 0.15s ease' : drawerOpen ? 'transform 0.2s ease' : 'transform 0.2s ease, visibility 0s linear 0.2s',
+        overflow: 'hidden',
+        ...(narrow ? {
+          position: 'fixed', top: 0, bottom: 0, left: 0, zIndex: 40,
+          transform: drawerOpen ? 'none' : 'translateX(-100%)',
+          // visibility, bukan hanya geser: tautan di laci tertutup tidak boleh kena Tab.
+          visibility: drawerOpen ? 'visible' : 'hidden',
+          // Bayangan hanya di HP: laci melayang di atas isi halaman.
+          boxShadow: drawerOpen ? '0 10px 30px rgba(15, 23, 42, 0.25)' : 'none',
+        } : {}),
       }}>
-        <div style={{ display: 'flex', alignItems: 'center', padding: '18px 16px', height: 64, borderBottom: '1px solid var(--color-border)', flexShrink: 0 }}>
-          <FairTrackLogo size={34} showText={sidebarOpen} appLabel="CS" />
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '18px 16px', height: 64, borderBottom: '1px solid var(--color-border)', flexShrink: 0 }}>
+          <FairTrackLogo size={34} showText={showLabels} appLabel="CS" />
+          {narrow && (
+            <button type="button" onClick={() => { setDrawerOpen(false); menuButtonRef.current?.focus() }} aria-label="Tutup menu" title="Tutup menu" style={{
+              width: 44, height: 44, marginRight: -8, borderRadius: 10, border: 0, background: 'transparent',
+              color: 'var(--color-text-secondary)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer',
+            }}><X size={18} /></button>
+          )}
         </div>
 
         <button onClick={onSwitchWorkspace} title="Ganti workspace" style={{
@@ -124,24 +177,24 @@ export default function CsShell({ onLogout, onSwitchWorkspace }: { onLogout: () 
           color: ws?.solid ?? 'var(--color-primary)', cursor: 'pointer', fontFamily: 'inherit', fontSize: 14, fontWeight: 700, flexShrink: 0,
         }}>
           <Repeat size={15} />
-          {sidebarOpen && <span style={{ flex: 1, textAlign: 'left' }}>{BRAND_LABELS[activeBrand ?? ''] ?? 'Workspace'}</span>}
-          {sidebarOpen && <span style={{ fontSize: 12, fontWeight: 600 }}>Ganti</span>}
+          {showLabels && <span style={{ flex: 1, textAlign: 'left' }}>{BRAND_LABELS[activeBrand ?? ''] ?? 'Workspace'}</span>}
+          {showLabels && <span style={{ fontSize: 12, fontWeight: 600 }}>Ganti</span>}
         </button>
 
-        <nav style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', padding: '12px 10px', display: 'flex', flexDirection: 'column', gap: 3 }}>
+        <nav ref={navRef} style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', padding: '12px 10px', display: 'flex', flexDirection: 'column', gap: 3 }}>
           {navItems.map(item => {
             const Icon = item.icon
             return (
               <NavLink key={item.to} to={item.to} title={item.label} style={({ isActive }) => ({
-                display: 'flex', alignItems: 'center', gap: 11, height: 38, padding: '0 11px',
+                display: 'flex', alignItems: 'center', gap: 11, height: narrow ? 44 : 38, padding: '0 11px',
                 borderRadius: 9, textDecoration: 'none', cursor: 'pointer', flexShrink: 0,
                 background: isActive ? 'var(--color-primary-subtle)' : 'transparent',
                 color: isActive ? 'var(--color-primary)' : 'var(--color-text-secondary)',
                 fontWeight: isActive ? 600 : 500, fontSize: 13,
               })}>
                 <span style={{ display: 'flex', flexShrink: 0 }}><Icon size={17} /></span>
-                {sidebarOpen && <span style={{ flex: 1, textAlign: 'left', whiteSpace: 'nowrap', overflow: 'hidden' }}>{item.label}</span>}
-                {sidebarOpen && item.badge && (
+                {showLabels && <span style={{ flex: 1, textAlign: 'left', whiteSpace: 'nowrap', overflow: 'hidden' }}>{item.label}</span>}
+                {showLabels && item.badge && (
                   <span style={{
                     minWidth: 18, height: 18, borderRadius: 9, padding: '0 5px', fontSize: 11, fontWeight: 700,
                     display: 'flex', alignItems: 'center', justifyContent: 'center', background: item.badge.bg, color: '#fff',
@@ -155,23 +208,23 @@ export default function CsShell({ onLogout, onSwitchWorkspace }: { onLogout: () 
         <div style={{ borderTop: '1px solid var(--color-border)', padding: '12px 10px', flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 4px' }}>
             <div style={{ width: 34, height: 34, borderRadius: '50%', background: 'var(--color-primary-subtle)', color: 'var(--color-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700, flexShrink: 0 }}>{initials}</div>
-            {sidebarOpen && (
+            {showLabels && (
               <div style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 600, color: 'var(--color-text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{displayName}</div>
             )}
           </div>
-          <div style={{ display: 'flex', flexDirection: sidebarOpen ? 'row' : 'column', gap: 6 }}>
+          <div style={{ display: 'flex', flexDirection: showLabels ? 'row' : 'column', gap: 6 }}>
             <button onClick={() => setDark(d => !d)} title="Tema terang/gelap" style={{
-              flex: sidebarOpen ? 1 : undefined, width: sidebarOpen ? undefined : 36, height: 36, borderRadius: 9,
+              flex: showLabels ? 1 : undefined, width: showLabels ? undefined : 36, height: narrow ? 44 : 36, borderRadius: 9,
               border: '1px solid var(--color-border)', background: 'transparent', flexShrink: 0,
               color: 'var(--color-text-secondary)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, cursor: 'pointer', fontSize: 12, fontFamily: 'inherit',
             }}>
               {dark ? <Sun size={15} /> : <Moon size={15} />}
-              {sidebarOpen && <span>{dark ? 'Terang' : 'Gelap'}</span>}
+              {showLabels && <span>{dark ? 'Terang' : 'Gelap'}</span>}
             </button>
-            <button onClick={() => setSidebarOpen(o => !o)} title="Lebarkan/ciutkan" style={{
+            {!narrow && <button onClick={() => setSidebarOpen(o => !o)} title="Lebarkan/ciutkan" style={{
               width: 36, height: 36, borderRadius: 9, border: '1px solid var(--color-border)', background: 'transparent',
               color: 'var(--color-text-secondary)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0,
-            }}>{sidebarOpen ? <ChevronLeft size={15} /> : <ChevronRight size={15} />}</button>
+            }}>{sidebarOpen ? <ChevronLeft size={15} /> : <ChevronRight size={15} />}</button>}
           </div>
         </div>
       </aside>
@@ -180,22 +233,31 @@ export default function CsShell({ onLogout, onSwitchWorkspace }: { onLogout: () 
       <main style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, background: 'var(--color-bg)' }}>
         <header style={{
           height: 64, flexShrink: 0, borderBottom: '1px solid var(--color-border)', background: 'var(--color-surface)',
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 24px', gap: 16,
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: narrow ? '0 12px' : '0 24px', gap: narrow ? 10 : 16,
         }}>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12, color: 'var(--color-text-muted)', marginBottom: 2 }}>
-              <span>FairTrack CS</span><span>/</span><span style={{ color: 'var(--color-text-secondary)' }}>{pageTitle}</span>
-            </div>
-            <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--color-text-primary)', margin: 0, letterSpacing: '-0.01em', lineHeight: 1 }}>{pageTitle}</h1>
+          {narrow && (
+            <button ref={menuButtonRef} type="button" onClick={() => setDrawerOpen(true)} aria-expanded={drawerOpen} aria-controls="cs-sidebar" style={{
+              height: 44, padding: '0 12px', borderRadius: 10, border: '1px solid var(--color-border)', background: 'var(--color-surface)',
+              color: 'var(--color-text-primary)', display: 'flex', alignItems: 'center', gap: 7, cursor: 'pointer', flexShrink: 0,
+              fontFamily: 'inherit', fontSize: 13, fontWeight: 600,
+            }}><Menu size={17} />Menu</button>
+          )}
+          <div style={{ minWidth: 0, flex: 1 }}>
+            {!narrow && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12, color: 'var(--color-text-muted)', marginBottom: 2 }}>
+                <span>FairTrack CS</span><span>/</span><span style={{ color: 'var(--color-text-secondary)' }}>{pageTitle}</span>
+              </div>
+            )}
+            <h1 style={{ fontSize: narrow ? 18 : 22, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontWeight: 700, color: 'var(--color-text-primary)', margin: 0, letterSpacing: '-0.01em', lineHeight: 1 }}>{pageTitle}</h1>
           </div>
-          <button onClick={handleLogout} title="Keluar" style={{
-            width: 38, height: 38, borderRadius: 10, border: '1px solid var(--color-border)', background: 'var(--color-surface)',
+          <button onClick={handleLogout} title="Keluar" aria-label="Keluar" style={{
+            width: narrow ? 44 : 38, height: narrow ? 44 : 38, borderRadius: 10, border: '1px solid var(--color-border)', background: 'var(--color-surface)',
             color: 'var(--color-text-secondary)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0,
           }}><LogOut size={16} /></button>
         </header>
 
         <div style={{ flex: 1, overflow: 'auto' }}>
-          <div style={{ maxWidth: 1400, margin: '0 auto', padding: 24 }}>
+          <div style={{ maxWidth: 1400, margin: '0 auto', padding: narrow ? 12 : 24 }}>
             <PageErrorBoundary key={location.pathname}>
               <Routes>
                 <Route path="/daily-tracker" element={<DailyTracker />} />

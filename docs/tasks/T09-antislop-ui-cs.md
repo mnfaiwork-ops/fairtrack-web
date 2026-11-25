@@ -1,6 +1,6 @@
 # T09: Antislop UI CS baru
 
-Status: berhenti (audit selesai 25 Nov 2026, tunggu Fai memilih nomor temuan).
+Status: sebagian (audit selesai; nomor 1, 5, 2 selesai 25 Nov 2026; 3, 4, 6, 7 tunggu keputusan Fai: repo desktop atau web).
 
 ## Tanya Fai di awal sesi
 
@@ -54,3 +54,15 @@ Cari daftar file pasti dengan `git diff --stat 78824e5 HEAD -- frontend/src/cs`.
 - Tidak ada file kode diubah, jadi `tsc`/build/test tidak dijalankan ulang.
 
 Lanjut dari: Fai memilih nomor temuan di laporan audit. Usul: 1, 5, 2 dulu (khusus web), lalu putuskan 3, 4, 6, 7 dikerjakan di repo desktop atau di web.
+
+### 25 Nov 2026 (Claude): nomor 1, 5, 2
+
+- Fai setuju usul urutan. Dikerjakan hanya yang khusus web, file salinan desktop tidak disentuh.
+- File: `frontend/src/cs/CsShell.tsx` (laci HP di bawah 768 px, `focus-scope`), `frontend/src/pages/SelectWorkspace.tsx` (kartu responsif).
+- Uji klik Playwright di verify (`drawer.cjs`, akun `t09cs` dibuat lalu dihapus): Tab pertama ke Menu; Menu membuka laci dan fokus ke Dashboard; Escape menutup dan fokus kembali ke Menu; klik menu pindah halaman dan menutup laci; klik latar dan tombol X menutup; tombol header minimal 44 px; Pilih Workspace tanpa scroll samping di 320/375/768; Ganti lalu Amura kembali ke shell; 800 px sidebar biasa; cincin fokus di "Bulan Ini" dan kotak cari Follow Up; tanpa error halaman.
+- 375 px: scrollWidth 375 di 6 halaman (sebelumnya 377-401). 1366 px tidak berubah.
+- Satu bug ditemukan dan diperbaiki saat uji: fokus tidak pindah ke tautan pertama karena `visibility` masih dalam transisi; sekarang transisi visibility hanya saat menutup.
+- `tsc` bersih, build lulus, `php artisan test` 221 lulus.
+- Screenshot sesudah: `/tmp/claude-0/-home-crm-sinergi-ClaudeCode-FTWeb/4a5393d4-9d19-4c31-ab3f-4ea75d916b2a/scratchpad/t09/after/`.
+
+Lanjut dari: Fai memutuskan 3, 4, 6, 7 (repo desktop `fairtrack-cs` lalu sinkron, atau di web).

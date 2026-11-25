@@ -23,7 +23,7 @@ export default function SelectWorkspace({ onSelected }: { onSelected: () => void
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', width: '100%', background: 'var(--color-bg)', padding: 32 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', width: '100%', background: 'var(--color-bg)', padding: 'clamp(16px, 5vw, 32px)' }}>
       <div style={{ marginBottom: 12 }}>
         <FairTrackLogo size={48} showText={true} appLabel={getCurrentUser()?.role === 'cs' ? 'CS' : 'Lead'} />
       </div>
@@ -31,7 +31,8 @@ export default function SelectWorkspace({ onSelected }: { onSelected: () => void
       <p style={{ fontSize: 14, color: 'var(--color-text-secondary)', margin: '0 0 32px', textAlign: 'center', maxWidth: 380 }}>
         Amura dan Reglow adalah brand terpisah. Data, dashboard, dan laporan akan mengikuti workspace yang dipilih — bisa diganti kapan saja dari sidebar.
       </p>
-      <div style={{ display: 'flex', gap: 20 }}>
+      {/* Web: kartu menyusut di HP (dua kartu 200 px tidak muat di 375 px) dan turun baris kalau tetap sempit. */}
+      <div style={{ display: 'flex', gap: 'clamp(12px, 4vw, 20px)', flexWrap: 'wrap', justifyContent: 'center', width: '100%', maxWidth: 420 }}>
         {WORKSPACES.map(w => {
           const Icon = w.icon
           return (
@@ -40,7 +41,7 @@ export default function SelectWorkspace({ onSelected }: { onSelected: () => void
               onClick={() => handlePick(w.brand)}
               disabled={submitting !== null}
               style={{
-                width: 200, height: 180, borderRadius: 18, border: '1px solid var(--color-border)',
+                flex: '1 1 130px', maxWidth: 200, height: 'clamp(140px, 40vw, 180px)', borderRadius: 18, border: '1px solid var(--color-border)',
                 background: 'var(--color-surface)', cursor: submitting ? 'wait' : 'pointer',
                 display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 14,
                 fontFamily: 'inherit', boxShadow: 'var(--shadow)', opacity: submitting && submitting !== w.brand ? 0.5 : 1,
