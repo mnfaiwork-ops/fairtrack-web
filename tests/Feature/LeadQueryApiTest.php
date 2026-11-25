@@ -71,6 +71,19 @@ class LeadQueryApiTest extends TestCase
             ]]]);
     }
 
+    public function test_timestamp_selalu_wib_tanpa_pecahan_detik(): void
+    {
+        $this->query("SELECT CAST('2026-10-19 22:31:08.75+00' AS timestamptz) AS utc,
+                CAST('2026-10-20 05:31:08+07' AS timestamptz) AS wib,
+                CAST('2026-10-20 05:31:08.123' AS timestamp) AS polos,
+                CAST('2026-10-20 05:31:08' AS timestamptz) AS tanpa_zona")
+            ->assertOk()
+            ->assertExactJson(['rows' => [[
+                'utc' => '2026-10-20 05:31:08', 'wib' => '2026-10-20 05:31:08',
+                'polos' => '2026-10-20 05:31:08', 'tanpa_zona' => '2026-10-20 05:31:08',
+            ]]]);
+    }
+
     public function test_dialek_sqlite_jalan(): void
     {
         DB::table('orders')->insert([

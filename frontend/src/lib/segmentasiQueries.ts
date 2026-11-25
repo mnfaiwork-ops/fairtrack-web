@@ -5,35 +5,51 @@ import { getDeadCustomerExcludeCondition, deadAutoExcludeClause } from './deadCu
 import { segmentLtvSql, type SegmentLtvRaw } from './segmentLtv'
 import { SEGMENT_CRITERIA } from './rfmSegment'
 
-// The CS on the customer's latest order. A CS New order has no retention CS of its own, so it
-// shows the retention CS that CS New maps to, the same resolution the cs_retention_name filter uses.
-const LAST_ORDER = `FROM orders o WHERE o.customer_id=c.id ORDER BY o.order_at DESC, o.id DESC LIMIT 1`
-const CS_RETENTION_COL = `(
-  SELECT COALESCE(NULLIF(o.cs_retention_name, ''),
-    (SELECT m.cs_retention_name FROM cs_new_mappings m WHERE m.cs_new_name=o.cs_new_name AND m.is_active=1 LIMIT 1))
-  ${LAST_ORDER}
-) as cs_retention_name`
-const CS_NEW_COL = `(SELECT NULLIF(o.cs_new_name, '') ${LAST_ORDER}) as cs_new_name`
-const LAST_ORDER_TEAM_COL = `(
-  SELECT CASE WHEN NULLIF(o.cs_retention_name, '') IS NOT NULL THEN 'repeat' WHEN NULLIF(o.cs_new_name, '') IS NOT NULL THEN 'new' END
-  ${LAST_ORDER}
-) as last_order_team`
-
-// Every retention CS the customer ever had, which is what the cs_retention_name filter matches on.
-// CS_RETENTION_COL above shows only the latest one, so a filter for one CS can list another there.
-// Web: diurutkan di luar UNION dengan COLLATE BINARY (gateway menulisnya COLLATE "C"), supaya urutan
-// nama sama dengan SQLite; collation bawaan Postgres en_US menaruh "Maudy Fitri" sebelum "M Maudy".
-const CS_RETENTION_ALL_COL = `(
-  SELECT group_concat(name, ', ') FROM (
-    SELECT name FROM (
-      SELECT o.cs_retention_name AS name FROM orders o WHERE o.customer_id=c.id AND o.cs_retention_name <> ''
-      UNION
-      SELECT m.cs_retention_name FROM orders o JOIN cs_new_mappings m ON m.cs_new_name=o.cs_new_name AND m.is_active=1
-      WHERE o.customer_id=c.id AND m.cs_retention_name <> ''
-    ) u
-    ORDER BY name COLLATE BINARY
-  ) cra
-) as cs_retention_all`
+// Web (T11): desktop menghitung empat kolom CS di bawah dengan subquery berkorelasi per pelanggan.
+// Di Postgres itu 3-7 detik untuk segmen 134 rb baris (Amura lost). Di sini order milik segmen
+// dibaca sekali dan diringkas per pelanggan (subquery `cs`), lalu customers digabung lewat id.
+// Nilai dan urutan baris sama persis dengan versi subquery (dicek md5 di verify, 15 kasus).
+// Jangan dipecah jadi beberapa CTE yang saling di-join: estimasi baris segmen sering meleset
+// (72 vs 5.363) dan planner lalu memilih nested loop atas CTE scan, 0,3 jadi 5 detik.
+//
+// Kolom yang dihasilkan:
+// - cs_retention_name: CS di order terakhir. Order CS New tidak punya CS retention sendiri, jadi
+//   yang tampil CS retention hasil mapping CS New itu, sama dengan filter cs_retention_name.
+// - cs_retention_all: semua CS retention yang pernah memegang pelanggan, yang dicocokkan filter
+//   cs_retention_name; kolom di atas hanya yang terakhir, jadi filter satu CS bisa menampilkan CS
+//   lain di sana. Diurutkan COLLATE BINARY (gateway menulisnya COLLATE "C") supaya sama dengan
+//   SQLite; collation bawaan Postgres en_US menaruh "Maudy Fitri" sebelum "M Maudy". Memakai
+//   string_agg bawaan Postgres, bukan group_concat sqlite_compat: hasilnya sama (NULL dilewati,
+//   NULL kalau kosong) tapi group_concat versi SQL makan sekitar 1 detik di segmen terbesar.
+// - cs_new_name, last_order_team: dari order terakhir.
+function segmentWithCsSql(where: string, extraCols = '', extraJoin = ''): string {
+  return `SELECT c.id, c.customer_name, c.customer_phone, c.customer_district, c.brand,
+      c.rfm_r, c.rfm_f, c.rfm_m, c.rfm_segment, c.total_orders, c.total_spend,
+      c.last_order_at, c.last_followup_at, c.last_closing_at,
+      COALESCE(NULLIF(cs.last_ret, ''),
+        (SELECT m.cs_retention_name FROM cs_new_mappings m WHERE m.cs_new_name=cs.last_new AND m.is_active=1 LIMIT 1)) as cs_retention_name,
+      cs.names as cs_retention_all,
+      NULLIF(cs.last_new, '') as cs_new_name,
+      CASE WHEN NULLIF(cs.last_ret, '') IS NOT NULL THEN 'repeat' WHEN NULLIF(cs.last_new, '') IS NOT NULL THEN 'new' END as last_order_team${extraCols ? `,\n      ${extraCols}` : ''}
+     FROM (
+       SELECT so.customer_id,
+         MAX(CASE WHEN so.rn = 1 THEN so.cs_retention_name END) AS last_ret,
+         MAX(CASE WHEN so.rn = 1 THEN so.cs_new_name END) AS last_new,
+         string_agg(DISTINCT n.name COLLATE BINARY, ', ' ORDER BY n.name COLLATE BINARY) AS names
+       FROM (
+         SELECT seg.id AS customer_id, o.cs_retention_name, o.cs_new_name,
+           ROW_NUMBER() OVER (PARTITION BY seg.id ORDER BY o.order_at DESC, o.id DESC) AS rn
+         FROM (SELECT c.id FROM customers c WHERE ${where}) seg
+         LEFT JOIN orders o ON o.customer_id = seg.id
+       ) so
+       LEFT JOIN cs_new_mappings m ON m.cs_new_name = so.cs_new_name AND m.is_active = 1
+       CROSS JOIN LATERAL (VALUES (NULLIF(so.cs_retention_name, '')), (NULLIF(m.cs_retention_name, ''))) n(name)
+       GROUP BY so.customer_id
+     ) cs
+     JOIN customers c ON c.id = cs.customer_id
+     ${extraJoin}
+     ORDER BY c.total_spend DESC, c.id`
+}
 
 // CLTV figures on every segment-builder row: the To Do file carries the first three (spec "FairTrack
 // CS"), and Berpotensi sorts and shows the rest. LEFT JOIN: a customer without a customer_cltv row
@@ -154,16 +170,7 @@ export async function getCustomersBySegment(segment: string, brand?: string, cs?
   const deadClause = deadExclude ? `AND ${deadExclude}` : ''
 
   return d.select<CustomerRow[]>(
-    `SELECT c.id, c.customer_name, c.customer_phone, c.customer_district, c.brand,
-      c.rfm_r, c.rfm_f, c.rfm_m, c.rfm_segment, c.total_orders, c.total_spend,
-      c.last_order_at, c.last_followup_at, c.last_closing_at,
-      ${CS_RETENTION_COL},
-      ${CS_RETENTION_ALL_COL},
-      ${CS_NEW_COL},
-      ${LAST_ORDER_TEAM_COL}
-     FROM customers c
-     WHERE ${segmentClause} ${brandClause} ${csClause} ${deadClause}
-     ORDER BY c.total_spend DESC, c.id`,
+    segmentWithCsSql(`${segmentClause} ${brandClause} ${csClause} ${deadClause}`),
     params
   )
 }
@@ -187,18 +194,7 @@ async function segmentBuilderWhere(conditions: SegmentCondition[], logic: 'AND' 
 export async function executeSegmentBuilder(conditions: SegmentCondition[], logic: 'AND' | 'OR', brand?: string): Promise<CustomerRow[]> {
   const { clause, params } = await segmentBuilderWhere(conditions, logic, brand)
   return getDB().select<CustomerRow[]>(
-    `SELECT c.id, c.customer_name, c.customer_phone, c.customer_district, c.brand,
-      c.rfm_r, c.rfm_f, c.rfm_m, c.rfm_segment, c.total_orders, c.total_spend,
-      c.last_order_at, c.last_followup_at, c.last_closing_at,
-      ${CS_RETENTION_COL},
-      ${CS_RETENTION_ALL_COL},
-      ${CS_NEW_COL},
-      ${LAST_ORDER_TEAM_COL},
-      ${CLTV_CUSTOMER_COLS_SQL}
-     FROM customers c
-     ${CLTV_CUSTOMER_JOIN_SQL}
-     WHERE ${clause}
-     ORDER BY c.total_spend DESC, c.id`,
+    segmentWithCsSql(clause, CLTV_CUSTOMER_COLS_SQL, CLTV_CUSTOMER_JOIN_SQL),
     params
   )
 }

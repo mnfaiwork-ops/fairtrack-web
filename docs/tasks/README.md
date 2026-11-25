@@ -62,7 +62,7 @@ Status: `siap` · `jalan` · `sebagian` · `berhenti` (tunggu Fai) · `selesai` 
 | T08 | [Sinkron Kirimdev lewat API di server](T08-kirimdev-sync.md) | Bangun: tidak ada. Uji asli: F1 bagian A | sebagian (kode selesai, uji asli tunggu F1 A) |
 | T09 | [Antislop UI CS baru](T09-antislop-ui-cs.md) | T01, T04 | siap |
 | T10 | [Halaman CS yang belum ada di web](T10-halaman-cs-sisa.md) | T01, T04 | siap |
-| T11 | [Percepat drilldown segmen besar](T11-drilldown-segmen.md) | | siap |
+| T11 | [Percepat drilldown segmen besar](T11-drilldown-segmen.md) | | selesai |
 | T12 | [`PRODUCT.md` + `AGENTS.md` repo](T12-product-agents-md.md) | Draft: kapan saja. Final: setelah cut-over | sebagian (draft selesai, final setelah cut-over) |
 
 ## Tugas Fai (agent tidak bisa), urut dari F1
