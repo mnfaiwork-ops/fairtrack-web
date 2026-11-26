@@ -302,3 +302,49 @@ body {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
 }
+
+/* Halaman masuk (web, 26 Nov 2026). Panel kiri selalu indigo tua (identitas FairTrack, tidak ikut mode gelap);
+   form memakai token supaya terbaca di kedua mode. Di bawah 860 px panel jadi pita atas dengan art ringkas. */
+.login-root { display: flex; min-height: 100vh; width: 100%; background: var(--color-surface); color: var(--color-text-primary); }
+.login-aside { flex: 1 1 56%; min-width: 0; background: #1E1B4B; padding: 48px 0 36px 56px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; gap: 32px; overflow: hidden; }
+.login-brand { display: flex; align-items: center; gap: 12px; color: #FFFFFF; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
+.login-brand img { display: block; background: #FFFFFF; border-radius: 10px; padding: 4px; box-sizing: border-box; }
+.login-story { display: flex; flex-direction: column; gap: 40px; }
+.login-story h2 { margin: 0; padding-right: 56px; font-size: 44px; line-height: 1.12; font-weight: 700; color: #FFFFFF; letter-spacing: -0.025em; }
+.login-art { display: block; width: 100%; height: auto; }
+.login-art--compact { display: none; }
+.login-copy { margin: 0; font-size: 13px; }
+.login-copy--aside { color: #A5B4FC; }
+.login-copy--form { display: none; color: var(--color-text-secondary); }
+.login-main { flex: 1 1 44%; min-width: 0; display: flex; align-items: center; justify-content: center; padding: 48px 24px; box-sizing: border-box; }
+.login-form { width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: 20px; }
+.login-form h1 { margin: 0 0 6px; font-size: 28px; font-weight: 700; letter-spacing: -0.02em; color: var(--color-text-primary); }
+.login-sub, .login-help { margin: 0; font-size: 15px; line-height: 1.55; color: var(--color-text-secondary); }
+.login-help { font-size: 14px; }
+.login-error { padding: 12px 14px; border-radius: 10px; background: var(--color-danger-subtle); color: #B91C1C; font-size: 14px; font-weight: 500; }
+.dark .login-error { color: #FCA5A5; }
+.login-field { display: flex; flex-direction: column; gap: 8px; }
+.login-field label { font-size: 14px; font-weight: 600; color: var(--color-text-primary); }
+.login-field input { width: 100%; height: 48px; padding: 0 14px; border: 1px solid var(--color-border-strong); border-radius: 10px; font-size: 16px; font-family: inherit; color: var(--color-text-primary); background: var(--color-surface); box-sizing: border-box; }
+.login-password { position: relative; display: flex; }
+.login-password input { padding-right: 56px; }
+.login-eye { position: absolute; right: 2px; top: 2px; width: 44px; height: 44px; border: 0; border-radius: 8px; background: transparent; color: var(--color-text-secondary); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.login-submit { height: 48px; border: 0; border-radius: 10px; background: var(--color-primary); color: #FFFFFF; font-size: 16px; font-weight: 600; font-family: inherit; cursor: pointer; }
+.login-submit:hover:not(:disabled) { background: var(--color-primary-hover); }
+.login-submit:disabled { opacity: 0.7; cursor: progress; }
+.login-root :is(input, button):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+@media (max-width: 860px) {
+  .login-root { flex-direction: column; }
+  .login-aside { flex: none; padding: 24px 0 8px 24px; gap: 14px; }
+  .login-brand { font-size: 17px; }
+  .login-brand img { width: 32px; height: 32px; padding: 3px; border-radius: 8px; }
+  .login-story { gap: 14px; }
+  .login-story h2 { padding-right: 24px; font-size: 24px; line-height: 1.2; }
+  .login-story h2 br { display: none; }
+  .login-art--wide, .login-copy--aside { display: none; }
+  .login-art--compact { display: block; }
+  .login-main { flex: 1; align-items: flex-start; padding: 28px 24px 24px; }
+  .login-form { max-width: none; gap: 18px; }
+  .login-form h1 { font-size: 24px; }
+  .login-copy--form { display: block; margin-top: 8px; }
+}
