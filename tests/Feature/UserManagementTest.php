@@ -34,12 +34,35 @@ class UserManagementTest extends TestCase
         $admin = $this->makeUser('lead', 'admin');
 
         $this->actingAs($admin)->postJson('/api/users', [
-            'username' => 'Rina2', 'display_name' => 'Rina', 'role' => 'cs', 'password' => 'sementara1',
+            'username' => 'Rina2', 'display_name' => 'Rina', 'role' => 'cs', 'brand_scope' => 'reglow', 'password' => 'sementara1',
         ])->assertCreated()
             ->assertJsonPath('user.username', 'rina2')
+            ->assertJsonPath('user.brand_scope', 'reglow')
             ->assertJsonPath('user.must_change_password', true);
 
         $this->getJson('/api/users')->assertOk()->assertJsonCount(2, 'users');
+    }
+
+    public function test_akun_cs_wajib_punya_brand_admin_tidak(): void
+    {
+        $owner = $this->makeUser('fai', 'owner');
+
+        $this->actingAs($owner)->postJson('/api/users', [
+            'username' => 'rina', 'display_name' => 'Rina', 'role' => 'cs', 'password' => 'sementara1',
+        ])->assertStatus(422)->assertJsonValidationErrors('brand_scope');
+        $this->postJson('/api/users', [
+            'username' => 'lead2', 'role' => 'admin', 'brand_scope' => 'amura', 'password' => 'sementara1',
+        ])->assertCreated()->assertJsonPath('user.brand_scope', null);
+    }
+
+    public function test_cs_terkunci_ke_brand_akunnya(): void
+    {
+        $cs = $this->makeUser('rina', 'cs', ['display_name' => 'Rina', 'brand_scope' => 'reglow']);
+
+        $this->actingAs($cs)->getJson('/api/me/preferences/active_brand')->assertOk()->assertJsonPath('value', 'reglow');
+        $this->putJson('/api/me/preferences/active_brand', ['value' => 'amura'])->assertStatus(422);
+        $this->putJson('/api/me/preferences/active_brand', ['value' => 'reglow'])->assertOk();
+        $this->getJson('/api/auth/me')->assertOk()->assertJsonPath('user.brand_scope', 'reglow');
     }
 
     public function test_admin_tidak_boleh_membuat_admin_atau_owner(): void

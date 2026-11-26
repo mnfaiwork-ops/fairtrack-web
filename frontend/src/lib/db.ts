@@ -725,7 +725,7 @@ async function seedDefaultAccounts(): Promise<void> {
 
 // FairTrack Web: sesi dan setConfig lewat API Laravel; getConfig membaca app_config lewat gateway.
 // session_user dipetakan ke akun yang sedang login (nama tampilan dari /api/auth/me).
-interface WebUser { id: number, username: string, display_name: string | null, role: string, must_change_password: boolean }
+interface WebUser { id: number, username: string, display_name: string | null, role: string, brand_scope: 'amura' | 'reglow' | null, must_change_password: boolean }
 let currentUser: WebUser | null = null
 
 export function getCurrentUser(): WebUser | null {

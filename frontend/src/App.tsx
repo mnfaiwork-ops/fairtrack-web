@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { HashRouter, Route, Routes } from 'react-router-dom'
 import { getCurrentUser, isLoggedIn } from './lib/db'
-import { loadActiveBrand } from './lib/brandStore'
+import { loadActiveBrand, setActiveBrand } from './lib/brandStore'
 import Login from './pages/Login'
 import ChangePassword from './pages/ChangePassword'
 import SelectWorkspace from './pages/SelectWorkspace'
@@ -18,6 +18,13 @@ export default function App() {
   async function afterLogin() {
     // Web: password sementara harus diganti dulu; endpoint lain (termasuk preferensi brand) ditolak server.
     if (getCurrentUser()?.must_change_password) { setState('password'); return }
+    // Web: akun CS terkunci ke satu brand (users.brand_scope), jadi tidak lewat layar Pilih Workspace.
+    const user = getCurrentUser()
+    if (user?.role === 'cs' && user.brand_scope) {
+      if ((await loadActiveBrand()) !== user.brand_scope) await setActiveBrand(user.brand_scope)
+      setState('app')
+      return
+    }
     setState((await loadActiveBrand()) ? 'app' : 'workspace')
   }
 

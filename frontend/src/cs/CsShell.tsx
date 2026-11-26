@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { NavLink, Route, Routes, useLocation } from 'react-router-dom'
-import { AlertTriangle, BarChart2, ChevronLeft, ChevronRight, ClipboardList, Gem, Images, ListTodo, LogOut, Menu, MessageCircle, MessageSquareText, Moon, PieChart, FileText, TrendingUp, Repeat, RotateCw, Settings, ShoppingCart, Sun, UserCheck, Users, X, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, BarChart2, ChevronLeft, ChevronRight, ClipboardList, Gem, Images, ListTodo, LogOut, Menu, MessageCircle, MessageSquareText, Moon, PieChart, FileText, TrendingUp, Repeat, Settings, ShoppingCart, Sun, Upload, UserCheck, Users, X, type LucideIcon } from 'lucide-react'
 import { clearSession, getCurrentUser } from '../lib/db'
 import { getActiveBrand, subscribeActiveBrand } from '../lib/brandStore'
 import { FairTrackLogo } from '../components/FairTrackLogo'
@@ -46,7 +46,9 @@ const PAGE_TITLES: Record<string, string> = {
   '/gabung-gambar': 'Gabung Gambar',
 }
 
-interface NavItem { to: string, label: string, icon: LucideIcon, badge?: { text: string, bg: string } | null }
+// disabled: menu desktop yang belum ada di web, tampil redup dan tidak bisa diklik.
+interface NavItem { to: string, label: string, icon: LucideIcon, badge?: { text: string, bg: string } | null, disabled?: boolean }
+interface NavGroup { label: string | null, items: NavItem[] }
 
 const BRAND_LABELS: Record<string, string> = { amura: 'Amura', reglow: 'Reglow' }
 const WS_COLOR: Record<string, { solid: string, subtle: string }> = {
@@ -65,7 +67,8 @@ function subscribeNarrow(cb: () => void) {
 const isNarrow = () => window.matchMedia(NARROW_QUERY).matches
 
 // Shell akun CS. Tampilan mengikuti AppShell FT CS desktop; menu bertambah tiap halaman CS dipindah.
-export default function CsShell({ onLogout, onSwitchWorkspace }: { onLogout: () => void, onSwitchWorkspace: () => void }) {
+// Web: CS memegang satu brand penuh, jadi tidak ada tombol ganti workspace (onSwitchWorkspace tidak dipakai).
+export default function CsShell({ onLogout }: { onLogout: () => void, onSwitchWorkspace?: () => void }) {
   const [sidebarOpen, setSidebarOpen] = useState(true)
   const narrow = useSyncExternalStore(subscribeNarrow, isNarrow)
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -129,28 +132,42 @@ export default function CsShell({ onLogout, onSwitchWorkspace }: { onLogout: () 
   }
 
   const countBadge = (n: number) => n > 0 ? { text: n > 99 ? '99+' : String(n), bg: 'var(--color-danger)' } : null
-  const navItems: NavItem[] = [
-    { to: '/dashboard', label: 'Dashboard', icon: BarChart2 },
-    { to: '/onboarding', label: 'Onboarding', icon: UserCheck, badge: countBadge(onboardingCount) },
-    { to: '/follow-up', label: 'Follow Up', icon: MessageCircle, badge: countBadge(followUpCount) },
-    {
-      to: '/daily-tracker', label: 'Daily Tracker', icon: ClipboardList,
-      badge: trackerCount > 0
-        ? { text: String(trackerCount), bg: 'var(--color-success)' }
-        : new Date().getHours() >= 9 ? { text: '!', bg: 'var(--color-danger)' } : null,
-    },
-    { to: '/follow-up-bulanan', label: 'Follow Up Bulanan', icon: RotateCw },
-    { to: '/return-alert', label: 'Return Alert', icon: AlertTriangle, badge: countBadge(returnCount) },
-    { to: '/todo', label: 'To Do', icon: ListTodo },
-    { to: '/cltv', label: 'CLTV', icon: Gem },
-    { to: '/segmentasi', label: 'Segmentasi', icon: PieChart },
-    { to: '/analisis-produk', label: 'Analisis Produk', icon: TrendingUp },
-    { to: '/laporan', label: 'Laporan', icon: FileText },
-    { to: '/data-pelanggan', label: 'Data Pelanggan', icon: Users },
-    { to: '/pos', label: 'POS', icon: ShoppingCart },
-    { to: '/pesan-gabung', label: 'Gabung Pesan', icon: MessageSquareText },
-    { to: '/gabung-gambar', label: 'Gabung Gambar', icon: Images },
-    { to: '/pengaturan', label: 'Pengaturan', icon: Settings },
+  // Kelompok dan urutan sama dengan AppShell FT CS desktop.
+  const navGroups: NavGroup[] = [
+    { label: null, items: [
+      { to: '/dashboard', label: 'Dashboard', icon: BarChart2 },
+    ] },
+    { label: 'Data', items: [
+      { to: '/import', label: 'Import Data', icon: Upload, disabled: true },
+      { to: '/data-pelanggan', label: 'Data Pelanggan', icon: Users },
+    ] },
+    { label: 'Follow Up & Retensi', items: [
+      { to: '/onboarding', label: 'Onboarding', icon: UserCheck, badge: countBadge(onboardingCount) },
+      { to: '/follow-up', label: 'Follow Up', icon: MessageCircle, badge: countBadge(followUpCount) },
+      {
+        to: '/daily-tracker', label: 'Daily Tracker', icon: ClipboardList,
+        badge: trackerCount > 0
+          ? { text: String(trackerCount), bg: 'var(--color-success)' }
+          : new Date().getHours() >= 9 ? { text: '!', bg: 'var(--color-danger)' } : null,
+      },
+      { to: '/follow-up-bulanan', label: 'Follow Up Bulanan', icon: Repeat },
+      { to: '/return-alert', label: 'Return Alert', icon: AlertTriangle, badge: countBadge(returnCount) },
+      { to: '/todo', label: 'To Do', icon: ListTodo },
+    ] },
+    { label: 'Analisis', items: [
+      { to: '/cltv', label: 'CLTV', icon: Gem },
+      { to: '/segmentasi', label: 'Segmentasi', icon: PieChart },
+      { to: '/analisis-produk', label: 'Analisis Produk', icon: TrendingUp },
+      { to: '/laporan', label: 'Laporan', icon: FileText },
+    ] },
+    { label: 'Tools', items: [
+      { to: '/pos', label: 'POS', icon: ShoppingCart },
+      { to: '/pesan-gabung', label: 'Gabung Pesan', icon: MessageSquareText },
+      { to: '/gabung-gambar', label: 'Gabung Gambar', icon: Images },
+    ] },
+    { label: null, items: [
+      { to: '/pengaturan', label: 'Pengaturan', icon: Settings },
+    ] },
   ]
   const pageTitle = PAGE_TITLES[location.pathname] ?? 'Dashboard'
 
@@ -186,45 +203,69 @@ export default function CsShell({ onLogout, onSwitchWorkspace }: { onLogout: () 
           )}
         </div>
 
-        <button onClick={onSwitchWorkspace} title="Ganti workspace" style={{
-          display: 'flex', alignItems: 'center', gap: 8, margin: '10px 10px 0', height: 44, padding: '0 12px',
-          borderRadius: 11, border: `1px solid ${ws?.solid ?? 'var(--color-border)'}`, background: ws?.subtle ?? 'var(--color-primary-subtle)',
-          color: ws?.solid ?? 'var(--color-primary)', cursor: 'pointer', fontFamily: 'inherit', fontSize: 14, fontWeight: 700, flexShrink: 0,
-        }}>
-          <Repeat size={15} />
-          {showLabels && <span style={{ flex: 1, textAlign: 'left' }}>{BRAND_LABELS[activeBrand ?? ''] ?? 'Workspace'}</span>}
-          {showLabels && <span style={{ fontSize: 12, fontWeight: 600 }}>Ganti</span>}
-        </button>
-
         <nav ref={navRef} style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', padding: '12px 10px', display: 'flex', flexDirection: 'column', gap: 3 }}>
-          {navItems.map(item => {
-            const Icon = item.icon
-            return (
-              <NavLink key={item.to} to={item.to} title={item.label} style={({ isActive }) => ({
-                display: 'flex', alignItems: 'center', gap: 11, height: narrow ? 44 : 38, padding: '0 11px',
-                borderRadius: 9, textDecoration: 'none', cursor: 'pointer', flexShrink: 0,
-                background: isActive ? 'var(--color-primary-subtle)' : 'transparent',
-                color: isActive ? 'var(--color-primary-text)' : 'var(--color-text-secondary)',
-                fontWeight: isActive ? 600 : 500, fontSize: 13,
-              })}>
-                <span style={{ display: 'flex', flexShrink: 0 }}><Icon size={17} /></span>
-                {showLabels && <span style={{ flex: 1, textAlign: 'left', whiteSpace: 'nowrap', overflow: 'hidden' }}>{item.label}</span>}
-                {showLabels && item.badge && (
+          {navGroups.map((group, groupIndex) => (
+            <div key={group.label ?? `group-${groupIndex}`} style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+              {group.label && (
+                showLabels ? (
                   <span style={{
-                    minWidth: 18, height: 18, borderRadius: 9, padding: '0 5px', fontSize: 11, fontWeight: 700,
-                    display: 'flex', alignItems: 'center', justifyContent: 'center', background: item.badge.bg, color: '#fff',
-                  }}>{item.badge.text}</span>
-                )}
-              </NavLink>
-            )
-          })}
+                    padding: '14px 11px 4px', fontSize: 11, fontWeight: 700, letterSpacing: '0.04em',
+                    textTransform: 'uppercase', color: 'var(--color-text-muted)',
+                  }}>{group.label}</span>
+                ) : (
+                  <div style={{ height: 1, margin: '8px 8px 4px', background: 'var(--color-border)', flexShrink: 0 }} />
+                )
+              )}
+              {group.items.map(item => {
+                const Icon = item.icon
+                const rowStyle = {
+                  display: 'flex', alignItems: 'center', gap: 11, height: narrow ? 44 : 38, padding: '0 11px',
+                  borderRadius: 9, textDecoration: 'none', flexShrink: 0, fontSize: 13,
+                } as const
+                const content = (
+                  <>
+                    <span style={{ display: 'flex', flexShrink: 0 }}><Icon size={17} /></span>
+                    {showLabels && <span style={{ flex: 1, textAlign: 'left', whiteSpace: 'nowrap', overflow: 'hidden' }}>{item.label}</span>}
+                    {showLabels && item.badge && (
+                      <span style={{
+                        minWidth: 18, height: 18, borderRadius: 9, padding: '0 5px', fontSize: 11, fontWeight: 700,
+                        display: 'flex', alignItems: 'center', justifyContent: 'center', background: item.badge.bg, color: '#fff',
+                      }}>{item.badge.text}</span>
+                    )}
+                  </>
+                )
+                if (item.disabled) {
+                  return (
+                    <span key={item.to} aria-disabled="true" title={`${item.label}: belum tersedia di versi web`} style={{
+                      ...rowStyle, cursor: 'not-allowed', opacity: 0.5, color: 'var(--color-text-secondary)', fontWeight: 500,
+                    }}>{content}</span>
+                  )
+                }
+                return (
+                  <NavLink key={item.to} to={item.to} title={item.label} style={({ isActive }) => ({
+                    ...rowStyle, cursor: 'pointer',
+                    background: isActive ? 'var(--color-primary-subtle)' : 'transparent',
+                    color: isActive ? 'var(--color-primary-text)' : 'var(--color-text-secondary)',
+                    fontWeight: isActive ? 600 : 500,
+                  })}>{content}</NavLink>
+                )
+              })}
+            </div>
+          ))}
         </nav>
 
         <div style={{ borderTop: '1px solid var(--color-border)', padding: '12px 10px', flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 4px' }}>
             <div style={{ width: 34, height: 34, borderRadius: '50%', background: 'var(--color-primary-subtle)', color: 'var(--color-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700, flexShrink: 0 }}>{initials}</div>
             {showLabels && (
-              <div style={{ flex: 1, minWidth: 0, fontSize: 13, fontWeight: 600, color: 'var(--color-text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{displayName}</div>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{displayName}</div>
+                {activeBrand && (
+                  <div style={{ display: 'flex', gap: 5, marginTop: 3 }}>
+                    <span style={{ fontSize: 10, fontWeight: 600, padding: '2px 7px', borderRadius: 6, background: ws?.subtle ?? 'var(--color-surface-alt)', color: ws?.solid ?? 'var(--color-text-secondary)' }}>{BRAND_LABELS[activeBrand]}</span>
+                  </div>
+                )}
+              </div>
             )}
           </div>
           <div style={{ display: 'flex', flexDirection: showLabels ? 'row' : 'column', gap: 6 }}>

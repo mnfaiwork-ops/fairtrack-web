@@ -34,7 +34,10 @@ class UserController extends Controller
             'display_name' => ['nullable', 'string', 'max:100'],
             'role' => ['required', Rule::in($actor->creatableRoles())],
             'password' => ['required', 'string', 'min:8'],
+            // Satu CS memegang satu brand penuh (keputusan Fai 26 Nov 2026); admin tetap lintas brand.
+            'brand_scope' => ['nullable', 'required_if:role,cs', Rule::in(['amura', 'reglow'])],
         ], [
+            'brand_scope.required_if' => 'Pilih brand untuk akun CS.',
             'username.regex' => 'Username 3–30 karakter: huruf kecil, angka, titik, strip, garis bawah.',
             'username.unique' => 'Username sudah dipakai.',
             'role.in' => 'Kamu tidak boleh membuat akun dengan role ini.',
@@ -44,6 +47,7 @@ class UserController extends Controller
             'username' => $data['username'],
             'display_name' => $data['display_name'] ?? null,
             'role' => $data['role'],
+            'brand_scope' => $data['role'] === 'cs' ? $data['brand_scope'] : null,
             'password_hash' => Hash::make($data['password']),
             'is_active' => true,
             'must_change_password' => true,

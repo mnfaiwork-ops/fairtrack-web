@@ -23,6 +23,10 @@ class PreferenceController extends Controller
     {
         abort_unless(isset(self::KEYS[$key]), 404);
 
+        if ($key === 'active_brand' && ($scope = $this->csBrand($request))) {
+            return response()->json(['key' => $key, 'value' => $scope]);
+        }
+
         $value = DB::table('user_preferences')->where('user_id', $request->user()->id)->where('key', $key)->value('value');
 
         return response()->json(['key' => $key, 'value' => $value]);
@@ -32,6 +36,9 @@ class PreferenceController extends Controller
     {
         abort_unless(isset(self::KEYS[$key]), 404);
         $data = $request->validate(['value' => self::KEYS[$key]]);
+        if ($key === 'active_brand' && ($scope = $this->csBrand($request)) && ($data['value'] ?? null) !== $scope) {
+            return response()->json(['error' => 'Akun CS hanya untuk brand '.ucfirst($scope)], 422);
+        }
 
         DB::table('user_preferences')->upsert(
             [['user_id' => $request->user()->id, 'key' => $key, 'value' => $data['value'] ?? null]],
@@ -40,5 +47,13 @@ class PreferenceController extends Controller
         );
 
         return response()->json(['key' => $key, 'value' => $data['value'] ?? null]);
+    }
+
+    /** Brand tetap akun CS (users.brand_scope); CS tidak bisa pindah workspace. */
+    private function csBrand(Request $request): ?string
+    {
+        $user = $request->user();
+
+        return $user->role === 'cs' ? $user->brand_scope : null;
     }
 }

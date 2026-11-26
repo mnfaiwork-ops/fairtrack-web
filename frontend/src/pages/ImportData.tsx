@@ -15,6 +15,8 @@ import { subscribeActiveBrand, getActiveBrand } from '../lib/brandStore'
 import { cardStyle, primaryBtnStyle, ghostBtnStyle, infoBoxStyle } from '../lib/styles'
 
 const TABS = ['Warehouse', 'Everpro', 'Import .db dari CS'] as const
+// Web: order masuk lewat sinkron Soscom dan CS input langsung di server, jadi kedua tab ini dinonaktifkan sementara.
+const WEB_DISABLED_TABS: readonly string[] = ['Warehouse', 'Import .db dari CS']
 type Tab = typeof TABS[number]
 
 interface HistoryRow {
@@ -391,7 +393,7 @@ function StatCard({ label, value, color }: { label: string, value: number, color
 }
 
 export default function ImportData() {
-  const [tab, setTab] = useState<Tab>('Warehouse')
+  const [tab, setTab] = useState<Tab>('Everpro')
   const [history, setHistory] = useState<HistoryRow[]>([])
   const [deletingKey, setDeletingKey] = useState<string | null>(null)
   const activeBrand = useSyncExternalStore(subscribeActiveBrand, getActiveBrand)
@@ -426,19 +428,23 @@ export default function ImportData() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--color-border)' }}>
-        {TABS.map(t => (
-          <button key={t} onClick={() => setTab(t)} style={{
-            border: 'none', background: 'transparent', cursor: 'pointer', fontFamily: 'inherit',
-            padding: '10px 16px', fontSize: 13, fontWeight: 600,
-            color: tab === t ? 'var(--color-primary)' : 'var(--color-text-secondary)',
-            borderBottom: tab === t ? '2px solid var(--color-primary)' : '2px solid transparent',
-          }}>{t}</button>
-        ))}
+        {TABS.map(t => {
+          const disabled = WEB_DISABLED_TABS.includes(t)
+          return (
+            <button key={t} onClick={() => setTab(t)} disabled={disabled}
+              title={disabled ? 'Belum tersedia di versi web' : undefined} style={{
+              border: 'none', background: 'transparent', cursor: disabled ? 'not-allowed' : 'pointer', fontFamily: 'inherit',
+              padding: '10px 16px', fontSize: 13, fontWeight: 600, opacity: disabled ? 0.5 : 1,
+              color: tab === t ? 'var(--color-primary)' : 'var(--color-text-secondary)',
+              borderBottom: tab === t ? '2px solid var(--color-primary)' : '2px solid transparent',
+            }}>{t}</button>
+          )
+        })}
       </div>
 
-      {tab === 'Warehouse' && <WarehouseTab />}
+      {tab === 'Warehouse' && !WEB_DISABLED_TABS.includes(tab) && <WarehouseTab />}
       {tab === 'Everpro' && <EverproTab onImported={refreshHistory} />}
-      {tab === 'Import .db dari CS' && <DbImportTab onImported={refreshHistory} />}
+      {tab === 'Import .db dari CS' && !WEB_DISABLED_TABS.includes(tab) && <DbImportTab onImported={refreshHistory} />}
 
       <div style={{ ...cardStyle, padding: 16 }}>
         <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-primary)', marginBottom: 12 }}>Riwayat Import</div>

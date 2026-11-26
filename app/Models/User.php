@@ -93,6 +93,7 @@ class User extends Authenticatable
             'username' => $this->username,
             'display_name' => $this->display_name,
             'role' => $this->role,
+            'brand_scope' => $this->brand_scope,
             'is_active' => $this->is_active,
             'must_change_password' => $this->must_change_password,
             'last_login_at' => $this->last_login_at?->toIso8601String(),
