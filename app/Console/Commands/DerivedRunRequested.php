@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Lead\QueryCache;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
@@ -49,6 +50,7 @@ class DerivedRunRequested extends Command
         $code = Artisan::call('fairtrack:derived-refresh', ['--only' => implode(',', $parts)]);
         $output = trim(Artisan::output());
         $this->line($output);
+        QueryCache::invalidate();
 
         $status = self::status();
         self::save([

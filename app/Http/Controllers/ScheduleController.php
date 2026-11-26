@@ -24,8 +24,8 @@ class ScheduleController extends Controller
     public function index(Request $request, string $table): JsonResponse
     {
         $filters = $this->filters($request);
-        [$cte, $bindings] = $this->deduped($request->user(), $table, $filters);
         [$where, $whereBindings] = $this->outerWhere($table, $filters, $filters['stage'] ?? null);
+        [$cte, $bindings] = $this->deduped($request->user(), $table, $filters, $where, $whereBindings);
         $organic = $table === 'follow_ups' ? 't.last_organic_contact' : 'NULL';
         $wib = fn (string $col) => "to_char({$col} AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI:SS')";
 
@@ -79,8 +79,8 @@ class ScheduleController extends Controller
     public function counts(Request $request, string $table): JsonResponse
     {
         $filters = $this->filters($request);
-        [$cte, $bindings] = $this->deduped($request->user(), $table, $filters);
         [$where, $whereBindings] = $this->outerWhere($table, $filters, self::READONLY_STAGE, forCounts: true);
+        [$cte, $bindings] = $this->deduped($request->user(), $table, $filters, $where, $whereBindings);
 
         $rows = DB::select(
             "WITH {$cte} SELECT t.stage, count(*) AS n FROM t JOIN orders o ON o.id = t.order_id WHERE {$where} GROUP BY t.stage",
@@ -199,16 +199,22 @@ class ScheduleController extends Controller
     }
 
     /** CTE `t`: satu baris per (order_id, stage) milik CS, sudah > skip > belum. */
-    private function deduped(User $user, string $table, array $filters): array
+    private function deduped(User $user, string $table, array $filters, string $where, array $whereBindings): array
     {
         [$scope, $scopeBindings] = CsScope::orders($user);
+        // Prefilter: hanya pasangan (order, tahap) yang punya minimal satu baris lolos filter luar. Baris yang
+        // terpilih DISTINCT ON selalu salah satu baris pasangannya, jadi pasangan tanpa baris lolos tidak mungkin
+        // muncul di hasil. Hasil sama, tetapi dedupe tidak lagi mengurutkan seluruh riwayat jadwal CS
+        // (Onboarding Nurul: 63 rb baris jadi ratusan; uji beban 15 CS, 25 Nov 2026). Filter luar hanya
+        // memakai kolom t.*, jadi bisa dipakai ulang di subquery beralias t.
         $cte = "t AS (
           SELECT DISTINCT ON (s.order_id, s.stage) s.* FROM {$table} s JOIN orders o ON o.id = s.order_id
            WHERE {$scope} AND o.brand = ?
+             AND (s.order_id, s.stage) IN (SELECT t.order_id, t.stage FROM {$table} t WHERE {$where})
            ORDER BY s.order_id, s.stage, CASE s.status WHEN 'sudah' THEN 0 WHEN 'skip' THEN 1 ELSE 2 END, s.id DESC
         )";
 
-        return [$cte, [...$scopeBindings, $filters['brand']]];
+        return [$cte, [...$scopeBindings, $filters['brand'], ...$whereBindings]];
     }
 
     /** @return array{0:string, 1:list<mixed>} */

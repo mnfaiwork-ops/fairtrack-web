@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Lead\QueryCache;
 use App\Models\User;
 use Illuminate\Foundation\Testing\DatabaseTruncation;
 use Illuminate\Support\Facades\DB;
@@ -112,6 +113,45 @@ class LeadQueryApiTest extends TestCase
         $this->query("SELECT trim(\$1, ' '||char(9)||char(10)||char(13)) AS isi, char(72, 105) AS hi", ["\t  halo\r\n"])
             ->assertOk()
             ->assertExactJson(['rows' => [['isi' => 'halo', 'hi' => 'Hi']]]);
+    }
+
+    public function test_hari_bisnis_native_sama_dengan_versi_sqlite_compat(): void
+    {
+        // Batas 14:00 WIB (Jumat sore ke Sabtu), Sabtu sore ke Senin, Minggu ke Senin, pergantian bulan, dan NULL.
+        $times = ['2026-10-02 13:59:59', '2026-10-02 14:00:00', '2026-10-03 15:30:00', '2026-10-04 09:00:00',
+            '2026-10-04 23:59:59', '2026-10-31 14:00:00', '2026-12-31 20:00:00', null];
+        foreach ($times as $i => $t) {
+            DB::table('orders')->insert(['order_id' => 'BD'.$i, 'order_at' => $t, 'brand' => 'amura']);
+        }
+        $shifted = "date(o.order_at, CASE WHEN CAST(strftime('%H', o.order_at) AS INTEGER) >= 14 THEN '+1 day' ELSE '+0 days' END)";
+        $day = "date({$shifted}, CASE WHEN strftime('%w', {$shifted}) = '0' THEN '+1 day' ELSE '+0 days' END)";
+        // DATE( huruf besar tidak dikenali penerjemah, jadi tetap memakai fungsi sqlite_compat.
+        $compat = str_replace('date(', 'DATE(', $day);
+
+        $rows = $this->query("SELECT o.order_id, {$day} AS native, {$compat} AS compat FROM orders o ORDER BY o.order_id")->assertOk()->json('rows');
+
+        $this->assertCount(8, $rows);
+        foreach ($rows as $r) {
+            $this->assertSame($r['compat'], $r['native'], $r['order_id']);
+        }
+        $this->assertSame(['2026-10-02', '2026-10-03', '2026-10-05', '2026-10-05', '2026-10-05', '2026-11-02', '2027-01-01', null], array_column($rows, 'native'));
+    }
+
+    public function test_hasil_di_cache_dan_dibuang_setelah_request_tulis(): void
+    {
+        DB::table('orders')->insert(['order_id' => 'C1', 'brand' => 'amura']);
+        $count = fn () => $this->query('SELECT COUNT(*) AS n FROM orders WHERE brand = $1', ['amura'])->assertOk()->json('rows.0.n');
+
+        $this->assertSame(1, $count());
+        DB::table('orders')->insert(['order_id' => 'C2', 'brand' => 'amura']);
+        $this->assertSame(1, $count(), 'hasil kedua harus dari cache');
+
+        $this->actingAs($this->user('admin'))->postJson('/api/lead/cs-new-mappings', ['cs_new_name' => 'Rina', 'cs_retention_name' => 'Dilla', 'brand' => 'amura'])->assertCreated();
+        $this->assertSame(2, $count(), 'request tulis membuang cache');
+
+        DB::table('orders')->insert(['order_id' => 'C3', 'brand' => 'amura']);
+        QueryCache::invalidate();
+        $this->assertSame(3, $count());
     }
 
     public function test_tabel_akun_tidak_bisa_dibaca(): void

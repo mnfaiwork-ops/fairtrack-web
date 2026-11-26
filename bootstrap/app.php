@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\EnsurePasswordChanged;
 use App\Http\Middleware\EnsureRole;
+use App\Http\Middleware\InvalidateLeadQueryCache;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -28,6 +29,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'role' => EnsureRole::class,
             'password.changed' => EnsurePasswordChanged::class,
         ]);
+        // Request tulis apa pun (termasuk callback Everpro) membuang cache gateway Lead.
+        $middleware->append(InvalidateLeadQueryCache::class);
         // Default Laravel mengarah ke route('login') yang tidak ada (login di SPA) → 500.
         $middleware->redirectGuestsTo('/');
     })

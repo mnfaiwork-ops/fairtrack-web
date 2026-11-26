@@ -22,6 +22,7 @@ final class SqliteSql
             return [self::prepare($sql, [])[0], $params];
         }
 
+        $sql = self::nativeBusinessDay($sql);
         $out = '';
         $bound = [];
         foreach (self::tokens(self::castIntegers(self::inlineAliases($sql))) as [$kind, $text]) {
@@ -57,6 +58,26 @@ final class SqliteSql
         }
 
         return [$out, $bound];
+    }
+
+    /**
+     * BUSINESS_DAY() dari orderScopeSql.ts (tutup 14:00 WIB, Minggu ikut Senin) memanggil date()/strftime()
+     * sqlite_compat lima kali per baris; plpgsql _apply tidak bisa di-inline, jadi 324 rb order Amura butuh
+     * sekitar 5 detik. Teks persis ekspresi itu diganti padanan Postgres asli (sekitar 20x lebih cepat).
+     * Dicek 25 Nov 2026 di fairtrack_web_verify: hasil sama untuk semua baris orders.
+     * Cast ::timestamptz membuat kolom teks 'YYYY-MM-DD HH:MM:SS' dibaca sebagai jam dinding Jakarta, sama dengan _wall().
+     */
+    private static function nativeBusinessDay(string $sql): string
+    {
+        $shifted = fn (string $a, string $b) => "date\\(\\s*{$a}order_at\\s*,\\s*CASE WHEN CAST\\(strftime\\('%H',\\s*{$b}order_at\\)\\s+AS\\s+INTEGER\\)\\s*>=\\s*14\\s+THEN\\s+'\\+1 day'\\s+ELSE\\s+'\\+0 days'\\s+END\\s*\\)";
+        $pattern = '/date\(\s*'.$shifted('(?<a>(?:[A-Za-z_]\w*\.)?)', '\k<a>').'\s*,\s*CASE WHEN strftime\(\'%w\',\s*'.$shifted('\k<a>', '\k<a>')
+            ."\\)\\s*=\\s*'0'\\s+THEN\\s+'\\+1 day'\\s+ELSE\\s+'\\+0 days'\\s+END\\s*\\)/";
+
+        return preg_replace_callback($pattern, function ($m) {
+            $wall = "((({$m['a']}order_at)::timestamptz AT TIME ZONE 'Asia/Jakarta') + interval '10 hours')";
+
+            return "to_char({$wall}::date + CASE WHEN extract(isodow FROM {$wall}) = 7 THEN 1 ELSE 0 END, 'YYYY-MM-DD')";
+        }, $sql);
     }
 
     /** Satu pernyataan SELECT/WITH saja (gateway baca). */

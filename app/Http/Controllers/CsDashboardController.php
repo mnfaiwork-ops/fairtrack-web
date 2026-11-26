@@ -125,15 +125,20 @@ class CsDashboardController extends Controller
         $brand = ! empty($data['brand']) ? ' AND o.brand = ?' : '';
         $brandBinding = ! empty($data['brand']) ? [$data['brand']] : [];
         $month = "to_char(%s AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM')";
-        $cohort = "WITH first_order AS (
+        // Mulai dari order CS ini di bulan cohort (cand), baru cari order pertama pelanggan-pelanggan itu.
+        // Hasil sama dengan menghitung order pertama semua pelanggan brand lalu menyaring, tetapi tidak
+        // memindai MIN(order_at) atas seluruh order brand di setiap panggilan (uji beban 25 Nov 2026).
+        $cohort = "WITH cand AS (
+              SELECT DISTINCT o.customer_id, o.order_at FROM orders o
+               WHERE {$valid} AND o.customer_id IS NOT NULL{$brand} AND ".sprintf($month, 'o.order_at')." = ? AND {$csNew}
+            ), first_order AS (
               SELECT o.customer_id, MIN(o.order_at) AS first_at FROM orders o
-               WHERE {$valid} AND o.customer_id IS NOT NULL{$brand} GROUP BY o.customer_id
+               WHERE {$valid}{$brand} AND o.customer_id IN (SELECT customer_id FROM cand) GROUP BY o.customer_id
             ), cohort AS (
               SELECT DISTINCT fo.customer_id FROM first_order fo
-                JOIN orders o ON o.customer_id = fo.customer_id AND o.order_at = fo.first_at
-               WHERE ".sprintf($month, 'fo.first_at')." = ? AND {$valid}{$brand} AND {$csNew}
+                JOIN cand c ON c.customer_id = fo.customer_id AND c.order_at = fo.first_at
             )";
-        $bindings = [...$brandBinding, $data['cohort_month'], ...$brandBinding, ...$csNewBindings];
+        $bindings = [...$brandBinding, $data['cohort_month'], ...$csNewBindings, ...$brandBinding];
 
         $size = DB::selectOne("{$cohort} SELECT COUNT(*) AS c FROM cohort", $bindings)->c;
         $rows = DB::select(
