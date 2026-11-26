@@ -3,7 +3,7 @@ import { useLocation } from 'react-router-dom'
 import { save, open, confirm } from '@tauri-apps/plugin-dialog'
 import { copyFile, stat, remove, exists } from '@tauri-apps/plugin-fs'
 import { appConfigDir, join } from '@tauri-apps/api/path'
-import { UserCog, GitBranch, SlidersHorizontal, RefreshCw, Settings2, Plus, Download, Upload, AlertTriangle, Trash2, Loader2, DollarSign, UserX, Wand2, ArrowLeftRight, FileCheck2, MessagesSquare, Tags, TrendingUp, Target } from 'lucide-react'
+import { UserCog, GitBranch, SlidersHorizontal, RefreshCw, Settings2, Plus, Download, Upload, AlertTriangle, Trash2, Loader2, DollarSign, UserX, Wand2, ArrowLeftRight, FileCheck2, MessagesSquare, Tags, TrendingUp, Target, KeyRound } from 'lucide-react'
 import { getConfig, setConfig, logExport, getBackupHistory, getCurrentUser, getDB, closeDB, initDB } from '../lib/db'
 import {
   getDeadCustomerExcludeConfig, setDeadCustomerExcludeConfig, getDistinctDeadCustomerCategories,
@@ -33,11 +33,12 @@ import { relaunch } from '@tauri-apps/plugin-process'
 import { getVersion } from '@tauri-apps/api/app'
 import { invoke } from '@tauri-apps/api/core'
 import AccountSettings from '../components/AccountSettings'
+import TokenSettings from '../components/TokenSettings'
 import { cardStyle, primaryBtnStyle, ghostBtnStyle, inputStyle, infoBoxStyle, labelStyle } from '../lib/styles'
 
-type Tab = 'akun' | 'target_gmv' | 'mapping' | 'threshold' | 'rfm' | 'harga_sku' | 'brand' | 'update' | 'backup' | 'blast_cost' | 'btyd' | 'dead_customer' | 'transfer' | 'kirimdev'
+type Tab = 'akun' | 'tokens' | 'target_gmv' | 'mapping' | 'threshold' | 'rfm' | 'harga_sku' | 'brand' | 'update' | 'backup' | 'blast_cost' | 'btyd' | 'dead_customer' | 'transfer' | 'kirimdev'
 
-const TABS: { id: Tab, label: string, icon: typeof GitBranch }[] = [
+const TABS: { id: Tab, label: string, icon: typeof GitBranch, ownerOnly?: boolean }[] = [
   { id: 'mapping', label: 'Mapping CS New', icon: GitBranch },
   { id: 'threshold', label: 'Threshold Deteksi', icon: SlidersHorizontal },
   { id: 'rfm', label: 'Data & RFM', icon: RefreshCw },
@@ -49,18 +50,21 @@ const TABS: { id: Tab, label: string, icon: typeof GitBranch }[] = [
   { id: 'brand', label: 'Brand', icon: Settings2 },
   { id: 'kirimdev', label: 'Kirimdev', icon: MessagesSquare },
   { id: 'akun', label: 'Akun', icon: UserCog },
+  { id: 'tokens', label: 'Token API & MCP', icon: KeyRound, ownerOnly: true },
   // Web: Transfer Laporan, App Update, dan Backup & Restore hanya berlaku untuk file DB di desktop.
 ]
 
 export default function Pengaturan() {
+  const isOwner = getCurrentUser()?.role === 'owner'
+  const visibleTabs = TABS.filter(t => !t.ownerOnly || isOwner)
   const location = useLocation()
   const requested = (location.state as { tab?: string } | null)?.tab
-  const [tab, setTab] = useState<Tab>(TABS.some(t => t.id === requested) ? requested as Tab : 'mapping')
+  const [tab, setTab] = useState<Tab>(visibleTabs.some(t => t.id === requested) ? requested as Tab : 'mapping')
 
   return (
     <div style={{ display: 'flex', gap: 18, alignItems: 'flex-start' }}>
       <div style={{ width: 210, flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
-        {TABS.map(t => {
+        {visibleTabs.map(t => {
           const Icon = t.icon
           const active = tab === t.id
           return (
@@ -88,6 +92,7 @@ export default function Pengaturan() {
         {tab === 'brand' && <TabBrand />}
         {tab === 'kirimdev' && <KirimdevSettings />}
         {tab === 'akun' && <AccountSettings />}
+        {tab === 'tokens' && isOwner && <TokenSettings />}
         {tab === 'update' && <TabUpdate />}
         {tab === 'transfer' && <TabTransfer />}
         {tab === 'backup' && <TabBackup />}

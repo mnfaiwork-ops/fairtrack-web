@@ -17,6 +17,7 @@ use App\Http\Controllers\LeadQueryController;
 use App\Http\Controllers\LeadSettingsController;
 use App\Http\Controllers\LeadShellController;
 use App\Http\Controllers\LeadWriteController;
+use App\Http\Controllers\OwnerTokenController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\PreferenceController;
 use App\Http\Controllers\ReturnAlertController;
@@ -44,6 +45,7 @@ Route::pattern('list', '[0-9]+');
 Route::pattern('import', '[0-9]+');
 Route::pattern('segment', '[0-9]+');
 Route::pattern('todoCustomer', '[0-9]+');
+Route::pattern('token', '[0-9]+');
 
 Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:login');
 
@@ -191,4 +193,11 @@ Route::middleware(['role:admin', 'password.changed'])->group(function () {
     Route::put('/config/{key}', [ConfigController::class, 'update']);
 });
 
-Route::middleware(['role:owner', 'password.changed'])->delete('/lead/unassigned', [LeadSettingsController::class, 'unassignedDelete']);
+Route::middleware(['role:owner', 'password.changed'])->group(function () {
+    Route::delete('/lead/unassigned', [LeadSettingsController::class, 'unassignedDelete']);
+    Route::get('/owner/tokens', [OwnerTokenController::class, 'index']);
+    Route::post('/owner/tokens/api', [OwnerTokenController::class, 'storeApi']);
+    Route::post('/owner/tokens/api/{token}/revoke', [OwnerTokenController::class, 'revokeApi']);
+    Route::post('/owner/tokens/mcp', [OwnerTokenController::class, 'storeMcp']);
+    Route::post('/owner/tokens/mcp/{token}/revoke', [OwnerTokenController::class, 'revokeMcp']);
+});
