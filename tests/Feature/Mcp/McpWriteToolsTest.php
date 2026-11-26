@@ -223,4 +223,13 @@ class McpWriteToolsTest extends TestCase
         $this->assertSame(2, $nurul['linked_orders_90d']);
         $this->assertArrayNotHasKey('password_hash', $nurul);
     }
+
+    public function test_log_audit_gagal_ditulis_tidak_menggagalkan_tool(): void
+    {
+        $admin = $this->makeUser('lead1', 'admin');
+        \Illuminate\Support\Facades\Log::shouldReceive('channel')->with('mcp')->andThrow(new \UnexpectedValueException('log tidak bisa dibuka'));
+
+        $res = $this->callTool($admin, ListAccountsTool::class, []);
+        $this->assertArrayHasKey('accounts', $res);
+    }
 }

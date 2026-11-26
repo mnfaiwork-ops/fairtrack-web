@@ -161,7 +161,11 @@ Setelah mengubah nginx: `sudo nginx -t && sudo systemctl reload nginx`.
 ```bash
 sudo chown -R "$APP_USER":"$APP_USER" storage bootstrap/cache
 sudo find storage bootstrap/cache -type d -exec chmod 775 {} \;
+# Tidak boleh ada file milik root di storage (hasil harus kosong)
+sudo find storage bootstrap/cache -not -user "$APP_USER" | head
 ```
+
+Jangan menjalankan `php artisan` sebagai root, termasuk di cron. Artisan yang jalan sebagai root membuat file log harian (`storage/logs/laravel-*.log`, `storage/logs/mcp-*.log`) milik root, lalu web dan MCP gagal menulis log. Gejalanya: semua tool MCP menjawab "An internal server error occurred." sementara `tools/list` tetap jalan. Perbaikannya perintah `chown` di atas, lalu pastikan cron `schedule:run` terpasang di crontab `$APP_USER`, bukan di crontab root.
 
 ## 7. Rollback
 
