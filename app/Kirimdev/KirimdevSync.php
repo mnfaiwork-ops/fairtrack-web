@@ -8,8 +8,9 @@ use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
- * Sinkron Kirimdev di server, padanan kirimdevSync.ts FT Lead untuk nomor (accounts), broadcast, dan
- * penerimanya. Pesan, percakapan, dan template chat belum dipindah (lihat kartu T08).
+ * Sinkron Kirimdev di server, padanan kirimdevSync.ts FT Lead untuk nomor (accounts), broadcast, penerimanya,
+ * dan template per nomor (Lead 1.23.0). Pesan dan percakapan chat belum dipindah (lihat kartu T08), jadi
+ * match_key template tidak dihitung di sini.
  */
 class KirimdevSync
 {
@@ -40,6 +41,8 @@ class KirimdevSync
         try {
             $result['accounts'] = $this->syncAccounts($brand, $client);
             [$result['broadcasts'], $result['recipients']] = $this->syncBroadcasts($brand, $client, $since);
+            // Template sesudah broadcast: gagal di satu nomor tidak membatalkan sinkron broadcast.
+            $this->syncTemplates($brand, $client);
         } catch (Throwable $e) {
             // Pesan dari API atau "Kirimdev HTTP nnn"; key tidak pernah ada di dalamnya.
             $result['error'] = mb_substr($e->getMessage(), 0, 300);
@@ -61,6 +64,68 @@ class KirimdevSync
         $words = array_filter(preg_split('/\s+/', (string) $name) ?: [], fn ($w) => $w !== '' && ! preg_match('/^(cs|amura|reglow|beauty|consultan|consultant)$/i', $w));
 
         return $words ? implode(' ', $words) : (string) $name;
+    }
+
+    /**
+     * Tombol Refresh di tab Template: hanya template nomor-nomor brand ini, jauh lebih cepat dari sinkron penuh.
+     *
+     * @return array{templates:int, errors:list<string>}
+     */
+    public function refreshTemplates(string $brand): array
+    {
+        $key = (string) config("services.kirimdev.{$brand}");
+        if ($key === '') {
+            return ['templates' => 0, 'errors' => ['Belum ada API key Kirimdev untuk brand ini.']];
+        }
+
+        return $this->syncTemplates($brand, new KirimdevClient($key));
+    }
+
+    /** @return array{templates:int, errors:list<string>} */
+    private function syncTemplates(string $brand, KirimdevClient $client): array
+    {
+        $count = 0;
+        $errors = [];
+        $accounts = DB::table('kirimdev_accounts')->where('brand', $brand)->get(['phone_number_id', 'cs_name']);
+        foreach ($accounts as $a) {
+            try {
+                foreach ($client->templates($a->phone_number_id) as $page) {
+                    $count += $this->upsertTemplates($brand, $a->phone_number_id, $page);
+                }
+            } catch (Throwable $e) {
+                $errors[] = ($a->cs_name ?: $a->phone_number_id).': '.mb_substr($e->getMessage(), 0, 200);
+            }
+        }
+
+        return ['templates' => $count, 'errors' => $errors];
+    }
+
+    /** variables dan submitted_from_ft milik FT (isi form); sinkron tidak menimpanya. */
+    private function upsertTemplates(string $brand, string $phoneNumberId, array $page): int
+    {
+        $syncedAt = now()->toIso8601String();
+        $n = 0;
+        foreach ($page as $t) {
+            if (empty($t['name'])) {
+                continue;
+            }
+            DB::statement(
+                'INSERT INTO kirimdev_templates (phone_number_id, name, language, brand, status, category, content, created_at, id, components, updated_at)
+                 VALUES (?,?,?,?,?,?,?,?,?,?,?)
+                 ON CONFLICT (phone_number_id, name, language) DO UPDATE SET
+                   brand=excluded.brand, status=excluded.status, category=excluded.category, content=excluded.content,
+                   created_at=excluded.created_at, id=COALESCE(excluded.id, kirimdev_templates.id),
+                   components=COALESCE(excluded.components, kirimdev_templates.components), updated_at=excluded.updated_at',
+                [
+                    $phoneNumberId, $t['name'], $t['language'] ?? 'id', $brand, $t['status'] ?? null, $t['category'] ?? null,
+                    $t['content'] ?? null, $t['created_at'] ?? null, $t['id'] ?? null,
+                    is_array($t['components'] ?? null) ? json_encode($t['components']) : null, $t['updated_at'] ?? $syncedAt,
+                ],
+            );
+            $n++;
+        }
+
+        return $n;
     }
 
     private function syncAccounts(string $brand, KirimdevClient $client): int

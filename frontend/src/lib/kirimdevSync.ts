@@ -60,3 +60,15 @@ export async function syncKirimdev(): Promise<void> {
   listeners.forEach(l => l())
   schedule()
 }
+
+/**
+ * Kirimdev › Template › Refresh: server menarik ulang template nomor-nomor brand ini saja
+ * (padanan syncBrandTemplates Lead 1.23.0). Kembali dengan jumlah template dan error per nomor.
+ */
+export async function syncBrandTemplates(brand: Brand): Promise<{ templates: number, errors: string[] }> {
+  try {
+    return await api.post<{ templates: number, errors: string[] }>('/lead/kirimdev/templates/refresh', { brand })
+  } catch (e) {
+    return { templates: 0, errors: [e instanceof Error ? e.message : String(e)] }
+  }
+}

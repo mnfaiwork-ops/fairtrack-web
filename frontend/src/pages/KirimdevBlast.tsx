@@ -16,35 +16,25 @@ import Select from '../components/Select'
 import DatePicker from '../components/DatePicker'
 import Pager, { pageSlice } from '../components/Pager'
 import KirimdevReadStatusPanel from '../components/KirimdevReadStatusPanel'
-import { Skeleton, SkeletonTableRows } from '../components/Skeleton'
+import { SkeletonTableRows } from '../components/Skeleton'
+import StatCard from '../components/StatCard'
+import KirimdevTemplateManager from '../components/KirimdevTemplateManager'
+import { countPendingTemplates } from '../lib/kirimdevTemplateQueries'
 import { cardStyle, inputStyle, ghostBtnStyle } from '../lib/styles'
 
 // Same attribution window the Dashboard uses for Everpro ROAS, so the two numbers are comparable.
 const ROAS_WINDOW_DAYS = 14
 
-type Mode = 'semua' | 'status-baca' | 'belum-closing'
+type Mode = 'semua' | 'status-baca' | 'belum-closing' | 'template'
 const MODES: { id: Mode, label: string }[] = [
   { id: 'semua', label: 'Semua Blast' },
   { id: 'status-baca', label: 'Status Baca' },
   { id: 'belum-closing', label: 'Belum Closing' },
+  { id: 'template', label: 'Template' },
 ]
 
 const rupiah = (n: number) => new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n)
 const today = () => new Date().toLocaleDateString('sv-SE')
-
-function StatCard({ label, value, sub, loading }: { label: string, value: string, sub?: string, loading?: boolean }) {
-  return (
-    <div style={{ ...cardStyle, padding: 16 }}>
-      <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.05em', textTransform: 'uppercase', color: 'var(--color-text-secondary)', marginBottom: 6 }}>{label}</div>
-      {loading ? <Skeleton style={{ width: 64, height: 24 }} /> : (
-        <>
-          <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--color-text-primary)' }}>{value}</div>
-          {sub && <div style={{ fontSize: 11, color: 'var(--color-text-muted)', marginTop: 4 }}>{sub}</div>}
-        </>
-      )}
-    </div>
-  )
-}
 
 async function exportSheet(rows: Record<string, unknown>[], sheet: string, file: string) {
   const wb = XLSX.utils.book_new()
@@ -324,10 +314,16 @@ export default function KirimdevBlast() {
   const sync = useSyncExternalStore(subscribeKirimdevSync, getKirimdevSyncStatus)
   const [mode, setMode] = useState<Mode>('semua')
   const [csOptions, setCsOptions] = useState<KirimdevCsOption[]>([])
+  const [pendingTemplates, setPendingTemplates] = useState(0)
+  const [templateVersion, setTemplateVersion] = useState(0)
 
   useEffect(() => {
     if (activeBrand) getKirimdevCsOptions(activeBrand).then(setCsOptions)
   }, [activeBrand, sync.lastFinishedAt])
+
+  useEffect(() => {
+    if (activeBrand) countPendingTemplates(activeBrand).then(setPendingTemplates).catch(() => setPendingTemplates(0))
+  }, [activeBrand, sync.lastFinishedAt, templateVersion])
 
   if (!activeBrand) return null
 
@@ -340,12 +336,21 @@ export default function KirimdevBlast() {
             padding: '10px 16px', fontSize: 13, fontWeight: 600,
             color: mode === m.id ? 'var(--color-primary)' : 'var(--color-text-secondary)',
             borderBottom: mode === m.id ? '2px solid var(--color-primary)' : '2px solid transparent',
-          }}>{m.label}</button>
+            display: 'flex', alignItems: 'center', gap: 6,
+          }}>
+            {m.label}
+            {m.id === 'template' && pendingTemplates > 0 && (
+              <span style={{ padding: '1px 7px', borderRadius: 999, fontSize: 11, fontWeight: 700, background: 'var(--color-stock-low-subtle)', color: 'var(--color-stock-low)' }}>
+                {pendingTemplates} pending
+              </span>
+            )}
+          </button>
         ))}
       </div>
       {mode === 'semua' && <SemuaBlast brand={activeBrand} csOptions={csOptions} syncKey={sync.lastFinishedAt} />}
       {mode === 'status-baca' && <KirimdevReadStatusPanel brand={activeBrand} refreshKey={sync.lastFinishedAt} />}
       {mode === 'belum-closing' && <BelumClosing brand={activeBrand} csOptions={csOptions} syncKey={sync.lastFinishedAt} />}
+      {mode === 'template' && <KirimdevTemplateManager brand={activeBrand} syncKey={sync.lastFinishedAt} onChanged={() => setTemplateVersion(v => v + 1)} />}
     </div>
   )
 }
