@@ -78,6 +78,7 @@ class FairtrackSchemaTest extends TestCase
             'follow_ups->users',
             'follow_ups->users',
             'image_pdf_presets->users',
+            'mcp_tokens->users',
             'message_templates->users',
             'onboarding->users',
             'onboarding->users',

@@ -61,6 +61,15 @@ return [
             'replace_placeholders' => true,
         ],
 
+        // Audit MCP server: transport, user/token, tool, argumen ringkas, durasi, baris/error.
+        'mcp' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/mcp.log'),
+            'level' => 'info',
+            'days' => 30,
+            'replace_placeholders' => true,
+        ],
+
         'stack' => [
             'driver' => 'stack',
             'channels' => explode(',', (string) env('LOG_STACK', 'single')),
