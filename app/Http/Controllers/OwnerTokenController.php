@@ -112,6 +112,15 @@ class OwnerTokenController extends Controller
         $days = (int) ($data['days'] ?? 90);
         $expiresAt = $days > 0 ? now()->addDays($days) : null;
         $abilities = $data['abilities'] ?? [McpToken::ABILITY_READ];
+        abort_if(
+            in_array(McpToken::ABILITY_WRITE, $abilities, true) && $target->role !== 'owner',
+            422,
+            'Izin tulis MCP hanya untuk akun owner'
+        );
+        // Endpoint /mcp selalu meminta mcp:read, jadi token tulis ikut membawa izin baca.
+        if (in_array(McpToken::ABILITY_WRITE, $abilities, true)) {
+            $abilities = array_values(array_unique([...$abilities, McpToken::ABILITY_READ]));
+        }
 
         [$token, $plain] = McpToken::issue($target, $data['name'], $abilities, $expiresAt);
         $token->load('user:id,username,display_name,role');

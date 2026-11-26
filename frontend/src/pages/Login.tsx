@@ -57,6 +57,7 @@ export default function Login({ onLogin }: { onLogin: () => void }) {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
+  const [remember, setRemember] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
@@ -67,7 +68,7 @@ export default function Login({ onLogin }: { onLogin: () => void }) {
     if (!username.trim() || !password) { setError('Isi username dan password.'); return }
     setSubmitting(true)
     try {
-      const result = await leadLogin(username.trim(), password)
+      const result = await leadLogin(username.trim(), password, remember)
       if (!result) { setError('Username atau password salah.'); return }
       await setSession(username.trim())
       onLogin()
@@ -119,6 +120,11 @@ export default function Login({ onLogin }: { onLogin: () => void }) {
               </button>
             </div>
           </div>
+
+          <label className="login-remember">
+            <input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} />
+            Ingat saya di perangkat ini (7 hari)
+          </label>
 
           <button type="submit" className="login-submit" disabled={submitting}>
             {submitting ? 'Memeriksa...' : 'Masuk'}

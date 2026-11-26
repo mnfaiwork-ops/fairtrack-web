@@ -57,6 +57,15 @@ class McpTokenCreate extends Command
             }
         }
 
+        if (in_array(McpToken::ABILITY_WRITE, $abilities, true) && $user->role !== 'owner') {
+            $this->error('Izin mcp:write hanya untuk akun owner.');
+
+            return self::FAILURE;
+        }
+        if (in_array(McpToken::ABILITY_WRITE, $abilities, true)) {
+            $abilities = array_values(array_unique([...$abilities, McpToken::ABILITY_READ]));
+        }
+
         $days = (int) $this->option('days');
         $expiresAt = $days > 0 ? now()->addDays($days) : null;
 

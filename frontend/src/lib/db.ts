@@ -744,9 +744,9 @@ export async function setConfig(key: string, value: string): Promise<void> {
 }
 
 /** Login ke server (password dikirim apa adanya lewat HTTPS; hash bcrypt di server). */
-export async function leadLogin(username: string, password: string): Promise<{ id: number, display_name: string | null } | null> {
+export async function leadLogin(username: string, password: string, remember = false): Promise<{ id: number, display_name: string | null } | null> {
   try {
-    currentUser = (await api.post<{ user: WebUser }>('/auth/login', { username, password })).user
+    currentUser = (await api.post<{ user: WebUser }>('/auth/login', { username, password, remember })).user
     return currentUser
   } catch (e) {
     if (e instanceof ApiError && e.status === 422) return null

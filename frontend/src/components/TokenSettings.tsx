@@ -80,6 +80,7 @@ export default function TokenSettings() {
   const [mcpUserId, setMcpUserId] = useState<string>('')
   const [mcpName, setMcpName] = useState('')
   const [mcpDays, setMcpDays] = useState('90')
+  const [mcpWrite, setMcpWrite] = useState(false)
   const [creatingMcp, setCreatingMcp] = useState(false)
 
   async function load() {
@@ -144,6 +145,8 @@ export default function TokenSettings() {
     }
   }
 
+  const mcpOwnerSelected = users.find(u => String(u.id) === mcpUserId)?.role === 'owner'
+
   async function handleCreateMcp() {
     setError(null)
     setIssued(null)
@@ -153,11 +156,12 @@ export default function TokenSettings() {
       const res = await api.post<{ token: McpTokenRow, plain_token: string }>('/owner/tokens/mcp', {
         user_id: Number(mcpUserId),
         name: mcpName.trim(),
-        abilities: ['mcp:read'],
+        abilities: mcpWrite && mcpOwnerSelected ? ['mcp:read', 'mcp:write'] : ['mcp:read'],
         days: Number(mcpDays) >= 0 ? Number(mcpDays) : 90,
       })
       setIssued({ kind: 'MCP', name: res.token.name, plain: res.plain_token })
       setMcpName('')
+      setMcpWrite(false)
       await load()
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -342,7 +346,7 @@ export default function TokenSettings() {
       <div style={{ ...cardStyle, padding: 24 }}>
         <h2 style={{ fontSize: 16, fontWeight: 600, color: 'var(--color-text-primary)', margin: '0 0 4px' }}>Token MCP Server (/mcp)</h2>
         <p style={{ fontSize: 12, color: 'var(--color-text-muted)', margin: '0 0 16px' }}>
-          Dipakai untuk menghubungkan Antigravity, Claude Code, atau OpenCode ke FairTrack MCP Server (read-only) via HTTP.
+          Dipakai untuk menghubungkan Antigravity, Claude Code, atau OpenCode ke FairTrack MCP Server via HTTP. Token biasa hanya bisa baca. Izin tulis (isi harga SKU, target, pasangan CS, alias, buat dan reset akun) hanya untuk akun owner.
         </p>
 
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
@@ -362,6 +366,12 @@ export default function TokenSettings() {
             <label style={labelStyle}>Berlaku (hari)</label>
             <input type="number" min={0} max={3650} value={mcpDays} onChange={e => setMcpDays(e.target.value)} style={inputStyle} title="0 = tanpa kedaluwarsa" />
           </div>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 40, fontSize: 13, color: mcpOwnerSelected ? 'var(--color-text-primary)' : 'var(--color-text-muted)', cursor: mcpOwnerSelected ? 'pointer' : 'not-allowed' }}
+            title={mcpOwnerSelected ? undefined : 'Pilih akun owner untuk memberi izin tulis'}>
+            <input type="checkbox" checked={mcpWrite && mcpOwnerSelected} disabled={!mcpOwnerSelected}
+              onChange={e => setMcpWrite(e.target.checked)} style={{ width: 18, height: 18, margin: 0, accentColor: 'var(--color-primary)' }} />
+            Izin tulis (setup)
+          </label>
           <button onClick={handleCreateMcp} disabled={creatingMcp || !mcpUserId || !mcpName.trim()} style={primaryBtnStyle}>
             {creatingMcp ? <Loader2 size={15} className="animate-spin" /> : <Plus size={15} />} Buat Token MCP
           </button>

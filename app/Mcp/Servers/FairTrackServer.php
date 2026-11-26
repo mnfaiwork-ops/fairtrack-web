@@ -10,16 +10,23 @@ use App\Mcp\Tools\Read\GetRfmCltvSummaryTool;
 use App\Mcp\Tools\Read\GetStockSnapshotTool;
 use App\Mcp\Tools\Read\GetSyncAndBroadcastStatusTool;
 use App\Mcp\Tools\Read\GetUnassignedOrdersTool;
+use App\Mcp\Tools\Read\ListAccountsTool;
 use App\Mcp\Tools\Read\QueryLeadReadonlyTool;
+use App\Mcp\Tools\Write\CreateAccountsTool;
+use App\Mcp\Tools\Write\ManageCsAliasTool;
+use App\Mcp\Tools\Write\ManageCsPairsTool;
+use App\Mcp\Tools\Write\ResetAccountPasswordsTool;
+use App\Mcp\Tools\Write\SetSkuPricesTool;
+use App\Mcp\Tools\Write\SetTargetsTool;
 use Laravel\Mcp\Server;
 use Laravel\Mcp\Server\Attributes\Instructions;
 use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Attributes\Version;
 
 #[Name('FairTrack Web')]
-#[Version('1.0.0')]
+#[Version('1.1.0')]
 #[Instructions(<<<'MARKDOWN'
-    FairTrack Web MCP Server (Fase 1 — Read-Only) untuk Owner dan CRM Lead.
+    FairTrack Web MCP Server untuk Owner dan CRM Lead. Tool baca untuk owner/admin; tool tulis (setup) hanya untuk owner dengan token mcp:write.
 
     Aturan bisnis FairTrack:
     - Brand: `amura` dan `reglow`.
@@ -27,11 +34,22 @@ use Laravel\Mcp\Server\Attributes\Version;
     - Hari bisnis berakhir pukul 14.00 WIB; order setelah 14.00 masuk hari berikutnya, dan Minggu pindah ke Senin.
     - Order sah: bukan batal dan bukan retur.
     - GMV Finance: order batal bernilai 0, order retur tetap dihitung.
-    - Semua tool berjalan baca-saja melalui role PostgreSQL `fairtrack_lead_ro`.
+    - Tool baca (get_*, query_lead_readonly) berjalan lewat role PostgreSQL `fairtrack_lead_ro` (read-only).
     - Gunakan tool terstruktur terlebih dahulu sebelum memakai `query_lead_readonly`.
+
+    Tool tulis (set_sku_prices, set_targets, manage_cs_pairs, manage_cs_alias, create_accounts, reset_account_passwords):
+    - Selalu panggil dulu tanpa apply (pratinjau), tunjukkan perubahan dan peringatan ke pengguna, lalu panggil lagi
+      dengan apply=true hanya setelah pengguna menyetujui pratinjau itu.
+    - Akun CS terhubung ke datanya lewat nama: display_name akun = nama CS retensi di order (tanpa beda huruf/spasi),
+      ditambah alias di cs_alias. Cek list_accounts sebelum membuat akun.
+    - Password sementara dari create_accounts / reset_account_passwords hanya tampil sekali; jangan ditulis ulang
+      ke file atau pesan lain selain jawaban ke pengguna.
 MARKDOWN)]
 class FairTrackServer extends Server
 {
+    // Semua tool muat dalam satu halaman tools/list (bawaan 15); sebagian client tidak mengikuti nextCursor.
+    public int $defaultPaginationLength = 50;
+
     protected array $tools = [
         GetDashboardKpiTool::class,
         GetCsMonitorTool::class,
@@ -42,5 +60,12 @@ class FairTrackServer extends Server
         GetMomRunrateTool::class,
         GetSyncAndBroadcastStatusTool::class,
         QueryLeadReadonlyTool::class,
+        ListAccountsTool::class,
+        SetSkuPricesTool::class,
+        SetTargetsTool::class,
+        ManageCsPairsTool::class,
+        ManageCsAliasTool::class,
+        CreateAccountsTool::class,
+        ResetAccountPasswordsTool::class,
     ];
 }
