@@ -67,7 +67,7 @@ class TodoController extends Controller
                 c.last_followup_channel AS global_last_followup_channel")
             ->orderBy('c.customer_name')->orderBy('tc.id')->get();
 
-        $history = $this->productHistory($rows->pluck('customer_id')->unique()->all());
+        $history = $this->productHistory($request->user(), $rows->pluck('customer_id')->unique()->all());
         foreach ($rows as $row) {
             $row->product_history = $history[$row->customer_id] ?? null;
         }
@@ -256,14 +256,17 @@ class TodoController extends Controller
     }
 
     /** @return array<int, string> SKU unik per customer, terbaru dulu */
-    private function productHistory(array $customerIds): array
+    private function productHistory(\App\Models\User $user, array $customerIds): array
     {
+        // Hanya order milik CS ini: customer yang dipegang beberapa CS tidak boleh menampilkan SKU order CS lain.
+        [$scope, $bindings] = CsScope::orders($user);
         $result = [];
         foreach (array_chunk($customerIds, 1000) as $chunk) {
-            $rows = DB::table('orders')->whereIn('customer_id', $chunk)->whereNotNull('product_summary')
-                ->whereRaw("COALESCE(status_order, '') NOT IN ('cancelled','returned')")
-                ->whereRaw("COALESCE(status_fulfillment, '') NOT IN ('cancelled','request_cancel','request_return')")
-                ->orderByDesc('order_at')->get(['customer_id', 'product_summary']);
+            $rows = DB::table('orders as o')->whereIn('o.customer_id', $chunk)->whereNotNull('o.product_summary')
+                ->whereRaw($scope, $bindings)
+                ->whereRaw("COALESCE(o.status_order, '') NOT IN ('cancelled','returned')")
+                ->whereRaw("COALESCE(o.status_fulfillment, '') NOT IN ('cancelled','request_cancel','request_return')")
+                ->orderByDesc('o.order_at')->get(['o.customer_id', 'o.product_summary']);
             $seen = [];
             foreach ($rows as $row) {
                 foreach (explode(',', $row->product_summary) as $item) {

@@ -68,7 +68,8 @@ class AuthenticateApiToken
 
         // Kunci brand jika token dibatasi ke satu brand tertentu.
         if ($token->brand_scope !== null) {
-            $reqBrand = $request->query('brand');
+            // input() membaca body JSON juga: controller membaca brand lewat input(), jadi cek di sumber yang sama.
+            $reqBrand = $request->input('brand');
             if (is_string($reqBrand) && $reqBrand !== '' && $reqBrand !== 'all' && mb_strtolower(trim($reqBrand)) !== $token->brand_scope) {
                 return response()->json(['error' => 'Token ini hanya diizinkan untuk brand '.ucfirst($token->brand_scope)], 403);
             }

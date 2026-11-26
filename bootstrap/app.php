@@ -33,6 +33,8 @@ return Application::configure(basePath: dirname(__DIR__))
             'password.changed' => EnsurePasswordChanged::class,
             'brand.scope' => EnsureBrandScope::class,
         ]);
+        // IP asli klien di belakang Caddy/tunnel: daftar proxy dibaca dari config('app.trusted_proxies').
+        $middleware->replace(\Illuminate\Http\Middleware\TrustProxies::class, \App\Http\Middleware\TrustProxies::class);
         // Request tulis apa pun (termasuk callback Everpro) membuang cache gateway Lead.
         $middleware->append(InvalidateLeadQueryCache::class);
         // Default Laravel mengarah ke route('login') yang tidak ada (login di SPA) → 500.

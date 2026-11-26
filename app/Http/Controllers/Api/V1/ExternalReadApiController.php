@@ -867,6 +867,7 @@ class ExternalReadApiController extends Controller
         if ($token && $token->brand_scope !== null && $requested === 'all') {
             return $token->brand_scope;
         }
+        $this->assertTokenBrand($token, $requested);
 
         return $requested;
     }
@@ -879,9 +880,20 @@ class ExternalReadApiController extends Controller
             return $token->brand_scope;
         }
 
-        return $request->validate([
+        $brand = $request->validate([
             'brand' => ['required', 'in:amura,reglow'],
         ])['brand'];
+        $this->assertTokenBrand($token, $brand);
+
+        return $brand;
+    }
+
+    /** Lapis kedua brand lock: berlaku walau middleware terlewat atau brand datang dari sumber lain. */
+    private function assertTokenBrand(?ApiToken $token, string $brand): void
+    {
+        if ($token && ! $token->allowsBrand($brand)) {
+            abort(response()->json(['error' => 'Token ini hanya diizinkan untuk brand '.ucfirst((string) $token->brand_scope)], 403));
+        }
     }
 
     private static function escapeLike(string $value): string

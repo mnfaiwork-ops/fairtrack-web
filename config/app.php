@@ -68,6 +68,13 @@ return [
     'timezone' => 'Asia/Jakarta',
 
     /*
+    | Proxy tepercaya (dipisah koma, atau * kalau di belakang load balancer tanpa IP tetap).
+    | Default loopback: Caddy atau cloudflared yang berjalan di server yang sama.
+    | X-Forwarded-For dari IP selain daftar ini diabaikan, jadi klien tidak bisa memalsukan IP.
+    */
+    'trusted_proxies' => env('TRUSTED_PROXIES', '127.0.0.1,::1'),
+
+    /*
     |--------------------------------------------------------------------------
     | Application Locale Configuration
     |--------------------------------------------------------------------------

@@ -75,9 +75,9 @@ class TodoApiTest extends TestCase
         $cs = $this->cs();
         $c = $this->customer();
         DB::table('orders')->insert([
-            ['order_id' => 'A', 'customer_id' => $c, 'order_at' => '2026-10-01 10:00:00+07', 'product_summary' => '2 SKU-A, 1 SKU-B', 'status_order' => null],
-            ['order_id' => 'B', 'customer_id' => $c, 'order_at' => '2026-10-05 10:00:00+07', 'product_summary' => '1 SKU-A', 'status_order' => null],
-            ['order_id' => 'C', 'customer_id' => $c, 'order_at' => '2026-10-09 10:00:00+07', 'product_summary' => '1 SKU-C', 'status_order' => 'cancelled'],
+            ['order_id' => 'A', 'customer_id' => $c, 'cs_retention_name' => 'Nurul Khadijah', 'order_at' => '2026-10-01 10:00:00+07', 'product_summary' => '2 SKU-A, 1 SKU-B', 'status_order' => null],
+            ['order_id' => 'B', 'customer_id' => $c, 'cs_retention_name' => 'Nurul Khadijah', 'order_at' => '2026-10-05 10:00:00+07', 'product_summary' => '1 SKU-A', 'status_order' => null],
+            ['order_id' => 'C', 'customer_id' => $c, 'cs_retention_name' => 'Nurul Khadijah', 'order_at' => '2026-10-09 10:00:00+07', 'product_summary' => '1 SKU-C', 'status_order' => 'cancelled'],
         ]);
         $id = $this->actingAs($cs)->postJson('/api/todos', $this->payload([$c]))->json('id');
 
