@@ -10,3 +10,15 @@ Route::get('/', function () {
 
     return response(file_get_contents($index), 200, ['Content-Type' => 'text/html; charset=utf-8', 'Cache-Control' => 'no-cache']);
 });
+
+// Service worker PWA harus disajikan dari akar supaya cakupannya seluruh SPA di "/".
+Route::get('/sw.js', function () {
+    $file = public_path('app/sw.js');
+    abort_unless(is_file($file), 404);
+
+    return response(file_get_contents($file), 200, [
+        'Content-Type' => 'application/javascript; charset=utf-8',
+        'Cache-Control' => 'no-cache',
+        'Service-Worker-Allowed' => '/',
+    ]);
+});

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
-import { Eye, EyeOff } from 'lucide-react'
+import { Download, Eye, EyeOff } from 'lucide-react'
 import { leadLogin, setSession } from '../lib/db'
+import { usePwaInstall } from '../lib/pwaInstall'
 import fairtrackIcon from '../assets/fairtrack.svg'
 
 // Web: satu halaman masuk untuk semua role (owner, admin, CS), jadi tidak lagi mengikuti Login FT Lead desktop
@@ -58,6 +59,7 @@ export default function Login({ onLogin }: { onLogin: () => void }) {
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
   const [remember, setRemember] = useState(false)
+  const pwa = usePwaInstall()
   const [error, setError] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
 
@@ -123,7 +125,7 @@ export default function Login({ onLogin }: { onLogin: () => void }) {
 
           <label className="login-remember">
             <input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} />
-            Ingat saya di perangkat ini (7 hari)
+            Ingat saya di perangkat ini (30 hari)
           </label>
 
           <button type="submit" className="login-submit" disabled={submitting}>
@@ -131,6 +133,15 @@ export default function Login({ onLogin }: { onLogin: () => void }) {
           </button>
 
           <p className="login-help">Lupa password? Minta Lead atau admin mereset akunmu.</p>
+
+          {pwa.canInstall && (
+            <button type="button" className="login-install" onClick={() => { void pwa.install() }}>
+              <Download size={18} aria-hidden="true" /> Pasang FairTrack di perangkat ini
+            </button>
+          )}
+          {pwa.iosHint && (
+            <p className="login-help">Pakai di iPhone seperti aplikasi: buka di Safari, ketuk Bagikan, lalu Tambah ke Layar Utama.</p>
+          )}
           <p className="login-copy login-copy--form">© 2026 Sinergi Group</p>
         </form>
       </main>

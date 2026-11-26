@@ -21,6 +21,8 @@ Cron: `* * * * * php artisan schedule:run` di PC kantor (sync Soscom 30 menit, `
 
 ## Aturan DB
 
+Agent yang men-deploy di server produksi (`ft.sinergisuperapp.com`): ikuti `deploy/DEPLOY-AGENT.md`. Aturan di bawah berlaku untuk PC kantor developer.
+
 - `fairtrack_web` = DB utama, dipakai tim. Jangan migrasi, tulis, atau jalankan command yang mengubah data di sini. Itu tugas Fai.
 - `fairtrack_web_verify` = DB uji. Semua uji, migrasi baru, dan uji browser di sini.
 - Akun uji di verify: buat lewat tinker (`User::updateOrCreate`), hapus setelah selesai. Cookie dari curl ditulis dengan awalan `#HttpOnly_`, buang awalan itu sebelum dipakai.

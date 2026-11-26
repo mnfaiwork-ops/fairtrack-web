@@ -84,7 +84,7 @@ class AuthTest extends TestCase
         $cookie = $response->getCookie(Auth::guard('web')->getRecallerName(), false);
         $this->assertNotNull($cookie, 'cookie ingat saya tidak ada');
         $days = ($cookie->getExpiresTime() - time()) / 86400;
-        $this->assertEqualsWithDelta(7, $days, 0.01);
+        $this->assertEqualsWithDelta(30, $days, 0.01);
         $this->assertNotNull(User::first()->remember_token);
     }
 

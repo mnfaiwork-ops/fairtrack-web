@@ -333,6 +333,8 @@ body {
 .login-remember input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--color-primary); cursor: pointer; }
 .login-submit { height: 48px; border: 0; border-radius: 10px; background: var(--color-primary); color: #FFFFFF; font-size: 16px; font-weight: 600; font-family: inherit; cursor: pointer; }
 .login-submit:hover:not(:disabled) { background: var(--color-primary-hover); }
+.login-install { height: 48px; display: flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid var(--color-border-strong); border-radius: 10px; background: var(--color-surface); color: var(--color-text-primary); font-size: 15px; font-weight: 600; font-family: inherit; cursor: pointer; }
+.login-install:hover { border-color: var(--color-primary); }
 .login-submit:disabled { opacity: 0.7; cursor: progress; }
 .login-root :is(input, button):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 @media (max-width: 860px) {

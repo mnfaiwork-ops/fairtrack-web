@@ -7,7 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 
-/** Login session cookie satu domain (keputusan #12), "ingat saya" 7 hari (keputusan #14). */
+/** Login session cookie satu domain (keputusan #12), "ingat saya" 30 hari (keputusan #14, diubah Fai 26 Nov 2026). */
 class AuthController extends Controller
 {
     public function login(Request $request): JsonResponse
