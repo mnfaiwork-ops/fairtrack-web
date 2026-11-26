@@ -69,9 +69,12 @@ class PosController extends Controller
         return response()->json(['id' => DB::table('products')->insertGetId([...$prices, 'brand' => $data['brand'], 'name' => $name])], 201);
     }
 
-    public function destroyProduct(int $product): JsonResponse
+    public function destroyProduct(Request $request, int $product): JsonResponse
     {
-        abort_unless(DB::table('products')->where('id', $product)->update(['is_active' => false]), 404);
+        $row = DB::table('products')->where('id', $product)->first(['id', 'brand', 'is_active']);
+        abort_unless($row && $row->is_active, 404);
+        $this->assertBrand($request, (string) $row->brand);
+        DB::table('products')->where('id', $product)->update(['is_active' => false]);
 
         return response()->json(['ok' => true]);
     }
@@ -104,11 +107,22 @@ class PosController extends Controller
         return response()->json(['id' => $id], 201);
     }
 
-    public function destroyBundle(int $bundle): JsonResponse
+    public function destroyBundle(Request $request, int $bundle): JsonResponse
     {
-        abort_unless(DB::table('bundles')->where('id', $bundle)->update(['is_active' => false]), 404);
+        $row = DB::table('bundles')->where('id', $bundle)->first(['id', 'brand', 'is_active']);
+        abort_unless($row && $row->is_active, 404);
+        $this->assertBrand($request, (string) $row->brand);
+        DB::table('bundles')->where('id', $bundle)->update(['is_active' => false]);
 
         return response()->json(['ok' => true]);
+    }
+
+    private function assertBrand(Request $request, string $brand): void
+    {
+        $user = $request->user();
+        if ($user && $user->role === 'cs' && $user->brand_scope !== null && $brand !== $user->brand_scope) {
+            abort(403, 'Akun CS hanya untuk brand '.ucfirst($user->brand_scope));
+        }
     }
 
     /**

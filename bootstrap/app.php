@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\EnsureBrandScope;
 use App\Http\Middleware\EnsurePasswordChanged;
 use App\Http\Middleware\EnsureRole;
 use App\Http\Middleware\InvalidateLeadQueryCache;
@@ -28,6 +29,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'role' => EnsureRole::class,
             'password.changed' => EnsurePasswordChanged::class,
+            'brand.scope' => EnsureBrandScope::class,
         ]);
         // Request tulis apa pun (termasuk callback Everpro) membuang cache gateway Lead.
         $middleware->append(InvalidateLeadQueryCache::class);

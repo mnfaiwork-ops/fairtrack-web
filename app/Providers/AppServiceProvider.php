@@ -40,8 +40,15 @@ class AppServiceProvider extends ServiceProvider
         });
 
         // Batas percobaan login: 5x/menit per username+IP, plus 20x/menit per IP.
-        // Docs Everpro menyebut 1000 request per menit; beri ruang supaya lonjakan broadcast tidak ditolak.
-        RateLimiter::for('everpro-callback', fn (Request $request) => Limit::perMinute(3000)->by('everpro|'.$request->route('brand')));
+        // Docs Everpro menyebut 1000 request per menit; kunci per brand+IP agar flood tanpa signature dari IP lain tidak menghabiskan kuota server Everpro.
+        RateLimiter::for('everpro-callback', fn (Request $request) => Limit::perMinute(3000)->by('everpro|'.$request->route('brand').'|'.$request->ip()));
+
+        // Batas request MCP HTTP: 60x/menit per token (atau IP jika belum terautentikasi).
+        RateLimiter::for('mcp', function (Request $request) {
+            $tokenId = $request->attributes->get('mcp_token')?->id;
+
+            return Limit::perMinute(60)->by($tokenId ? 'mcp|token|'.$tokenId : 'mcp|ip|'.$request->ip());
+        });
 
         RateLimiter::for('login', function (Request $request) {
             $username = is_string($u = $request->input('username')) ? mb_strtolower(trim($u)) : '';

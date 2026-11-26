@@ -84,8 +84,11 @@ final class SqliteSql
     public static function isRead(string $sql): bool
     {
         $code = '';
-        foreach (self::tokens($sql) as [$kind, $text]) {
+        foreach (self::tokens($sql, $unterminated) as [$kind, $text]) {
             $code .= $kind === 'code' ? $text : ($kind === 'comment' ? ' ' : "''");
+        }
+        if ($unterminated) {
+            return false;
         }
         $code = trim($code);
         if (str_contains(rtrim($code, "; \t\n\r"), ';')) {
@@ -93,6 +96,30 @@ final class SqliteSql
         }
 
         return (bool) preg_match('/^\(*\s*(SELECT|WITH)\b/i', $code);
+    }
+
+    /** Pastikan tanda kurung '(' dan ')' di luar string/identifier/komentar seimbang. */
+    public static function hasBalancedParentheses(string $sql): bool
+    {
+        $depth = 0;
+        foreach (self::tokens($sql, $unterminated) as [$kind, $text]) {
+            if ($kind !== 'code') {
+                continue;
+            }
+            $len = strlen($text);
+            for ($i = 0; $i < $len; $i++) {
+                if ($text[$i] === '(') {
+                    $depth++;
+                } elseif ($text[$i] === ')') {
+                    $depth--;
+                    if ($depth < 0) {
+                        return false;
+                    }
+                }
+            }
+        }
+
+        return ! $unterminated && $depth === 0;
     }
 
     /**
@@ -268,18 +295,47 @@ final class SqliteSql
     }
 
     /** @return list<array{0: 'code'|'string'|'ident'|'comment', 1: string}> */
-    private static function tokens(string $sql): array
+    private static function tokens(string $sql, ?bool &$unterminated = false): array
     {
+        $unterminated = false;
         $tokens = [];
         $len = strlen($sql);
         $buf = '';
         for ($i = 0; $i < $len; $i++) {
             $c = $sql[$i];
             $next = $sql[$i + 1] ?? '';
-            if ($c === "'" || $c === '"') {
+            if (($c === 'E' || $c === 'e') && $next === "'" && ($i === 0 || ! preg_match('/[A-Za-z0-9_$]/', $sql[$i - 1]))) {
+                $tokens[] = ['code', $buf];
+                $buf = '';
+                $j = $i + 2;
+                $closed = false;
+                while ($j < $len) {
+                    if ($sql[$j] === '\\') {
+                        $j += 2;
+
+                        continue;
+                    }
+                    if ($sql[$j] === "'") {
+                        if (($sql[$j + 1] ?? '') === "'") {
+                            $j += 2;
+
+                            continue;
+                        }
+                        $closed = true;
+                        break;
+                    }
+                    $j++;
+                }
+                if (! $closed) {
+                    $unterminated = true;
+                }
+                $tokens[] = ['string', substr($sql, $i, $closed ? $j - $i + 1 : $len - $i)];
+                $i = $j;
+            } elseif ($c === "'" || $c === '"') {
                 $tokens[] = ['code', $buf];
                 $buf = '';
                 $j = $i + 1;
+                $closed = false;
                 while ($j < $len) {
                     if ($sql[$j] === $c) {
                         if (($sql[$j + 1] ?? '') === $c) {
@@ -287,12 +343,30 @@ final class SqliteSql
 
                             continue;
                         }
+                        $closed = true;
                         break;
                     }
                     $j++;
                 }
-                $tokens[] = [$c === "'" ? 'string' : 'ident', substr($sql, $i, $j - $i + 1)];
+                if (! $closed) {
+                    $unterminated = true;
+                }
+                $tokens[] = [$c === "'" ? 'string' : 'ident', substr($sql, $i, $closed ? $j - $i + 1 : $len - $i)];
                 $i = $j;
+            } elseif ($c === '$' && preg_match('/\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$/A', $sql, $dm, 0, $i) === 1) {
+                $tokens[] = ['code', $buf];
+                $buf = '';
+                $delim = $dm[0];
+                $dlen = strlen($delim);
+                $end = strpos($sql, $delim, $i + $dlen);
+                if ($end === false) {
+                    $unterminated = true;
+                    $tokens[] = ['string', substr($sql, $i)];
+                    $i = $len;
+                } else {
+                    $tokens[] = ['string', substr($sql, $i, $end + $dlen - $i)];
+                    $i = $end + $dlen - 1;
+                }
             } elseif ($c === '-' && $next === '-') {
                 $tokens[] = ['code', $buf];
                 $buf = '';
@@ -303,10 +377,28 @@ final class SqliteSql
             } elseif ($c === '/' && $next === '*') {
                 $tokens[] = ['code', $buf];
                 $buf = '';
-                $end = strpos($sql, '*/', $i + 2);
-                $end = $end === false ? $len : $end + 2;
-                $tokens[] = ['comment', substr($sql, $i, $end - $i)];
-                $i = $end - 1;
+                $depth = 1;
+                $j = $i + 2;
+                while ($j < $len && $depth > 0) {
+                    if ($sql[$j] === '/' && ($sql[$j + 1] ?? '') === '*') {
+                        $depth++;
+                        $j += 2;
+
+                        continue;
+                    }
+                    if ($sql[$j] === '*' && ($sql[$j + 1] ?? '') === '/') {
+                        $depth--;
+                        $j += 2;
+
+                        continue;
+                    }
+                    $j++;
+                }
+                if ($depth > 0) {
+                    $unterminated = true;
+                }
+                $tokens[] = ['comment', substr($sql, $i, $j - $i)];
+                $i = $j - 1;
             } else {
                 $buf .= $c;
             }

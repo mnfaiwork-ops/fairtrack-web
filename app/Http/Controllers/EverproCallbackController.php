@@ -8,6 +8,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 
 /**
  * Penerima callback Everpro Chat, satu URL per brand. Hanya cek signature dan simpan payload mentah;
@@ -17,13 +18,23 @@ class EverproCallbackController extends Controller
 {
     public function receive(Request $request, string $brand): JsonResponse
     {
+        $invalidIpKey = 'everpro-invalid|'.$request->ip();
+        if (RateLimiter::tooManyAttempts($invalidIpKey, 60)) {
+            return response()->json(['error' => 'Terlalu banyak percobaan signature gagal'], 429);
+        }
+
         $raw = $request->getContent();
         $key = (string) config("services.everpro.{$brand}.callback_key");
         $signature = (string) $request->header('x-everpro-signature');
         if ($key === '' || $signature === '' || ! hash_equals(EverproCrypto::sign($raw, $key), strtolower($signature))) {
+            RateLimiter::hit($invalidIpKey, 60);
             Log::warning('everpro.callback.rejected', ['brand' => $brand, 'reason' => $key === '' ? 'no_key' : 'bad_signature']);
 
             return response()->json(['error' => 'Signature tidak valid'], 401);
+        }
+
+        if (! RateLimiter::attempt('everpro-verified|'.$brand, 3000, static fn () => true, 60)) {
+            return response()->json(['error' => 'Batas laju callback tercapai'], 429);
         }
 
         $body = json_decode($raw, true);

@@ -105,6 +105,19 @@ class SqliteSqlTest extends TestCase
         $this->assertTrue(SqliteSql::isRead('(SELECT 1)'));
         $this->assertFalse(SqliteSql::isRead('DELETE FROM orders'));
         $this->assertFalse(SqliteSql::isRead('SELECT 1; DELETE FROM orders'));
+        $this->assertFalse(SqliteSql::isRead("SELECT \$\$'\$\$; COMMIT; SELECT \$\$'\$\$"));
+        $this->assertFalse(SqliteSql::isRead("SELECT \$tag\$'\$tag\$; COMMIT; SELECT \$tag\$'\$tag\$"));
+        $this->assertFalse(SqliteSql::isRead("SELECT E'\\''; COMMIT; SELECT '1'"));
+        $this->assertFalse(SqliteSql::isRead("SELECT /* outer /* inner */ ' ; COMMIT; --'"));
+        $this->assertFalse(SqliteSql::isRead("SELECT 'unterminated"));
+        $this->assertTrue(SqliteSql::isRead("SELECT \$\$a;b\$\$, E'it\\'s;ok'"));
+    }
+
+    public function test_kurung_seimbang_diperiksa_di_luar_string_dan_komentar(): void
+    {
+        $this->assertTrue(SqliteSql::hasBalancedParentheses("SELECT (1 + 2), ')' AS s -- )"));
+        $this->assertFalse(SqliteSql::hasBalancedParentheses('SELECT * FROM orders) AS _x WHERE 1=1 --'));
+        $this->assertFalse(SqliteSql::hasBalancedParentheses('SELECT (1 + 2'));
     }
 
     public function test_parameter_kurang_ditolak(): void

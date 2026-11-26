@@ -116,6 +116,9 @@ return [
             'search_path' => ['sqlite_compat', 'pg_catalog', 'public'],
             'sslmode' => env('DB_SSLMODE', 'prefer'),
             'timezone' => 'Asia/Jakarta',
+            'options' => extension_loaded('pdo_pgsql') ? [
+                PDO::ATTR_EMULATE_PREPARES => false,
+            ] : [],
         ],
 
         'sqlsrv' => [

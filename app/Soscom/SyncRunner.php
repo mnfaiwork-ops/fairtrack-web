@@ -82,8 +82,16 @@ class SyncRunner
             $r = $this->sync->sync($brand, $rows);
             $result = ['status' => 'success', 'fetched' => $r['fetched'], 'upserted' => $r['inserted'] + $r['updated'], 'error' => null];
         } catch (\Throwable $e) {
-            Log::error('Soscom sync gagal', ['brand' => $brand, 'layer' => $layer, 'error' => $e->getMessage()]);
-            $result = ['status' => 'failed', 'fetched' => 0, 'upserted' => 0, 'error' => $e->getMessage()];
+            Log::error('Soscom sync gagal', [
+                'brand' => $brand,
+                'layer' => $layer,
+                'exception' => class_basename($e),
+                'error' => $e instanceof \PDOException ? 'Database query error' : $e->getMessage(),
+            ]);
+            $safeMessage = $e instanceof \PDOException
+                ? 'Kesalahan database saat menyimpan data sinkronisasi'
+                : $e->getMessage();
+            $result = ['status' => 'failed', 'fetched' => 0, 'upserted' => 0, 'error' => $safeMessage];
         }
 
         DB::table('sync_runs')->where('id', $runId)->update([

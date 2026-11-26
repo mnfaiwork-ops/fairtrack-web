@@ -69,18 +69,24 @@ class CustomerController extends Controller
         return response()->json(['rows' => array_map([$this, 'numbers'], $rows), 'total' => (int) $total]);
     }
 
-    /** Cek nomor kembar saat menambah pelanggan: nomor bisa milik pelanggan CS lain. */
+    /** Cek nomor kembar di lingkup pelanggan milik akun yang login (tidak membocorkan pelanggan CS/brand lain). */
     public function byPhone(Request $request): JsonResponse
     {
         $data = $request->validate(['phone' => ['required', 'string', 'max:50']]);
-        $row = DB::table('customers')->where('customer_phone', trim($data['phone']))->orderBy('id')->first(['id', 'customer_name']);
+        [$scope, $bindings] = CsScope::customers($request->user(), 'c');
+        $row = DB::selectOne(
+            "SELECT c.id, c.customer_name FROM customers c WHERE c.customer_phone = ? AND {$scope} ORDER BY c.id LIMIT 1",
+            [trim($data['phone']), ...$bindings]
+        );
 
         return response()->json(['customer' => $row]);
     }
 
     public function show(Request $request, int $customer): JsonResponse
     {
-        abort_unless(CsScope::ownsCustomer($request->user(), $customer), 404);
+        $user = $request->user();
+        abort_unless(CsScope::ownsCustomer($user, $customer), 404);
+        [$orderScope, $orderBindings] = CsScope::orders($user, 'o');
         $wib = fn (string $col) => "to_char({$col} AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI:SS')";
 
         $row = DB::selectOne(
@@ -91,27 +97,32 @@ class CustomerController extends Controller
                0 AS has_return_alert, 0 AS has_open_onboarding
              FROM customers WHERE id = ?", [$customer]
         );
-        // Baris jadwal bisa kembar warisan merge: tampil satu per (order, tahap), status terjauh menang.
+        // Baris jadwal bisa kembar warisan merge: tampil satu per (order, tahap), status terjauh menang, dibatasi order milik CS ini.
         $schedule = fn (string $table, string $extra = '') => DB::select(
             "SELECT stage, status, scheduled_date, channel{$extra} FROM (
-               SELECT DISTINCT ON (order_id, stage) * FROM {$table} WHERE customer_id = ?
-               ORDER BY order_id, stage, CASE status WHEN 'sudah' THEN 0 WHEN 'skip' THEN 1 ELSE 2 END, id DESC
-             ) s ORDER BY stage", [$customer]
+               SELECT DISTINCT ON (t.order_id, t.stage) t.* FROM {$table} t
+               WHERE t.customer_id = ?
+                 AND t.order_id IN (SELECT o.id FROM orders o WHERE o.customer_id = ? AND {$orderScope})
+               ORDER BY t.order_id, t.stage, CASE t.status WHEN 'sudah' THEN 0 WHEN 'skip' THEN 1 ELSE 2 END, t.id DESC
+             ) s ORDER BY stage", [$customer, $customer, ...$orderBindings]
         );
         $onboarding = $schedule('onboarding');
         $followUps = $schedule('follow_ups', ', last_organic_contact');
         $orders = DB::select(
-            "SELECT order_id, {$wib('order_at')} AS order_at, product_summary, total, status_order, status_fulfillment
-             FROM orders WHERE customer_id = ? ORDER BY order_at DESC", [$customer]
+            "SELECT o.order_id, {$wib('o.order_at')} AS order_at, o.product_summary, o.total, o.status_order, o.status_fulfillment
+             FROM orders o WHERE o.customer_id = ? AND {$orderScope} ORDER BY o.order_at DESC", [$customer, ...$orderBindings]
         );
         $returnAlerts = DB::select(
-            "SELECT id, category, reason_return, CASE WHEN is_handled THEN 1 ELSE 0 END AS is_handled
-             FROM return_alerts WHERE customer_id = ? AND NOT is_handled ORDER BY detected_at DESC", [$customer]
+            "SELECT ra.id, ra.category, ra.reason_return, CASE WHEN ra.is_handled THEN 1 ELSE 0 END AS is_handled
+             FROM return_alerts ra
+             WHERE ra.customer_id = ? AND NOT ra.is_handled
+               AND (ra.order_id IS NULL OR ra.order_id IN (SELECT o.id FROM orders o WHERE o.customer_id = ? AND {$orderScope}))
+             ORDER BY ra.detected_at DESC", [$customer, $customer, ...$orderBindings]
         );
         $todos = DB::select(
             "SELECT t.id, t.title, t.deadline, t.priority, t.status FROM todos t JOIN todo_customers tc ON tc.todo_id = t.id
              WHERE tc.customer_id = ? AND t.status <> 'selesai' AND t.user_id = ? ORDER BY t.deadline",
-            [$customer, $request->user()->id]
+            [$customer, $user->id]
         );
 
         $history = [];
@@ -125,7 +136,7 @@ class CustomerController extends Controller
         foreach (DB::select("SELECT COALESCE(to_char(everpro_wib(created_at_wib), 'YYYY-MM-DD HH24:MI:SS'), created_at_wib, '') AS at, broadcast_name FROM everpro_blasts WHERE customer_id = ? AND blast_status IN ('success','delivered','read')", [$customer]) as $b) {
             $history[] = ['date' => $b->at, 'channel' => 'everpro', 'broadcast_name' => $b->broadcast_name, 'stage' => 'Everpro Blast', 'note' => null];
         }
-        foreach (DB::select("SELECT {$wib('created_at')} AS created_at, channel, status, note FROM daily_tracker WHERE customer_id = ?", [$customer]) as $t) {
+        foreach (DB::select("SELECT {$wib('created_at')} AS created_at, channel, status, note FROM daily_tracker WHERE customer_id = ? AND user_id = ?", [$customer, $user->id]) as $t) {
             $history[] = ['date' => $t->created_at, 'channel' => $t->channel, 'broadcast_name' => null, 'stage' => "Tracker: {$t->status}", 'note' => $t->note];
         }
         usort($history, fn ($a, $b) => strcmp($b['date'], $a['date']));

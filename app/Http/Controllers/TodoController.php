@@ -145,6 +145,11 @@ class TodoController extends Controller
             'priority' => ['required', Rule::in(self::PRIORITIES)],
             'brand' => ['required', 'in:amura,reglow'],
             'customers' => ['required', 'array', 'min:1', 'max:50000'],
+            'customers.*.customer_phone' => ['nullable', 'string', 'max:50'],
+            'customers.*.customer_name' => ['nullable', 'string', 'max:255'],
+            'customers.*.customer_address' => ['nullable', 'string', 'max:1000'],
+            'customers.*.customer_district' => ['nullable', 'string', 'max:255'],
+            'customers.*.rfm_segment' => ['nullable', 'string', 'max:100'],
         ]);
         $user = $request->user();
         abort_if(
@@ -152,8 +157,8 @@ class TodoController extends Controller
             422, 'File ini sudah pernah diimport'
         );
 
-        $ids = DB::transaction(function () use ($data) {
-            return $this->customerIds($data['customers'], $data['brand']);
+        $ids = DB::transaction(function () use ($user, $data) {
+            return $this->customerIds($user, $data['customers'], $data['brand']);
         });
         abort_if(! $ids, 422, 'Tidak ada pelanggan bernomor HP di file ini');
 
@@ -180,28 +185,62 @@ class TodoController extends Controller
         });
     }
 
-    /** Customer per nomor HP (format bebas), yang belum ada dibuat. Satu id per nomor. */
-    private function customerIds(array $customers, string $brand): array
+    /**
+     * Customer per nomor HP (format bebas), yang belum ada dibuat. Satu id per nomor.
+     * Untuk akun CS, pelanggan lama hanya boleh ditautkan jika sudah milik CS tersebut atau belum
+     * dimiliki CS/brand lain (mencegah pengambilalihan pelanggan lintas CS/brand lewat todo_customers).
+     */
+    private function customerIds(\App\Models\User $user, array $customers, string $brand): array
     {
         $byKey = [];
         foreach ($customers as $c) {
+            if (! is_array($c)) {
+                continue;
+            }
             $key = self::phoneKey((string) ($c['customer_phone'] ?? ''));
             if ($key !== '' && ! isset($byKey[$key])) {
                 $byKey[$key] = $c;
             }
         }
         $found = [];
+        [$csScope, $csBindings] = CsScope::customers($user, 'c');
         foreach (array_chunk(array_keys($byKey), 500) as $keys) {
             $variants = array_merge(...array_map(fn ($k) => ["0{$k}", "62{$k}", "+62{$k}", $k], $keys));
-            foreach (DB::table('customers')->whereIn('customer_phone', $variants)->orderByDesc('id')->get(['id', 'customer_phone']) as $row) {
-                $found[self::phoneKey($row->customer_phone)] = $row->id;
+            $marks = implode(',', array_fill(0, count($variants), '?'));
+            $rows = DB::select(
+                "SELECT c.id, c.customer_phone,
+                    CASE WHEN ({$csScope}) THEN 1 ELSE 0 END AS is_mine,
+                    CASE WHEN c.created_by IS NULL
+                        AND (c.brand IS NULL OR c.brand = ?)
+                        AND NOT EXISTS (
+                            SELECT 1 FROM orders o
+                             WHERE o.customer_id = c.id
+                               AND (o.cs_retention_name IS NOT NULL OR o.cs_new_name IS NOT NULL)
+                        )
+                        AND NOT EXISTS (
+                            SELECT 1 FROM todo_customers tc
+                              JOIN todos t ON t.id = tc.todo_id
+                             WHERE tc.customer_id = c.id
+                        )
+                    THEN 1 ELSE 0 END AS is_unassigned
+                   FROM customers c
+                  WHERE c.customer_phone IN ({$marks})
+                  ORDER BY c.id DESC",
+                [...$csBindings, $brand, ...$variants]
+            );
+            foreach ($rows as $row) {
+                if ($user->role === 'cs' && ! (int) $row->is_mine && ! (int) $row->is_unassigned) {
+                    abort(422, 'Ada pelanggan di file ini yang dimiliki CS atau brand lain');
+                }
+                $found[self::phoneKey($row->customer_phone)] = (int) $row->id;
             }
         }
         foreach ($byKey as $key => $c) {
             $found[$key] ??= DB::table('customers')->insertGetId([
                 'customer_name' => $c['customer_name'] ?? null, 'customer_phone' => $c['customer_phone'],
                 'customer_address' => $c['customer_address'] ?? null, 'customer_district' => $c['customer_district'] ?? null,
-                'brand' => $c['brand'] ?? $brand, 'rfm_segment' => $c['rfm_segment'] ?? null,
+                'brand' => $brand, 'rfm_segment' => $c['rfm_segment'] ?? null,
+                'created_by' => $user->id,
             ]);
         }
 

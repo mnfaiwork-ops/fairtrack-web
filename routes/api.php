@@ -68,7 +68,9 @@ Route::middleware(['role:admin', 'password.changed'])->post('/sync/pull-now', [S
 Route::middleware(['role:cs', 'password.changed'])->group(function () {
     Route::get('/me/preferences/{key}', [PreferenceController::class, 'show']);
     Route::put('/me/preferences/{key}', [PreferenceController::class, 'update']);
+});
 
+Route::middleware(['role:cs', 'password.changed', 'brand.scope'])->group(function () {
     Route::get('/cs/dashboard/summary', [CsDashboardController::class, 'summary']);
     Route::get('/cs/dashboard/terancam', [CsDashboardController::class, 'terancam']);
     Route::get('/cs/dashboard/daily', [CsDashboardController::class, 'daily']);
@@ -115,7 +117,7 @@ Route::middleware(['role:cs', 'password.changed'])->group(function () {
 
     Route::get('/customers', [CustomerController::class, 'index']);
     Route::post('/customers', [CustomerController::class, 'store']);
-    Route::get('/customers/by-phone', [CustomerController::class, 'byPhone']);
+    Route::get('/customers/by-phone', [CustomerController::class, 'byPhone'])->middleware('throttle:60,1');
     Route::get('/customers/{customer}', [CustomerController::class, 'show']);
     Route::put('/customers/{customer}', [CustomerController::class, 'update']);
 

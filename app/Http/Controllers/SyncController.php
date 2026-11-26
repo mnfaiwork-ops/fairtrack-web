@@ -14,22 +14,33 @@ class SyncController extends Controller
 {
     private const BRANDS = ['amura', 'reglow'];
 
-    public function status(): JsonResponse
+    public function status(Request $request): JsonResponse
     {
-        $brands = array_map(function (string $brand) {
+        $user = $request->user();
+        $isAdmin = in_array($user->role, ['owner', 'admin'], true);
+        $allowedBrands = ($user->role === 'cs' && $user->brand_scope !== null)
+            ? [$user->brand_scope]
+            : self::BRANDS;
+
+        $brands = array_values(array_map(function (string $brand) use ($isAdmin) {
             $last = DB::table('sync_runs')->where('brand', $brand)->orderByDesc('started_at')->orderByDesc('id')->first();
             $lastSuccess = DB::table('sync_runs')->where('brand', $brand)->where('status', 'success')->max('finished_at');
 
             return [
                 'brand' => $brand,
-                'last_run' => $last ? $this->toApi($last) : null,
+                'last_run' => $last ? $this->toApi($last, $isAdmin) : null,
                 'last_success_at' => $this->iso($lastSuccess),
             ];
-        }, self::BRANDS);
+        }, $allowedBrands));
 
-        $runs = DB::table('sync_runs')->orderByDesc('started_at')->orderByDesc('id')->limit(50)->get();
+        $runs = DB::table('sync_runs')
+            ->whereIn('brand', $allowedBrands)
+            ->orderByDesc('started_at')
+            ->orderByDesc('id')
+            ->limit(50)
+            ->get();
 
-        return response()->json(['brands' => $brands, 'runs' => $runs->map(fn ($r) => $this->toApi($r))->values()]);
+        return response()->json(['brands' => $brands, 'runs' => $runs->map(fn ($r) => $this->toApi($r, $isAdmin))->values()]);
     }
 
     public function pullNow(Request $request, SyncRunner $runner): JsonResponse
@@ -45,8 +56,13 @@ class SyncController extends Controller
         return response()->json(['results' => $results], $busy ? 409 : 200);
     }
 
-    private function toApi(object $run): array
+    private function toApi(object $run, bool $includeRawError = true): array
     {
+        $error = $run->error;
+        if (! $includeRawError && $error !== null && $error !== '') {
+            $error = 'Sinkronisasi gagal';
+        }
+
         return [
             'id' => $run->id,
             'brand' => $run->brand,
@@ -56,7 +72,7 @@ class SyncController extends Controller
             'status' => $run->status,
             'rows_fetched' => (int) $run->rows_fetched,
             'rows_upserted' => (int) $run->rows_upserted,
-            'error' => $run->error,
+            'error' => $error,
             'started_at' => $this->iso($run->started_at),
             'finished_at' => $this->iso($run->finished_at),
         ];

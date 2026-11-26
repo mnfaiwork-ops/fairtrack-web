@@ -43,8 +43,13 @@ class CsScope
     {
         $names = array_values(array_unique(array_map(fn (string $n) => mb_strtolower(trim($n)), self::retentionNames($user))));
         $marks = implode(',', array_fill(0, count($names), '?'));
+        $sql = "lower(trim({$o}.cs_retention_name)) IN ({$marks})";
+        if ($brand = self::brandLock($user)) {
+            $sql = "({$sql} AND {$o}.brand = ?)";
+            $names[] = $brand;
+        }
 
-        return ["lower(trim({$o}.cs_retention_name)) IN ({$marks})", $names];
+        return [$sql, $names];
     }
 
     /**
@@ -62,8 +67,14 @@ class CsScope
             return ['FALSE', []];
         }
         $marks = implode(',', array_fill(0, count($names), '?'));
+        $sql = "(lower(trim({$o}.cs_new_name)) IN ({$marks}) AND ".self::csNewExists($o).')';
+        $bindings = [...$names, $name];
+        if ($brand = self::brandLock($user)) {
+            $sql = "({$sql} AND {$o}.brand = ?)";
+            $bindings[] = $brand;
+        }
 
-        return ["(lower(trim({$o}.cs_new_name)) IN ({$marks}) AND ".self::csNewExists($o).')', [...$names, $name]];
+        return [$sql, $bindings];
     }
 
     private static function csNewExists(string $o): string
@@ -93,8 +104,14 @@ class CsScope
             return [$retentionSql, $retention];
         }
         $marks = implode(',', array_fill(0, count($names), '?'));
+        $csNewSql = "(lower(trim({$o}.cs_new_name)) IN ({$marks}) AND ".self::csNewExists($o).')';
+        $csNewBindings = [...$names, $name];
+        if ($brand = self::brandLock($user)) {
+            $csNewSql = "({$csNewSql} AND {$o}.brand = ?)";
+            $csNewBindings[] = $brand;
+        }
 
-        return ["({$retentionSql} OR (lower(trim({$o}.cs_new_name)) IN ({$marks}) AND ".self::csNewExists($o).'))', [...$retention, ...$names, $name]];
+        return ["({$retentionSql} OR {$csNewSql})", [...$retention, ...$csNewBindings]];
     }
 
     /**
@@ -106,11 +123,21 @@ class CsScope
     public static function customers(User $user, string $c = 'c'): array
     {
         [$orders, $bindings] = self::orders($user);
-
-        return ["({$c}.created_by = ?
+        $sql = "({$c}.created_by = ?
             OR {$c}.id IN (SELECT o.customer_id FROM orders o WHERE {$orders})
-            OR {$c}.id IN (SELECT tc.customer_id FROM todo_customers tc JOIN todos t ON t.id = tc.todo_id WHERE t.user_id = ?))",
-            [$user->id, ...$bindings, $user->id]];
+            OR {$c}.id IN (SELECT tc.customer_id FROM todo_customers tc JOIN todos t ON t.id = tc.todo_id WHERE t.user_id = ?))";
+        $params = [$user->id, ...$bindings, $user->id];
+        if ($brand = self::brandLock($user)) {
+            $sql = "({$sql} AND {$c}.brand = ?)";
+            $params[] = $brand;
+        }
+
+        return [$sql, $params];
+    }
+
+    private static function brandLock(User $user): ?string
+    {
+        return $user->role === 'cs' ? $user->brand_scope : null;
     }
 
     public static function ownsCustomer(User $user, int $customerId): bool

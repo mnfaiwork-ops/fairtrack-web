@@ -175,6 +175,15 @@ class CsDashboardController extends Controller
         );
 
         $asOf = DB::table('app_config')->where('key', 'cltv_as_of')->value('value');
+        if (is_string($asOf) && $asOf !== '') {
+            try {
+                \Illuminate\Support\Carbon::parse($asOf);
+            } catch (\Throwable) {
+                $asOf = null;
+            }
+        } else {
+            $asOf = null;
+        }
         $quality = ['valid_orders' => 0, 'fallback_orders' => 0, 'future_orders' => 0, 'as_of' => $asOf];
         if ($asOf) {
             $valid = self::VALID_ORDER;

@@ -116,6 +116,23 @@ class WinbackController extends Controller
 
     private function assertOwned(Request $request, array $keys): void
     {
-        abort_unless(CsScope::ownsAllCustomers($request->user(), array_column($keys, 'customer_id')), 404);
+        $user = $request->user();
+        abort_unless(CsScope::ownsAllCustomers($user, array_column($keys, 'customer_id')), 404);
+
+        $pairs = [];
+        foreach ($keys as $k) {
+            $cid = (int) $k['customer_id'];
+            $oid = (int) $k['last_order_id'];
+            $pairs["{$cid}:{$oid}"] = [$cid, $oid];
+        }
+        [$orderScope, $orderBindings] = CsScope::orders($user, 'o');
+        $tupleSql = implode(',', array_fill(0, count($pairs), '(?, ?)'));
+        $tupleBindings = array_merge(...array_values($pairs));
+        $ownedCount = (int) DB::selectOne(
+            "SELECT count(*) AS n FROM orders o WHERE (o.customer_id, o.id) IN ({$tupleSql}) AND {$orderScope}",
+            [...$tupleBindings, ...$orderBindings]
+        )->n;
+
+        abort_unless($ownedCount === count($pairs), 404);
     }
 }
