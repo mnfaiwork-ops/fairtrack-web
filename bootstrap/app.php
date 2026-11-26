@@ -23,6 +23,8 @@ return Application::configure(basePath: dirname(__DIR__))
             Route::middleware(['web', AuthenticateSession::class])->prefix('api')->group(base_path('routes/api.php'));
             // Callback Everpro datang dari server Everpro: tanpa sesi, tanpa CSRF, dijaga signature.
             Route::middleware('throttle:everpro-callback')->prefix('api')->group(base_path('routes/everpro.php'));
+            // REST API eksternal (/api/v1): stateless, tanpa sesi/CSRF, dijaga Bearer token ApiToken (fta_...).
+            Route::middleware('throttle:ext-api-ip')->prefix('api/v1')->group(base_path('routes/v1.php'));
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {

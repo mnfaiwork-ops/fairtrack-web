@@ -50,6 +50,15 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(60)->by($tokenId ? 'mcp|token|'.$tokenId : 'mcp|ip|'.$request->ip());
         });
 
+        // Batas REST API eksternal (/api/v1): pra-autentikasi per IP + per token sesuai rate_limit masing-masing.
+        RateLimiter::for('ext-api-ip', fn (Request $request) => Limit::perMinute(120)->by('ext-api|ip|'.$request->ip()));
+        RateLimiter::for('ext-api', function (Request $request) {
+            $token = $request->attributes->get('api_token');
+            $limit = max(1, min(5000, (int) ($token?->rate_limit ?? 120)));
+
+            return Limit::perMinute($limit)->by($token ? 'ext-api|token|'.$token->id : 'ext-api|ip|'.$request->ip());
+        });
+
         RateLimiter::for('login', function (Request $request) {
             $username = is_string($u = $request->input('username')) ? mb_strtolower(trim($u)) : '';
             $tooMany = fn () => response()->json(['error' => 'Terlalu banyak percobaan login, coba lagi 1 menit lagi'], 429);

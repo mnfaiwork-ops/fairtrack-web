@@ -87,6 +87,10 @@ class User extends Authenticatable
             ->where('user_id', $this->id)
             ->whereNull('revoked_at')
             ->update(['revoked_at' => now()]);
+        DB::table('api_tokens')
+            ->where('user_id', $this->id)
+            ->whereNull('revoked_at')
+            ->update(['revoked_at' => now()]);
         $this->forceFill(['remember_token' => null])->save();
     }
 

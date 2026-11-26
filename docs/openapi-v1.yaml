@@ -1,0 +1,206 @@
+openapi: 3.1.0
+info:
+  title: FairTrack Web External REST API
+  version: 1.0.0
+  description: >
+    Read-only external REST API for FairTrack Web (Amura & Reglow CRM).
+    Authenticated via Bearer token (`fta_...`) issued by `php artisan fairtrack:api-token-create`.
+servers:
+  - url: /api/v1
+    description: FairTrack Web API v1
+security:
+  - bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: fta_<48-hex>
+  parameters:
+    BrandOptional:
+      name: brand
+      in: query
+      schema:
+        type: string
+        enum: [amura, reglow, all]
+        default: all
+    BrandRequired:
+      name: brand
+      in: query
+      required: false
+      description: Required (`amura` or `reglow`) unless the API token is already locked to a single `brand_scope`.
+      schema:
+        type: string
+        enum: [amura, reglow]
+    LimitParam:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 500
+        default: 100
+    OffsetParam:
+      name: offset
+      in: query
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+paths:
+  /me:
+    get:
+      summary: Inspect active API token metadata and scopes
+      responses:
+        '200':
+          description: Token and owner metadata
+        '401':
+          description: Invalid, revoked, or expired token
+  /kpi/dashboard:
+    get:
+      summary: Dashboard KPI summary (GMV Finance, valid/cancelled/returned orders, target & achievement %)
+      parameters:
+        - $ref: '#/components/parameters/BrandOptional'
+        - name: from
+          in: query
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          schema: { type: string, format: date }
+      responses:
+        '200':
+          description: KPI summary totals and breakdown by brand
+  /kpi/mom-runrate:
+    get:
+      summary: Monthly GMV Finance trend (MoM %) and current-month runrate projection
+      parameters:
+        - $ref: '#/components/parameters/BrandRequired'
+        - name: months
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 12, default: 3 }
+      responses:
+        '200':
+          description: Monthly series
+  /cs/monitor:
+    get:
+      summary: Retention CS performance monitor per brand and business month
+      parameters:
+        - $ref: '#/components/parameters/BrandRequired'
+        - name: month
+          in: query
+          schema: { type: string, pattern: '^\d{4}-\d{2}$' }
+        - name: cs_name
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: Per-CS GMV, valid orders, target, achievement %, and open return alerts
+  /rfm-cltv/summary:
+    get:
+      summary: RFM segment distribution and CLTV status summary
+      parameters:
+        - $ref: '#/components/parameters/BrandRequired'
+      responses:
+        '200':
+          description: RFM segments and CLTV statuses
+  /orders:
+    get:
+      summary: Paginated orders list (with business_day, gmv_finance, and unmasked customer_phone)
+      parameters:
+        - $ref: '#/components/parameters/BrandOptional'
+        - name: from
+          in: query
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          schema: { type: string, format: date }
+        - name: status
+          in: query
+          schema: { type: string, enum: [all, valid, cancelled, returned], default: all }
+        - name: cs_name
+          in: query
+          schema: { type: string }
+        - name: customer_phone
+          in: query
+          schema: { type: string }
+        - name: q
+          in: query
+          schema: { type: string }
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/OffsetParam'
+      responses:
+        '200':
+          description: Paginated orders
+  /orders/unassigned:
+    get:
+      summary: Paginated orders without cs_retention_name
+      parameters:
+        - $ref: '#/components/parameters/BrandOptional'
+        - name: from
+          in: query
+          schema: { type: string, format: date }
+        - name: to
+          in: query
+          schema: { type: string, format: date }
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/OffsetParam'
+      responses:
+        '200':
+          description: Paginated unassigned orders
+  /customers:
+    get:
+      summary: Paginated customers list (with RFM scores and unmasked customer_phone)
+      parameters:
+        - $ref: '#/components/parameters/BrandOptional'
+        - name: rfm_segment
+          in: query
+          schema: { type: string }
+        - name: customer_phone
+          in: query
+          schema: { type: string }
+        - name: q
+          in: query
+          schema: { type: string }
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/OffsetParam'
+      responses:
+        '200':
+          description: Paginated customers
+  /return-alerts:
+    get:
+      summary: Paginated return alerts and at-risk value summary
+      parameters:
+        - $ref: '#/components/parameters/BrandOptional'
+        - name: status
+          in: query
+          schema: { type: string, enum: [unhandled, handled, all], default: unhandled }
+        - $ref: '#/components/parameters/LimitParam'
+        - $ref: '#/components/parameters/OffsetParam'
+      responses:
+        '200':
+          description: Paginated return alerts
+  /stock/snapshot:
+    get:
+      summary: Latest stock snapshot per SKU and warehouse
+      parameters:
+        - $ref: '#/components/parameters/BrandRequired'
+        - name: sku
+          in: query
+          schema: { type: string }
+        - name: warehouse
+          in: query
+          schema: { type: string }
+        - name: low_stock_max
+          in: query
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Stock snapshot rows
+  /sync-broadcast/status:
+    get:
+      summary: Recent Soscom sync runs, Kirimdev broadcasts, and Everpro blast summary
+      parameters:
+        - $ref: '#/components/parameters/BrandOptional'
+      responses:
+        '200':
+          description: Sync and broadcast status

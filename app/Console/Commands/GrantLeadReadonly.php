@@ -15,7 +15,7 @@ class GrantLeadReadonly extends Command
 
     /** Tidak pernah boleh dibaca lewat gateway. */
     public const DENIED_TABLES = [
-        'users', 'sessions', 'password_reset_tokens', 'user_preferences', 'mcp_tokens',
+        'users', 'sessions', 'password_reset_tokens', 'user_preferences', 'mcp_tokens', 'api_tokens',
         'cache', 'cache_locks', 'jobs', 'job_batches', 'failed_jobs', 'migrations',
     ];
 

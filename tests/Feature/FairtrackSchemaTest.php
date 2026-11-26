@@ -66,6 +66,7 @@ class FairtrackSchemaTest extends TestCase
         ))->map(fn ($r) => "{$r->child}->{$r->parent}")->sort()->values()->all();
 
         $this->assertSame([
+            'api_tokens->users',
             'broadcast_list_members->broadcast_lists',
             'cltv_contacts->users',
             'cltv_contacts->users',
