@@ -39,7 +39,7 @@ sudo bash deploy/preflight.sh /var/www/fairtrack-web www-data   # dari salinan r
 
 Bereskan setiap baris `PERLU` dengan langkah di bawah, lalu jalankan lagi sampai keluar `Siap deploy.`
 
-1. **Paket.** PHP >= 8.2 + php-fpm + ekstensi di bagian 1, Composer, Node 22 dari paket sistem (NodeSource), PostgreSQL 16+ (wajib: 14 dan 15 tidak punya `pg_input_is_valid`, jadi halaman Lead error walau migrasi lolos; disarankan 18 supaya dump PC kantor bisa langsung di-restore), nginx, certbot. Node dari nvm tidak terlihat oleh cron; kalau terpaksa nvm, isi `NODE_BIN=<path node>` di `.env`. Server dengan RAM di bawah 3 GB: tambah swap 2 GB, karena build frontend bisa mati kehabisan memori.
+1. **Paket.** PHP >= 8.2 + php-fpm + ekstensi di bagian 1, Composer, Node 22 atau lebih baru dari paket sistem (NodeSource), PostgreSQL 16+ (wajib: 14 dan 15 tidak punya `pg_input_is_valid`, jadi halaman Lead error walau migrasi lolos; disarankan 18 supaya dump PC kantor bisa langsung di-restore), nginx, certbot. Cron memakai PATH `/usr/bin:/bin`: kalau node di sana versi lama (mis. v12 dari apt) atau node dari nvm, isi `NODE_BIN=<path node 22+>` di `.env` lalu `php artisan config:cache`. Server dengan RAM di bawah 3 GB: tambah swap 2 GB, karena build frontend bisa mati kehabisan memori.
 2. **Kode.** Repo GitHub-nya private. Buat deploy key read-only khusus server ini (jangan pakai key pribadi siapa pun):
    ```bash
    APP_HOME=$(getent passwd www-data | cut -d: -f6)          # biasanya /var/www
@@ -76,13 +76,13 @@ APP_USER=www-data                   # user yang menjalankan php-fpm
 ls -la "$APP_DIR/artisan" && stat -c '%U:%G' "$APP_DIR"
 # User php-fpm
 ps -eo user,cmd | grep -E '[p]hp-fpm: pool' | head -3
-# Versi yang dibutuhkan: PHP >= 8.2 (dipakai 8.4/8.5), Node 22, PostgreSQL 16+
+# Versi yang dibutuhkan: PHP >= 8.2 (dipakai 8.4/8.5), Node 22+, PostgreSQL 16+
 php -v | head -1; node -v; npm -v; psql --version; composer --version
 # Ekstensi PHP wajib
 php -m | grep -E -i '^(pdo_pgsql|pgsql|mbstring|xml|curl|bcmath|intl|zip|openssl|tokenizer|ctype|fileinfo)$'
 ```
 
-Hasil yang diharapkan: semua ekstensi di atas muncul, Node versi 22.x. Kalau `pdo_pgsql` atau Node 22 tidak ada, pasang dulu sebelum lanjut.
+Hasil yang diharapkan: semua ekstensi di atas muncul, Node versi 22 atau lebih baru. Kalau `pdo_pgsql` atau Node 22+ tidak ada, pasang dulu sebelum lanjut.
 
 Semua perintah `php artisan`, `composer`, `npm`, dan `git` di bawah dijalankan sebagai `$APP_USER` dari `$APP_DIR`:
 
@@ -135,8 +135,10 @@ run php artisan optimize:clear
 run php artisan config:cache
 run php artisan route:cache
 run php artisan view:cache
-# Muat ulang php-fpm supaya opcache memakai kode baru (sesuaikan versi service)
-sudo systemctl reload "$(systemctl list-units --type=service --no-legend | awk '/php.*fpm/ {print $1; exit}')"
+# Muat ulang php-fpm supaya opcache memakai kode baru. Versinya diambil dari fastcgi_pass
+# server block FairTrack, karena server bisa punya beberapa php-fpm (mis. 8.2 dan 8.5).
+FPM=$(grep -ohE 'php[0-9.]+-fpm' "$(grep -rls "root $APP_DIR/public" /etc/nginx/ | head -1)" | head -1)
+echo "reload $FPM"; sudo systemctl reload "$FPM"
 ```
 
 Setiap kali `.env` diubah, ulangi `php artisan config:cache`. Tanpa itu, nilai baru tidak terbaca.

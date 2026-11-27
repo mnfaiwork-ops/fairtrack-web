@@ -24,7 +24,7 @@ class DerivedRefresh extends Command
     {
         $pdo = $this->connection();
         $process = proc_open(
-            [(string) env('NODE_BIN', 'node'), '--import', 'tsx', 'scripts/derived/refresh.ts', (string) $this->option('only')],
+            [(string) config('services.node_bin', 'node'), '--import', 'tsx', 'scripts/derived/refresh.ts', (string) $this->option('only')],
             [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => STDERR],
             $pipes,
             base_path('frontend')

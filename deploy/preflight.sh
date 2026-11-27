@@ -32,19 +32,37 @@ if command -v php >/dev/null; then
   for e in pdo_pgsql pgsql mbstring xml curl bcmath intl zip openssl tokenizer ctype fileinfo; do
     php -m | grep -qix "$e" || perlu "ekstensi PHP $e belum ada"
   done
-  ls /run/php/php*-fpm.sock >/dev/null 2>&1 && ok "php-fpm socket $(ls /run/php/php*-fpm.sock | head -1)" || perlu "php-fpm belum jalan"
+  # Versi php-fpm diambil dari fastcgi_pass server block FairTrack; server bisa punya beberapa versi php-fpm.
+  NGX_CONF=$(grep -rls "root $APP_DIR/public" /etc/nginx/ 2>/dev/null | head -1)
+  FPM_SOCK=$( [ -n "$NGX_CONF" ] && grep -ohE 'unix:[^;]*php[0-9.]*-fpm\.sock' "$NGX_CONF" | head -1 | sed 's/^unix://')
+  if [ -n "$FPM_SOCK" ]; then
+    [ -S "$FPM_SOCK" ] && ok "php-fpm socket $FPM_SOCK (dari nginx $NGX_CONF)" || perlu "socket $FPM_SOCK di nginx belum ada; php-fpm versi itu belum jalan"
+  else
+    ls /run/php/php*-fpm.sock >/dev/null 2>&1 && info "socket php-fpm yang ada: $(ls /run/php/php*-fpm.sock | tr '\n' ' ')(server block nginx FairTrack belum ada)" || perlu "php-fpm belum jalan"
+  fi
 else perlu "php belum terpasang"; fi
 command -v composer >/dev/null && ok "composer ada" || perlu "composer belum terpasang"
 
 echo "== Node"
+node_major() { "$1" -p 'process.versions.node.split(".")[0]' 2>/dev/null || echo 0; }
 NODE=$(command -v node || true)
 if [ -n "$NODE" ]; then
-  maj=$(node -p 'process.versions.node.split(".")[0]')
-  [ "$maj" = 22 ] && ok "Node $(node -v)" || perlu "Node $(node -v), butuh 22.x"
-  # Cron memakai PATH /usr/bin:/bin. Node dari nvm tidak terlihat di sana.
-  if PATH=/usr/bin:/bin command -v node >/dev/null; then ok "node terlihat dari cron"
-  else perlu "node tidak ada di /usr/bin; isi NODE_BIN=$NODE di .env (dipakai hitung ulang jam 02:00)"; fi
-else perlu "Node belum terpasang (butuh 22.x)"; fi
+  [ "$(node_major "$NODE")" -ge 22 ] && ok "Node $(node -v)" || perlu "Node $(node -v), butuh 22 atau lebih baru"
+else perlu "Node belum terpasang (butuh 22 atau lebih baru)"; fi
+# Node yang dipakai cron (hitung ulang jam 02:00 dan tombol hitung ulang): NODE_BIN di .env,
+# kalau kosong node di PATH crontab APP_USER (bawaan cron /usr/bin:/bin). Versinya ikut dicek:
+# node lama (mis. v12 dari apt) ada di /usr/bin tapi menolak --import tsx.
+CRON_PATH=$(crontab -u "$APP_USER" -l 2>/dev/null | sed -n 's/^PATH=//p' | tail -1)
+CRON_PATH=${CRON_PATH:-/usr/bin:/bin}
+ENV_NODE=$(sed -n 's/^NODE_BIN=//p' "$APP_DIR/.env" 2>/dev/null | tail -1 | tr -d '"')
+CRON_NODE=${ENV_NODE:-$(PATH=$CRON_PATH command -v node || true)}
+if [ -z "$CRON_NODE" ] || [ ! -x "$CRON_NODE" ]; then
+  perlu "cron tidak menemukan node (PATH $CRON_PATH); isi NODE_BIN=${NODE:-<path node>} di .env lalu php artisan config:cache"
+elif [ "$(node_major "$CRON_NODE")" -ge 22 ]; then
+  ok "node dari cron: $CRON_NODE $("$CRON_NODE" -v)${ENV_NODE:+ (NODE_BIN)}"
+else
+  perlu "node dari cron $CRON_NODE $("$CRON_NODE" -v 2>/dev/null) terlalu lama; isi NODE_BIN=${NODE:-<path node 22+>} di .env lalu php artisan config:cache"
+fi
 
 echo "== PostgreSQL"
 if command -v psql >/dev/null && sudo -u postgres psql -tAc 'select 1' >/dev/null 2>&1; then

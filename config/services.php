@@ -29,6 +29,9 @@ return [
     ],
 
     // Soscom Open API (WMS). Satu key per brand: data dibatasi ke client pemilik key.
+    // Node untuk fairtrack:derived-refresh. Dibaca lewat config karena env() kosong setelah config:cache.
+    'node_bin' => env('NODE_BIN', 'node'),
+
     'soscom' => [
         'base_url' => env('SOSCOM_API_URL', 'https://wms-api.sinergisuperapp.com'),
         'timeout' => (int) env('SOSCOM_API_TIMEOUT', 60),
