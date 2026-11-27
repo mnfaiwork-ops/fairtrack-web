@@ -10,6 +10,9 @@ export interface MobileNavItem {
   label: string
   icon: React.ComponentType<{ size?: number }>
   badge?: number
+  // Tanda "!" tanpa angka, misalnya Daily Tracker CS yang belum diisi setelah jam 9. Isinya dibacakan
+  // pembaca layar sebagai keterangan tab.
+  alert?: string
 }
 
 export const MOBILE_MENU_PATH = '/menu'
@@ -24,17 +27,28 @@ export const MOBILE_TAB_PATHS = new Set(TABS.map(t => t.to))
 
 const badgeText = (n: number) => (n > 99 ? '99+' : String(n))
 
-export function LeadBottomNav({ otherBadge }: { otherBadge: number }) {
+// tabs: default empat halaman Lead. Shell CS mengirim empat tabnya sendiri (CS_MOBILE_TABS di CsShell).
+export function LeadBottomNav({ otherBadge, tabs = TABS }: { otherBadge: number, tabs?: MobileNavItem[] }) {
   const { pathname } = useLocation()
   // Halaman di luar empat tab (CLTV, Stock, dst.) dibuka dari Lainnya, jadi Lainnya yang menyala.
-  const otherActive = !MOBILE_TAB_PATHS.has(pathname)
+  const otherActive = !tabs.some(t => t.to === pathname)
   return (
     <nav aria-label="Navigasi utama" className="m-bottom-nav">
-      {TABS.map(t => {
+      {tabs.map(t => {
         const Icon = t.icon
         return (
-          <NavLink key={t.to} to={t.to} className={({ isActive }) => `m-tab${isActive ? ' is-active' : ''}`}>
-            <span className="m-tab-pill"><Icon size={22} /></span>
+          <NavLink
+            key={t.to}
+            to={t.to}
+            className={({ isActive }) => `m-tab${isActive ? ' is-active' : ''}`}
+            aria-label={t.badge ? `${t.label}, ${t.badge} perlu dicek` : t.alert ? `${t.label}, ${t.alert}` : undefined}
+          >
+            <span className="m-tab-pill">
+              <Icon size={22} />
+              {t.badge
+                ? <span className="m-tab-badge" aria-hidden="true">{badgeText(t.badge)}</span>
+                : t.alert && <span className="m-tab-badge" aria-hidden="true">!</span>}
+            </span>
             <span>{t.label}</span>
           </NavLink>
         )
@@ -59,6 +73,7 @@ export function LeadBottomNav({ otherBadge }: { otherBadge: number }) {
 
 export function LeadMobileMenu({
   groups, displayName, initials, roleLabel, brandLabel, brand, dark, onToggleDark, onSwitchWorkspace, onLogout,
+  tabPaths = MOBILE_TAB_PATHS, appLabel = 'FairTrack Lead',
 }: {
   groups: { label: string | null, items: MobileNavItem[] }[]
   displayName: string
@@ -68,12 +83,15 @@ export function LeadMobileMenu({
   brand?: string
   dark: boolean
   onToggleDark: () => void
-  onSwitchWorkspace: () => void
+  // Tanpa onSwitchWorkspace (akun CS memegang satu brand) brand tampil sebagai label, bukan tombol.
+  onSwitchWorkspace?: () => void
   onLogout: () => void
+  tabPaths?: Set<string>
+  appLabel?: string
 }) {
   // Empat halaman tab sudah ada di nav bar bawah; daftar ini memuat sisanya.
   const visible = groups
-    .map(g => ({ ...g, items: g.items.filter(i => !MOBILE_TAB_PATHS.has(i.to)) }))
+    .map(g => ({ ...g, items: g.items.filter(i => !tabPaths.has(i.to)) }))
     .filter(g => g.items.length > 0)
 
   return (
@@ -83,19 +101,25 @@ export function LeadMobileMenu({
           <span className="m-menu-avatar" aria-hidden="true">{initials}</span>
           <div style={{ minWidth: 0 }}>
             <div className="m-menu-name">{displayName}</div>
-            <div className="m-menu-role">{roleLabel} · FairTrack Lead</div>
+            <div className="m-menu-role">{roleLabel} · {appLabel}</div>
           </div>
         </div>
-        <button
-          type="button"
-          className="m-menu-ws"
-          onClick={onSwitchWorkspace}
-          data-ws={brand}
-        >
-          <Repeat size={16} />
-          <span style={{ flex: 1, textAlign: 'left' }}>{brandLabel}</span>
-          <span style={{ fontSize: 13, fontWeight: 600 }}>Ganti</span>
-        </button>
+        {onSwitchWorkspace ? (
+          <button
+            type="button"
+            className="m-menu-ws"
+            onClick={onSwitchWorkspace}
+            data-ws={brand}
+          >
+            <Repeat size={16} />
+            <span style={{ flex: 1, textAlign: 'left' }}>{brandLabel}</span>
+            <span style={{ fontSize: 13, fontWeight: 600 }}>Ganti</span>
+          </button>
+        ) : (
+          <div className="m-menu-ws m-menu-ws--static" data-ws={brand}>
+            <span style={{ flex: 1 }}>Workspace {brandLabel}</span>
+          </div>
+        )}
         <div className="m-menu-actions">
           <button type="button" className="m-menu-btn" onClick={onToggleDark} aria-pressed={dark}>
             {dark ? <Sun size={16} /> : <Moon size={16} />}
