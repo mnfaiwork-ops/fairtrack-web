@@ -21,6 +21,7 @@ import FollowUpRecapPanel from '../components/FollowUpRecapPanel'
 import CsAchievementPanel from '../components/CsAchievementPanel'
 import { cardStyle } from '../lib/styles'
 import ExportXlsxButton from '../components/ExportXlsxButton'
+import { useNarrow } from '../lib/useNarrow'
 
 function rupiah(n: number): string {
   return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n)
@@ -92,6 +93,7 @@ type SortKey = 'gmv' | 'order_count' | 'aov' | 'gmv_problem' | 'gmv_at_risk' | '
 
 export default function MonitorCS() {
   const [mode, setMode] = useState<Mode>('aktivitas')
+  const narrow = useNarrow()
   const [csList, setCsList] = useState<string[]>([])
   const [selectedCs, setSelectedCs] = useState<string>('semua')
   const brand = useSyncExternalStore(subscribeActiveBrand, getActiveBrand)
@@ -489,9 +491,11 @@ export default function MonitorCS() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--color-border)' }}>
+      {/* Layar sempit: lima tab tidak muat, jadi barisnya bisa digeser. */}
+      <div style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--color-border)', overflowX: narrow ? 'auto' : undefined }}>
         {(['aktivitas', 'retur', 'performa', 'compare', 'achievement'] as Mode[]).map(m => (
-          <button key={m} onClick={() => setMode(m)} style={{
+          <button key={m} onClick={() => setMode(m)} aria-pressed={mode === m} style={{
+            minHeight: 44, whiteSpace: 'nowrap', flexShrink: 0,
             border: 'none', background: 'transparent', cursor: 'pointer', fontFamily: 'inherit',
             padding: '10px 16px', fontSize: 13, fontWeight: 600,
             color: mode === m ? 'var(--color-primary)' : 'var(--color-text-secondary)',
@@ -504,7 +508,7 @@ export default function MonitorCS() {
           one on screen there gave the page two competing pickers. */}
       {mode !== 'compare' && mode !== 'achievement' && (
         <div style={{ display: 'flex', gap: 10 }}>
-          <Select value={selectedCs} onChange={setSelectedCs} style={{ width: 220 }}>
+          <Select value={selectedCs} onChange={setSelectedCs} style={narrow ? { flex: 1, minWidth: 0, height: 44 } : { width: 220 }}>
             <option value="semua">Semua CS</option>
             {csList.map(cs => <option key={cs} value={cs}>{cs}</option>)}
           </Select>
@@ -518,7 +522,7 @@ export default function MonitorCS() {
       {mode === 'aktivitas' && <>
       {/* Daily activity leads — this is the actual "is CS working" monitoring signal, so it
           comes before the summary/ranking cards rather than after them. */}
-      <div style={{ ...cardStyle, padding: 20, display: 'grid', gridTemplateColumns: '1fr auto', gap: 24, alignItems: 'start' }}>
+      <div style={{ ...cardStyle, padding: narrow ? 16 : 20, display: 'grid', gridTemplateColumns: narrow ? 'minmax(0, 1fr)' : '1fr auto', gap: narrow ? 16 : 24, alignItems: 'start' }}>
         <div>
           <h2 style={{ fontSize: 14, fontWeight: 700, color: 'var(--color-text-primary)', margin: '0 0 4px' }}>Aktivitas Harian — 35 Hari Terakhir</h2>
           <p style={{ fontSize: 12, color: 'var(--color-text-muted)', margin: '0 0 14px' }}>
@@ -555,7 +559,9 @@ export default function MonitorCS() {
           </div>
         </div>
 
-        <div style={{ borderLeft: '1px solid var(--color-border)', paddingLeft: 24, minWidth: 140 }}>
+        <div style={narrow
+          ? { borderTop: '1px solid var(--color-border)', paddingTop: 16 }
+          : { borderLeft: '1px solid var(--color-border)', paddingLeft: 24, minWidth: 140 }}>
           <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.05em', textTransform: 'uppercase', color: 'var(--color-text-secondary)', marginBottom: 6 }}>Streak Aktif</div>
           <div style={{ fontSize: 40, fontWeight: 700, color: streak > 0 ? 'var(--color-success)' : 'var(--color-text-muted)', lineHeight: 1 }}>{streak}</div>
           <div style={{ fontSize: 11, color: 'var(--color-text-muted)', marginTop: 4 }}>hari kerja berturut-turut ada entri tracker</div>
@@ -623,11 +629,14 @@ export default function MonitorCS() {
         )}
       </div>
 
-      <div style={{ ...cardStyle, padding: 18, display: 'flex' }}>
-        <StatCol label="Total Customer" value={stats.totalCustomer} period="Sepanjang waktu" />
-        <StatCol label="Onboarding Active" value={stats.onboardingActive} period="Saat ini" />
-        <StatCol label="FU Pending" value={stats.fuPending} period="Saat ini" />
-        <StatCol label="Closing Rate" value={`${stats.closingRate}%`} period="Bulan ini" last />
+      {/* Layar sempit: empat kolom jadi dua baris dua kolom. */}
+      <div style={narrow
+        ? { ...cardStyle, padding: 16, display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 16 }
+        : { ...cardStyle, padding: 18, display: 'flex' }}>
+        <StatCol label="Total Customer" value={stats.totalCustomer} period="Sepanjang waktu" stacked={narrow} />
+        <StatCol label="Onboarding Active" value={stats.onboardingActive} period="Saat ini" stacked={narrow} />
+        <StatCol label="FU Pending" value={stats.fuPending} period="Saat ini" stacked={narrow} />
+        <StatCol label="Closing Rate" value={`${stats.closingRate}%`} period="Bulan ini" last stacked={narrow} />
       </div>
 
       {/* Totals for the same "apa yang dikerjakan bulan ini" the calendar above shows per day,
@@ -750,12 +759,12 @@ export default function MonitorCS() {
   )
 }
 
-function StatCol({ label, value, period, last }: { label: string, value: number | string, period: string, last?: boolean }) {
+function StatCol({ label, value, period, last, stacked }: { label: string, value: number | string, period: string, last?: boolean, stacked?: boolean }) {
   return (
-    <div style={{ flex: 1, borderRight: last ? 'none' : '1px solid var(--color-border)', paddingRight: 16, marginRight: 16 }}>
+    <div style={stacked ? { minWidth: 0 } : { flex: 1, borderRight: last ? 'none' : '1px solid var(--color-border)', paddingRight: 16, marginRight: 16 }}>
       <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--color-text-secondary)', marginBottom: 6 }}>{label}</div>
       <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--color-text-primary)' }}>{value}</div>
-      <div style={{ fontSize: 11, color: 'var(--color-text-muted)', marginTop: 2 }}>{period}</div>
+      <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', marginTop: 2 }}>{period}</div>
     </div>
   )
 }

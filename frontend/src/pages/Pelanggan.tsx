@@ -13,7 +13,8 @@ import Select from '../components/Select'
 import CustomerDrawer from '../components/CustomerDrawer'
 import ExportXlsxButton from '../components/ExportXlsxButton'
 import { assertExportSize } from '../lib/xlsxSave'
-import { SkeletonTableRows } from '../components/Skeleton'
+import { Skeleton, SkeletonTableRows } from '../components/Skeleton'
+import { useNarrow } from '../lib/useNarrow'
 import { cardStyle, inputStyle } from '../lib/styles'
 
 const SEGMENT_LABELS_FOR_EXPORT: Record<string, string> = {
@@ -64,6 +65,7 @@ export default function Pelanggan() {
   const [loading, setLoading] = useState(true)
   const [sort, setSort] = useState<'spend' | 'peluang'>('spend')
   const [detailId, setDetailId] = useState<number | null>(null)
+  const narrow = useNarrow()
   const [exportProgress, setExportProgress] = useState('')
 
   useEffect(() => { getCurrentCsOptions().then(setCsOptions) }, [])
@@ -115,38 +117,67 @@ export default function Pelanggan() {
       </div>
 
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-        <Select value={segment} onChange={setSegment} style={{ width: 170 }}>
+        <Select value={segment} onChange={setSegment} style={narrow ? { flex: '1 1 140px', minWidth: 0, height: 44 } : { width: 170 }}>
           <option value="">Semua Segmen</option>
           {Object.entries(SEGMENT_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </Select>
-        <Select value={currentCs} onChange={setCurrentCs} style={{ width: 170 }}>
+        <Select value={currentCs} onChange={setCurrentCs} style={narrow ? { flex: '1 1 140px', minWidth: 0, height: 44 } : { width: 170 }}>
           <option value="">Semua CS</option>
           {csOptions.map(name => <option key={name} value={name}>{name}</option>)}
         </Select>
-        <Select value={sort} onChange={v => setSort(v as 'spend' | 'peluang')} style={{ width: 210 }}>
+        <Select value={sort} onChange={v => setSort(v as 'spend' | 'peluang')} style={narrow ? { flex: '1 1 100%', minWidth: 0, height: 44 } : { width: 210 }}>
           <option value="spend">Urutkan: Total spend</option>
           <option value="peluang">Urutkan: Peluang beli lagi</option>
         </Select>
-        <button onClick={() => setHasReturnAlert(v => !v)} style={{
-          height: 40, padding: '0 12px', borderRadius: 10, fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
+        <button onClick={() => setHasReturnAlert(v => !v)} aria-pressed={hasReturnAlert} style={{
+          height: narrow ? 44 : 40, flex: narrow ? '1 1 140px' : undefined, padding: '0 12px', borderRadius: 10, fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
           border: hasReturnAlert ? 'none' : '1px solid var(--color-border)',
           background: hasReturnAlert ? 'var(--color-danger)' : 'var(--color-surface)',
           color: hasReturnAlert ? '#fff' : 'var(--color-text-primary)',
         }}>Ada Return Alert</button>
-        <button onClick={() => setHasOpenOnboarding(v => !v)} style={{
-          height: 40, padding: '0 12px', borderRadius: 10, fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
+        <button onClick={() => setHasOpenOnboarding(v => !v)} aria-pressed={hasOpenOnboarding} style={{
+          height: narrow ? 44 : 40, flex: narrow ? '1 1 140px' : undefined, padding: '0 12px', borderRadius: 10, fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
           border: hasOpenOnboarding ? 'none' : '1px solid var(--color-border)',
           background: hasOpenOnboarding ? 'var(--color-primary)' : 'var(--color-surface)',
           color: hasOpenOnboarding ? '#fff' : 'var(--color-text-primary)',
         }}>Ada Onboarding Aktif</button>
-        <div style={{ marginLeft: 'auto' }}>
-          <ExportXlsxButton onExport={handleExport} disabled={total === 0} progress={exportProgress} />
+        <div style={narrow ? { flex: '1 1 100%' } : { marginLeft: 'auto' }}>
+          <ExportXlsxButton onExport={handleExport} disabled={total === 0} progress={exportProgress} style={narrow ? { height: 44, fontSize: 14, width: '100%', justifyContent: 'center' } : undefined} />
         </div>
       </div>
 
       <div style={{ ...cardStyle, padding: 4 }}>
         {!loading && rows.length === 0 ? (
           <div style={{ padding: 40, textAlign: 'center', color: 'var(--color-text-muted)', fontSize: 13 }}>Tidak ada customer ditemukan.</div>
+        ) : narrow ? (
+          // Layar sempit: sembilan kolom tidak muat, jadi tiap customer jadi satu kartu yang bisa diketuk.
+          <div>
+            {loading ? Array.from({ length: 5 }, (_, i) => (
+              <div key={i} style={{ padding: 12, borderTop: i ? '1px solid var(--color-border)' : 'none', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <Skeleton style={{ width: '55%', height: 14 }} />
+                <Skeleton style={{ width: '80%', height: 12 }} />
+              </div>
+            )) : rows.map((r, i) => (
+              <button key={r.id} type="button" onClick={() => setDetailId(r.id)} style={{
+                display: 'flex', flexDirection: 'column', gap: 6, width: '100%', padding: 12, textAlign: 'left',
+                border: 'none', borderTop: i ? '1px solid var(--color-border)' : 'none', borderRadius: 0,
+                background: 'transparent', cursor: 'pointer', fontFamily: 'inherit', color: 'var(--color-text-primary)',
+              }}>
+                <span style={{ display: 'flex', alignItems: 'baseline', gap: 8, width: '100%' }}>
+                  <span style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 600, overflowWrap: 'anywhere' }}>{r.customer_name}</span>
+                  {r.rfm_segment && <span style={{ flexShrink: 0, fontSize: 12, fontWeight: 700, color: 'var(--color-primary)' }}>{SEGMENT_LABELS[r.rfm_segment]}</span>}
+                </span>
+                <span style={{ fontSize: 13, color: 'var(--color-text-secondary)', overflowWrap: 'anywhere' }}>
+                  <span className="font-mono">{r.customer_phone}</span>{r.customer_district ? ` · ${r.customer_district}` : ''} · CS {r.current_cs ?? '—'}
+                </span>
+                <span style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, width: '100%', fontSize: 13 }}>
+                  <span><span style={{ display: 'block', fontSize: 12, color: 'var(--color-text-secondary)' }}>Order / Spend</span>{r.total_orders} · {rupiah(r.total_spend)}</span>
+                  <span><span style={{ display: 'block', fontSize: 12, color: 'var(--color-text-secondary)' }}>Last Order</span>{r.last_order_at?.slice(0, 10) ?? '—'}</span>
+                  <span><span style={{ display: 'block', fontSize: 12, color: 'var(--color-text-secondary)' }}>Peluang Beli Lagi</span>{r.btyd_label ? LABEL_TEXT[r.btyd_label] : '—'}</span>
+                </span>
+              </button>
+            ))}
+          </div>
         ) : (
           <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
             <thead>
@@ -196,14 +227,14 @@ export default function Pelanggan() {
           </span>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <button onClick={() => setPage(p => Math.max(0, p - 1))} disabled={page === 0} style={{
-              display: 'flex', alignItems: 'center', gap: 4, height: 32, padding: '0 10px', borderRadius: 8, fontSize: 12, fontWeight: 600,
+              display: 'flex', alignItems: 'center', gap: 4, height: narrow ? 44 : 32, padding: '0 10px', borderRadius: 8, fontSize: 12, fontWeight: 600,
               cursor: page === 0 ? 'default' : 'pointer', fontFamily: 'inherit',
               border: '1px solid var(--color-border)', background: 'var(--color-surface)',
               color: page === 0 ? 'var(--color-text-muted)' : 'var(--color-text-primary)', opacity: page === 0 ? 0.5 : 1,
             }}><ChevronLeft size={14} />Prev</button>
             <span>Hal {page + 1} / {pageCount}</span>
             <button onClick={() => setPage(p => Math.min(pageCount - 1, p + 1))} disabled={page >= pageCount - 1} style={{
-              display: 'flex', alignItems: 'center', gap: 4, height: 32, padding: '0 10px', borderRadius: 8, fontSize: 12, fontWeight: 600,
+              display: 'flex', alignItems: 'center', gap: 4, height: narrow ? 44 : 32, padding: '0 10px', borderRadius: 8, fontSize: 12, fontWeight: 600,
               cursor: page >= pageCount - 1 ? 'default' : 'pointer', fontFamily: 'inherit',
               border: '1px solid var(--color-border)', background: 'var(--color-surface)',
               color: page >= pageCount - 1 ? 'var(--color-text-muted)' : 'var(--color-text-primary)', opacity: page >= pageCount - 1 ? 0.5 : 1,

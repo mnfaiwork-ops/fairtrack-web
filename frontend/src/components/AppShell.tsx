@@ -1,12 +1,12 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { NavLink, Route, Routes, useLocation } from 'react-router-dom'
+import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import {
   BarChart2, Upload, Users, ShieldAlert, PieChart, TrendingUp, MessageSquareMore, MessagesSquare,
   FileText, Settings, Sun, Moon, ChevronLeft, ChevronRight, LogOut, Send, Contact,
   Repeat, UserCog, CalendarCheck, AlertTriangle, Gauge, Repeat2, Filter, Map, Gem, Activity, LineChart, Package,
   GitCompareArrows, ListChecks,
 } from 'lucide-react'
-import { clearSession, getConfig } from '../lib/db'
+import { clearSession, getConfig, getCurrentUser } from '../lib/db'
 import { api, qs } from '../web/api'
 import { subscribeActiveBrand, getActiveBrand } from '../lib/brandStore'
 import Dashboard from '../pages/Dashboard'
@@ -38,6 +38,17 @@ import Unassigned from '../pages/Unassigned'
 import { FairTrackLogo } from './FairTrackLogo'
 import UpdateBanner from './UpdateBanner'
 import { subscribeBtydStatus, getBtydStatus } from '../lib/btyd/btydEngine'
+import { LeadBottomNav, LeadMobileMenu, MOBILE_MENU_PATH, MOBILE_TAB_PATHS } from './LeadMobileNav'
+
+// Web: di bawah 768 px shell memakai tata letak HP (header ringkas + nav bar bawah). Batas sama dengan CsShell.
+const NARROW_QUERY = '(max-width: 767px)'
+function subscribeNarrow(cb: () => void) {
+  const m = window.matchMedia(NARROW_QUERY)
+  m.addEventListener('change', cb)
+  return () => m.removeEventListener('change', cb)
+}
+const isNarrow = () => window.matchMedia(NARROW_QUERY).matches
+const ROLE_LABELS: Record<string, string> = { owner: 'Owner', admin: 'Admin' }
 
 const BRAND_LABELS: Record<string, string> = { amura: 'Amura', reglow: 'Reglow' }
 // Each workspace wears its own colour on the ribbon and the switcher, so an edit made in Amura
@@ -80,6 +91,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/pengaturan': 'Pengaturan',
   '/unassigned': 'Belum Ter-assign',
   '/kpi-watch': 'KPI Watch',
+  [MOBILE_MENU_PATH]: 'Semua Menu',
 }
 
 export default function AppShell({ onLogout, onSwitchWorkspace }: { onLogout: () => void, onSwitchWorkspace: () => void }) {
@@ -92,6 +104,7 @@ export default function AppShell({ onLogout, onSwitchWorkspace }: { onLogout: ()
   const location = useLocation()
   const activeBrand = useSyncExternalStore(subscribeActiveBrand, getActiveBrand)
   const btyd = useSyncExternalStore(subscribeBtydStatus, getBtydStatus)
+  const narrow = useSyncExternalStore(subscribeNarrow, isNarrow)
 
   useEffect(() => {
     (async () => {
@@ -162,6 +175,82 @@ export default function AppShell({ onLogout, onSwitchWorkspace }: { onLogout: ()
   const pageTitle = PAGE_TITLES[location.pathname] ?? 'FairTrack Lead'
   const ws = activeBrand ? WS_COLOR[activeBrand] : undefined
   const initials = displayName.split(' ').map(p => p[0]).slice(0, 2).join('').toUpperCase() || 'L'
+
+  const brandLabel = BRAND_LABELS[activeBrand ?? ''] ?? 'Workspace'
+  // Badge di tab Lainnya = jumlah badge menu yang ada di dalamnya (duplikasi, return alert, belum ter-assign).
+  const otherBadge = navGroups.flatMap(g => g.items).filter(i => !MOBILE_TAB_PATHS.has(i.to)).reduce((n, i) => n + (i.badge ?? 0), 0)
+  const mobileMenu = (
+    <LeadMobileMenu
+      groups={navGroups}
+      displayName={displayName}
+      initials={initials}
+      roleLabel={ROLE_LABELS[getCurrentUser()?.role ?? ''] ?? 'Lead'}
+      brandLabel={brandLabel}
+      brand={activeBrand ?? undefined}
+      dark={dark}
+      onToggleDark={() => setDark(d => !d)}
+      onSwitchWorkspace={onSwitchWorkspace}
+      onLogout={handleLogout}
+    />
+  )
+  const pageRoutes = (
+    <PageErrorBoundary key={location.pathname}>
+    <Routes>
+      <Route path="/dashboard" element={<Dashboard />} />
+      <Route path="/kpi-watch" element={<KpiWatch />} />
+      <Route path="/import" element={<ImportData />} />
+      <Route path="/monitor-cs" element={<MonitorCS />} />
+      <Route path="/follow-up-bulanan" element={<FollowUpBulanan />} />
+      <Route path="/deteksi-duplikasi" element={<DeteksiDuplikasi />} />
+      <Route path="/return-alert" element={<ReturnAlert />} />
+      <Route path="/buying-pattern" element={<BuyingPattern />} />
+      <Route path="/konversi-repeat" element={<KonversiRepeat />} />
+      <Route path="/cltv" element={<Cltv />} />
+      <Route path="/pelanggan" element={<Pelanggan />} />
+      <Route path="/geo-location" element={<GeoLocation />} />
+      <Route path="/blast-list-builder" element={<BlastListBuilder />} />
+      <Route path="/segmentasi" element={<Segmentasi />} />
+      <Route path="/analisis-produk" element={<AnalisaProduk />} />
+      <Route path="/everpro-blast" element={<EverproBlast />} />
+      <Route path="/kirimdev-blast" element={<KirimdevBlast />} />
+      <Route path="/cek-broadcast" element={<CekBroadcast />} />
+      <Route path="/laporan" element={<Laporan />} />
+      <Route path="/mom-runrate" element={<MomRunrate />} />
+      <Route path="/forecast" element={<Forecast />} />
+      <Route path="/stock" element={<Stock />} />
+      <Route path="/analisis-kombinasi" element={<AnalisisKombinasi />} />
+      <Route path="/unassigned" element={<Unassigned />} />
+      <Route path="/pengaturan" element={<Pengaturan />} />
+      <Route path={MOBILE_MENU_PATH} element={narrow ? mobileMenu : <Navigate to="/dashboard" replace />} />
+      <Route path="*" element={<Dashboard />} />
+    </Routes>
+    </PageErrorBoundary>
+  )
+
+  if (narrow) return (
+    <div className="m-shell">
+      <UpdateBanner />
+      <header className="m-header">
+        <FairTrackLogo size={28} showText={false} />
+        <h1 className="m-title">{pageTitle}</h1>
+        <button
+          type="button"
+          className="m-ws-chip"
+          onClick={onSwitchWorkspace}
+          aria-label={`Workspace ${brandLabel}, ganti workspace`}
+          data-ws={activeBrand ?? undefined}
+        >
+          <Repeat size={14} />{brandLabel}
+        </button>
+      </header>
+      <div aria-hidden="true" className="m-ws-line" style={{ background: ws?.solid ?? 'var(--color-primary)' }} />
+      <main className="m-main">
+        {pageRoutes}
+      </main>
+      {btyd.running && <div className="m-toast" role="status">Menghitung peluang beli lagi…</div>}
+      <LeadBottomNav otherBadge={otherBadge} />
+    </div>
+  )
 
   return (
     <div style={{ display: 'flex', height: '100%', width: '100%' }}>
@@ -297,36 +386,7 @@ export default function AppShell({ onLogout, onSwitchWorkspace }: { onLogout: ()
 
         <div style={{ flex: 1, overflow: 'auto' }}>
           <div style={{ maxWidth: 1400, margin: '0 auto', padding: 24 }}>
-            <PageErrorBoundary key={location.pathname}>
-            <Routes>
-              <Route path="/dashboard" element={<Dashboard />} />
-              <Route path="/kpi-watch" element={<KpiWatch />} />
-              <Route path="/import" element={<ImportData />} />
-              <Route path="/monitor-cs" element={<MonitorCS />} />
-              <Route path="/follow-up-bulanan" element={<FollowUpBulanan />} />
-              <Route path="/deteksi-duplikasi" element={<DeteksiDuplikasi />} />
-              <Route path="/return-alert" element={<ReturnAlert />} />
-              <Route path="/buying-pattern" element={<BuyingPattern />} />
-              <Route path="/konversi-repeat" element={<KonversiRepeat />} />
-              <Route path="/cltv" element={<Cltv />} />
-              <Route path="/pelanggan" element={<Pelanggan />} />
-              <Route path="/geo-location" element={<GeoLocation />} />
-              <Route path="/blast-list-builder" element={<BlastListBuilder />} />
-              <Route path="/segmentasi" element={<Segmentasi />} />
-              <Route path="/analisis-produk" element={<AnalisaProduk />} />
-              <Route path="/everpro-blast" element={<EverproBlast />} />
-              <Route path="/kirimdev-blast" element={<KirimdevBlast />} />
-              <Route path="/cek-broadcast" element={<CekBroadcast />} />
-              <Route path="/laporan" element={<Laporan />} />
-              <Route path="/mom-runrate" element={<MomRunrate />} />
-              <Route path="/forecast" element={<Forecast />} />
-              <Route path="/stock" element={<Stock />} />
-              <Route path="/analisis-kombinasi" element={<AnalisisKombinasi />} />
-              <Route path="/unassigned" element={<Unassigned />} />
-              <Route path="/pengaturan" element={<Pengaturan />} />
-              <Route path="*" element={<Dashboard />} />
-            </Routes>
-            </PageErrorBoundary>
+            {pageRoutes}
           </div>
         </div>
       </main>

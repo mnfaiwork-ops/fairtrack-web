@@ -378,3 +378,50 @@ body {
 /* Matrix: the name column stays put while the CS columns scroll sideways, so it needs a solid ground. */
 .tpl-row > td { background: var(--color-surface); }
 .tpl-row:hover > td { background: var(--color-surface-alt); }
+/*
+ * Shell Lead versi HP (web saja, di bawah 768 px). Desain kanvas "FTWeb Mobile - Shell Lead":
+ * header 56 px dengan judul halaman dan chip workspace, garis warna workspace, nav bar bawah
+ * lima tab. Nav bar ada di alur flex, bukan fixed, jadi tidak pernah menutupi baris terakhir.
+ */
+.m-shell { --m-danger-fg: #B91C1C; --m-danger-line: #FECACA; --m-badge: #DC2626; display: flex; flex-direction: column; height: 100dvh; width: 100%; background: var(--color-bg); }
+html.dark .m-shell { --m-danger-fg: #FCA5A5; --m-danger-line: #7F1D1D; }
+.m-header { flex-shrink: 0; height: 56px; box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 0 12px 0 16px; padding-top: env(safe-area-inset-top); background: var(--color-surface); border-bottom: 1px solid var(--color-border); }
+.m-title { flex: 1; min-width: 0; margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; color: var(--color-text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-ws-chip { flex-shrink: 0; display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; border: 1px solid var(--color-border); border-radius: 999px; background: var(--color-primary-subtle); color: var(--color-primary); font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.m-ws-line { flex-shrink: 0; height: 3px; }
+.m-main { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 12px 12px 20px; }
+.m-toast { position: fixed; left: 12px; right: 12px; bottom: calc(80px + env(safe-area-inset-bottom)); z-index: 50; padding: 10px 12px; border-radius: 10px; background: var(--color-surface); border: 1px solid var(--color-border); font-size: 13px; color: var(--color-text-secondary); box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
+
+.m-bottom-nav { flex-shrink: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 4px 4px calc(6px + env(safe-area-inset-bottom)); background: var(--color-surface); border-top: 1px solid var(--color-border); }
+.m-tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 56px; border-radius: 10px; text-decoration: none; font-size: 11px; font-weight: 500; color: var(--color-text-secondary); white-space: nowrap; }
+.m-tab.is-active { color: var(--color-primary); font-weight: 700; }
+.m-tab-pill { position: relative; display: flex; align-items: center; justify-content: center; width: 52px; height: 30px; border-radius: 15px; }
+.m-tab.is-active .m-tab-pill { background: var(--color-primary-subtle); }
+.m-tab-badge { position: absolute; top: -4px; right: 0; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; border: 2px solid var(--color-surface); background: var(--m-badge); color: #FFFFFF; font-size: 10px; font-weight: 700; line-height: 14px; text-align: center; }
+html.dark .m-tab.is-active { color: #A5B4FC; }
+
+.m-menu { display: flex; flex-direction: column; gap: 16px; }
+.m-menu-card { display: flex; flex-direction: column; gap: 10px; padding: 12px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 12px; }
+.m-menu-user { display: flex; align-items: center; gap: 10px; }
+.m-menu-avatar { width: 40px; height: 40px; flex-shrink: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; background: var(--color-primary-subtle); color: var(--color-primary); font-size: 14px; font-weight: 600; }
+.m-menu-name { font-size: 15px; font-weight: 700; color: var(--color-text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-menu-role { font-size: 13px; color: var(--color-text-secondary); }
+.m-menu-ws { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 12px; border: 1px solid var(--color-border); border-radius: 11px; background: var(--color-primary-subtle); color: var(--color-primary); font-family: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+.m-menu-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.m-menu-btn { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; border: 1px solid var(--color-border); border-radius: 10px; background: transparent; color: var(--color-text-secondary); font-family: inherit; font-size: 14px; font-weight: 500; cursor: pointer; }
+.m-menu-btn--danger { border-color: var(--m-danger-line); color: var(--m-danger-fg); font-weight: 600; }
+.m-menu-group { display: flex; flex-direction: column; gap: 6px; }
+.m-menu-group-label { margin: 0; padding: 0 4px; font-size: 12px; font-weight: 700; color: var(--color-text-secondary); }
+.m-menu-list { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 12px; overflow: hidden; }
+.m-menu-item { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 14px; color: var(--color-text-primary); text-decoration: none; font-size: 15px; font-weight: 500; }
+.m-menu-item + .m-menu-item { border-top: 1px solid var(--color-border); }
+.m-menu-item:active { background: var(--color-surface-alt); }
+.m-menu-icon { width: 32px; height: 32px; flex-shrink: 0; border-radius: 9px; display: flex; align-items: center; justify-content: center; background: var(--color-primary-subtle); color: var(--color-primary); }
+.m-menu-badge { min-width: 22px; height: 22px; padding: 0 6px; box-sizing: border-box; border-radius: 11px; display: flex; align-items: center; justify-content: center; background: var(--m-badge); color: #FFFFFF; font-size: 12px; font-weight: 700; }
+.m-menu-chevron { flex-shrink: 0; color: var(--color-text-muted); }
+.m-shell [data-ws="amura"] { border-color: var(--color-ws-amura); background: var(--color-ws-amura-subtle); color: var(--color-ws-amura); }
+.m-shell [data-ws="reglow"] { border-color: var(--color-ws-reglow); background: var(--color-ws-reglow-subtle); color: var(--color-ws-reglow); }
+/* Mode gelap: hijau dan oranye workspace di atas latar gelapnya hanya 3:1, jadi teksnya memakai versi muda (>= 9:1). */
+html.dark .m-shell [data-ws="amura"] { color: #86EFAC; }
+html.dark .m-shell [data-ws="reglow"] { color: #FDBA74; }
+.m-shell :is(a, button, input, select, [tabindex]):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }

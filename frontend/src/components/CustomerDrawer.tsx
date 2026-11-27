@@ -17,6 +17,12 @@ export default function CustomerDrawer({ id, onClose }: { id: number, onClose: (
 
   useEffect(() => { getCustomerDetail(id).then(setDetail) }, [id])
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
   if (!detail) return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.3)', zIndex: 1000 }} onClick={onClose} />
   )
@@ -26,19 +32,19 @@ export default function CustomerDrawer({ id, onClose }: { id: number, onClose: (
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 1000 }}>
       <div style={{ position: 'absolute', inset: 0, background: 'rgba(15,23,42,0.3)' }} onClick={onClose} />
-      <div style={{
-        position: 'absolute', top: 0, right: 0, height: '100%', width: 480, background: 'var(--color-surface)',
-        boxShadow: 'var(--shadow)', overflowY: 'auto', padding: 24,
+      <div role="dialog" aria-modal="true" aria-label={`Detail ${c.customer_name}`} style={{
+        position: 'absolute', top: 0, right: 0, height: '100%', width: 'min(480px, 100vw)', boxSizing: 'border-box', background: 'var(--color-surface)',
+        boxShadow: 'var(--shadow)', overflowY: 'auto', padding: 'clamp(16px, 5vw, 24px)',
       }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 18 }}>
-          <div>
-            <h2 style={{ fontSize: 18, fontWeight: 700, color: 'var(--color-text-primary)', margin: '0 0 4px' }}>{c.customer_name}</h2>
+          <div style={{ minWidth: 0 }}>
+            <h2 style={{ fontSize: 18, fontWeight: 700, color: 'var(--color-text-primary)', margin: '0 0 4px', overflowWrap: 'anywhere' }}>{c.customer_name}</h2>
             <div className="font-mono" style={{ fontSize: 13, color: 'var(--color-text-secondary)', display: 'flex', alignItems: 'center', gap: 6 }}>
               <Phone size={12} />{c.customer_phone}
-              <button onClick={() => navigator.clipboard.writeText(c.customer_phone ?? '')} style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--color-text-muted)', display: 'flex' }}><Copy size={12} /></button>
+              <button onClick={() => navigator.clipboard.writeText(c.customer_phone ?? '')} aria-label="Salin nomor HP" style={{ width: 36, height: 36, border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--color-text-secondary)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Copy size={14} /></button>
             </div>
           </div>
-          <button onClick={onClose} style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--color-text-muted)', display: 'flex' }}><X size={20} /></button>
+          <button onClick={onClose} aria-label="Tutup detail" autoFocus style={{ width: 44, height: 44, flexShrink: 0, margin: '-10px -10px 0 0', border: 'none', borderRadius: 10, background: 'transparent', cursor: 'pointer', color: 'var(--color-text-secondary)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><X size={20} /></button>
         </div>
 
         <Section title="Alamat">

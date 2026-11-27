@@ -21,6 +21,7 @@ import { subscribeCltvStatus, getCltvStatus } from '../lib/cltvEngine'
 import { summarizeTrend, type TrendSummary } from '../lib/cltvMath'
 import { businessDayOf, previousBusinessDay } from '../lib/kpiDateUtils'
 import { cardStyle, ghostBtnStyle } from '../lib/styles'
+import { useNarrow } from '../lib/useNarrow'
 import type { GmvBasis } from '../lib/gmvValue'
 import { getGmvBasis, getGmvTarget, getCsTargetMap, type TargetBrand } from '../lib/gmvTargets'
 import { gmvPace, monthOf } from '../lib/gmvPace'
@@ -158,6 +159,7 @@ function daysSince(raw: string | null): number | null {
 }
 
 export default function Dashboard() {
+  const narrow = useNarrow()
   const brand = useSyncExternalStore(subscribeActiveBrand, getActiveBrand)
   const navigate = useNavigate()
   const [stats, setStats] = useState({ returnActive: 0, csNotTrackedToday: 0 })
@@ -443,10 +445,11 @@ export default function Dashboard() {
           {' · ganti di Pengaturan › Target & GMV'}
         </p>
 
-        <div style={{ ...cardStyle, padding: 20, display: 'grid', gridTemplateColumns: '1.3fr 1fr', gap: 24, alignItems: 'center' }}>
+        {/* Layar sempit: angka GMV dan daftar biaya ditumpuk, bukan dua kolom sempit. */}
+        <div style={{ ...cardStyle, padding: narrow ? 16 : 20, display: 'grid', gridTemplateColumns: narrow ? 'minmax(0, 1fr)' : '1.3fr 1fr', gap: narrow ? 20 : 24, alignItems: 'center' }}>
           <div>
             <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.05em', textTransform: 'uppercase', color: 'var(--color-text-secondary)', marginBottom: 6 }}>{gmvBasis === 'omzet' ? 'Omzet Kotor' : 'GMV Finance'} · Tim Repeat</div>
-            <div style={{ fontSize: 48, fontWeight: 700, color: 'var(--color-text-primary)', lineHeight: 1, letterSpacing: '-0.02em', marginBottom: 8 }}>
+            <div style={{ fontSize: narrow ? 36 : 48, fontWeight: 700, color: 'var(--color-text-primary)', lineHeight: 1, letterSpacing: '-0.02em', marginBottom: 8 }}>
               {totalRevenue != null ? formatRupiah(totalRevenue) : '—'}
             </div>
 
@@ -467,7 +470,9 @@ export default function Dashboard() {
             {dailyRevenue ? <RevenueTrendChart points={dailyRevenue} /> : <Skeleton style={{ width: '100%', height: 180, borderRadius: 10 }} />}
           </div>
 
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14, borderLeft: '1px solid var(--color-border)', paddingLeft: 24 }}>
+          <div style={narrow
+            ? { display: 'flex', flexDirection: 'column', gap: 14, borderTop: '1px solid var(--color-border)', paddingTop: 20 }
+            : { display: 'flex', flexDirection: 'column', gap: 14, borderLeft: '1px solid var(--color-border)', paddingLeft: 24 }}>
             <StatLine
               label="Biaya Blast (Everpro)"
               value={blastCost != null ? formatRupiah(blastCost) : '—'}
@@ -573,7 +578,7 @@ export default function Dashboard() {
           ].filter(Boolean).join(' · ') || 'Semua bersih hari ini'}
         />
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14, alignItems: 'flex-start' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: narrow ? 'minmax(0, 1fr)' : '1fr 1fr', gap: 14, alignItems: 'flex-start' }}>
           {/* ── Return Alert per CS ── */}
           <div style={{ ...cardStyle, padding: 16 }}>
             <h3 style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-primary)', margin: '0 0 4px' }}>Return Alert per CS</h3>

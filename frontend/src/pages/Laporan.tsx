@@ -13,6 +13,7 @@ import Select from '../components/Select'
 import ExportXlsxButton from '../components/ExportXlsxButton'
 import { assertExportSize } from '../lib/xlsxSave'
 import DatePicker from '../components/DatePicker'
+import { useNarrow } from '../lib/useNarrow'
 import { Skeleton, SkeletonTableRows } from '../components/Skeleton'
 import { cardStyle } from '../lib/styles'
 
@@ -35,7 +36,7 @@ export function rupiah(n: number): string {
 function Chip({ label, value }: { label: string, value: string | number }) {
   return (
     <div style={{ padding: '8px 14px', borderRadius: 10, background: 'var(--color-surface-alt)' }}>
-      <div style={{ fontSize: 11, color: 'var(--color-text-muted)', marginBottom: 2 }}>{label}</div>
+      <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', marginBottom: 2 }}>{label}</div>
       <div style={{ fontSize: 18, fontWeight: 700, color: 'var(--color-text-primary)' }}>{value}</div>
     </div>
   )
@@ -56,6 +57,7 @@ function ReportPanel({ report, dateFrom, dateTo, brand, cs }: { report: ReportKe
   const [exportProgress, setExportProgress] = useState('')
   const filters = { dateFrom: dateFrom || undefined, dateTo: dateTo || undefined, brand: brand ?? undefined, cs: cs || undefined }
   const paginated = PAGINATED_REPORTS.has(report)
+  const narrow = useNarrow()
 
   useEffect(() => { setPage(0) }, [report, dateFrom, dateTo, brand, cs])
 
@@ -147,19 +149,21 @@ function ReportPanel({ report, dateFrom, dateTo, brand, cs }: { report: ReportKe
       </div>
 
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
-        <ExportXlsxButton onExport={handleExport} disabled={rows.length === 0} progress={exportProgress} />
+        <div style={narrow ? { width: '100%' } : undefined}>
+          <ExportXlsxButton onExport={handleExport} disabled={rows.length === 0} progress={exportProgress} style={narrow ? { height: 44, fontSize: 14, width: '100%', justifyContent: 'center' } : undefined} />
+        </div>
         {paginated && pageCount > 1 && (
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--color-text-secondary)' }}>
             <span>{page * pageSize + 1}–{page * pageSize + rows.length} dari {total}</span>
             <button onClick={() => setPage(p => Math.max(0, p - 1))} disabled={page === 0} style={{
-              display: 'flex', alignItems: 'center', gap: 4, height: 32, padding: '0 10px', borderRadius: 8, fontSize: 12, fontWeight: 600,
+              display: 'flex', alignItems: 'center', gap: 4, height: narrow ? 44 : 32, padding: '0 10px', borderRadius: 8, fontSize: 12, fontWeight: 600,
               cursor: page === 0 ? 'default' : 'pointer', fontFamily: 'inherit',
               border: '1px solid var(--color-border)', background: 'var(--color-surface)',
               color: page === 0 ? 'var(--color-text-muted)' : 'var(--color-text-primary)', opacity: page === 0 ? 0.5 : 1,
             }}><ChevronLeft size={14} />Prev</button>
             <span>Hal {page + 1} / {pageCount}</span>
             <button onClick={() => setPage(p => Math.min(pageCount - 1, p + 1))} disabled={page >= pageCount - 1} style={{
-              display: 'flex', alignItems: 'center', gap: 4, height: 32, padding: '0 10px', borderRadius: 8, fontSize: 12, fontWeight: 600,
+              display: 'flex', alignItems: 'center', gap: 4, height: narrow ? 44 : 32, padding: '0 10px', borderRadius: 8, fontSize: 12, fontWeight: 600,
               cursor: page >= pageCount - 1 ? 'default' : 'pointer', fontFamily: 'inherit',
               border: '1px solid var(--color-border)', background: 'var(--color-surface)',
               color: page >= pageCount - 1 ? 'var(--color-text-muted)' : 'var(--color-text-primary)', opacity: page >= pageCount - 1 ? 0.5 : 1,
@@ -172,6 +176,26 @@ function ReportPanel({ report, dateFrom, dateTo, brand, cs }: { report: ReportKe
 }
 
 function Table({ headers, rows }: { headers: string[], rows: unknown[][] }) {
+  const narrow = useNarrow()
+  // Layar sempit: tabel 5-10 kolom tidak muat, jadi tiap baris jadi kartu. Kolom pertama jadi judul,
+  // kolom lain tampil sebagai pasangan label dan nilai.
+  if (narrow) return (
+    <div>
+      {rows.map((row, i) => (
+        <div key={i} style={{ padding: 12, borderTop: i ? '1px solid var(--color-border)' : 'none', display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div style={{ fontSize: 15, fontWeight: 600, color: 'var(--color-text-primary)', overflowWrap: 'anywhere' }}>{String(row[0])}</div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px 12px', fontSize: 13 }}>
+            {row.slice(1).map((cell, j) => (
+              <div key={j} style={{ minWidth: 0 }}>
+                <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{headers[j + 1]}</div>
+                <div style={{ color: 'var(--color-text-primary)', overflowWrap: 'anywhere' }}>{String(cell)}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  )
   return (
     <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
       <thead>
@@ -243,6 +267,7 @@ export default function Laporan() {
   const [dateTo, setDateTo] = useState('')
   const [cs, setCs] = useState('')
   const [csOptions, setCsOptions] = useState<string[]>([])
+  const narrow = useNarrow()
 
   useEffect(() => {
     setCs('')
@@ -261,12 +286,16 @@ export default function Laporan() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      <div style={{ display: 'flex', gap: 20 }}>
-        <div style={{ ...cardStyle, width: 220, flexShrink: 0, padding: 12 }}>
-          <div style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--color-text-muted)', padding: '6px 12px 10px' }}>Jenis Laporan</div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+      <div style={{ display: 'flex', flexDirection: narrow ? 'column' : 'row', gap: narrow ? 12 : 20 }}>
+        {/* Layar sempit: daftar jenis laporan jadi satu baris yang bisa digeser, di atas isi laporan. */}
+        <div style={narrow
+          ? { ...cardStyle, padding: 6, display: 'flex', gap: 4, overflowX: 'auto' }
+          : { ...cardStyle, width: 220, flexShrink: 0, padding: 12 }}>
+          {!narrow && <div style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--color-text-muted)', padding: '6px 12px 10px' }}>Jenis Laporan</div>}
+          <div style={{ display: 'flex', flexDirection: narrow ? 'row' : 'column', gap: narrow ? 4 : 2 }}>
             {REPORTS.map(r => (
-              <button key={r.key} onClick={() => setActive(r.key)} style={{
+              <button key={r.key} onClick={() => setActive(r.key)} aria-pressed={active === r.key} style={{
+                minHeight: narrow ? 44 : undefined, whiteSpace: narrow ? 'nowrap' : undefined, flexShrink: 0,
                 textAlign: 'left', padding: '10px 12px', borderRadius: 9, border: 'none', cursor: 'pointer', fontFamily: 'inherit',
                 fontSize: 13, fontWeight: active === r.key ? 600 : 500,
                 background: active === r.key ? 'var(--color-primary-subtle)' : 'transparent',
@@ -274,8 +303,11 @@ export default function Laporan() {
               }}>{r.label}</button>
             ))}
           </div>
-          <div style={{ borderTop: '1px solid var(--color-border)', marginTop: 12, paddingTop: 12 }}>
-            <button onClick={() => setActive('import_verifikasi')} style={{
+          <div style={narrow
+            ? { borderLeft: '1px solid var(--color-border)', marginLeft: 4, paddingLeft: 4, flexShrink: 0 }
+            : { borderTop: '1px solid var(--color-border)', marginTop: 12, paddingTop: 12 }}>
+            <button onClick={() => setActive('import_verifikasi')} aria-pressed={active === 'import_verifikasi'} style={{
+              minHeight: narrow ? 44 : undefined, whiteSpace: narrow ? 'nowrap' : undefined,
               display: 'flex', alignItems: 'center', gap: 8, width: '100%', textAlign: 'left', padding: '10px 12px',
               borderRadius: 9, border: 'none', cursor: 'pointer', fontFamily: 'inherit',
               fontSize: 13, fontWeight: active === 'import_verifikasi' ? 600 : 500,
@@ -290,11 +322,11 @@ export default function Laporan() {
             <ImportVerifikasiSection />
           ) : (
             <>
-              <div style={{ ...cardStyle, padding: 14, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                <DatePicker value={dateFrom} onChange={setDateFrom} style={{ height: 38, width: 150 }} />
-                <DatePicker value={dateTo} onChange={setDateTo} style={{ height: 38, width: 150 }} />
+              <div style={{ ...cardStyle, padding: narrow ? 10 : 14, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                <DatePicker value={dateFrom} onChange={setDateFrom} style={narrow ? { height: 44, flex: '1 1 130px', minWidth: 0 } : { height: 38, width: 150 }} />
+                <DatePicker value={dateTo} onChange={setDateTo} style={narrow ? { height: 44, flex: '1 1 130px', minWidth: 0 } : { height: 38, width: 150 }} />
                 {active !== 'performa_cs' && (
-                  <Select value={cs} onChange={setCs} style={{ height: 38, width: 170 }} searchable placeholder="Semua CS">
+                  <Select value={cs} onChange={setCs} style={narrow ? { height: 44, flex: '1 1 100%', minWidth: 0 } : { height: 38, width: 170 }} searchable placeholder="Semua CS">
                     <option value="">Semua CS</option>
                     {csOptions.map(c => <option key={c} value={c}>{c}</option>)}
                   </Select>
