@@ -5,12 +5,12 @@ import type { CustomerDetail } from '../../lib/customersQueries'
 import { MBadge, MGrid, MList, MRow, mBtn, mCard } from './ui'
 
 const SEGMENT: Record<string, { label: string, bg: string, fg: string }> = {
-  new_customer: { label: 'New Customer', bg: '#EDE9FE', fg: '#5B21B6' },
-  developing: { label: 'Developing', bg: '#DBEAFE', fg: '#1E40AF' },
-  active: { label: 'Active', bg: '#CFFAFE', fg: '#155E75' },
-  loyal: { label: 'Loyal', bg: '#DCFCE7', fg: '#166534' },
-  at_risk: { label: 'At-Risk', bg: '#FFEDD5', fg: '#9A3412' },
-  lost: { label: 'Lost', bg: '#FEE2E2', fg: '#991B1B' },
+  new_customer: { label: 'New Customer', bg: 'var(--color-seg-new-bg)', fg: 'var(--color-seg-new-fg)' },
+  developing: { label: 'Developing', bg: 'var(--color-seg-developing-bg)', fg: 'var(--color-seg-developing-fg)' },
+  active: { label: 'Active', bg: 'var(--color-seg-active-bg)', fg: 'var(--color-seg-active-fg)' },
+  loyal: { label: 'Loyal', bg: 'var(--color-seg-loyal-bg)', fg: 'var(--color-seg-loyal-fg)' },
+  at_risk: { label: 'At-Risk', bg: 'var(--color-seg-at-risk-bg)', fg: 'var(--color-seg-at-risk-fg)' },
+  lost: { label: 'Lost', bg: 'var(--color-seg-lost-bg)', fg: 'var(--color-seg-lost-fg)' },
 }
 
 function rupiah(n: number): string {

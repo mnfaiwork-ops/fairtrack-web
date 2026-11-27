@@ -4,6 +4,7 @@ import * as XLSX from 'xlsx'
 import { save } from '@tauri-apps/plugin-dialog'
 import { writeFile } from '@tauri-apps/plugin-fs'
 import { api } from '../../web/api'
+import { getCurrentUser } from '../../lib/db'
 import { getScheduleList, type ScheduleRow } from './scheduleQueries'
 import { getEntriesInRange, type TrackerEntry } from './trackerQueries'
 import { getReturnAlerts, type ReturnAlertRow } from './returnAlertQueries'
@@ -17,7 +18,14 @@ export interface LaporanFilters {
 }
 
 async function scheduleAllBrands(table: 'onboarding' | 'follow_ups', filters: LaporanFilters): Promise<ScheduleRow[]> {
-  const brands = filters.brand ? [filters.brand] : (['amura', 'reglow'] as const)
+  const user = getCurrentUser()
+  const scoped = user?.role === 'cs' && (user.brand_scope === 'amura' || user.brand_scope === 'reglow') ? user.brand_scope : null
+  if (scoped && filters.brand && filters.brand !== scoped) return []
+  const brands: readonly ('amura' | 'reglow')[] = filters.brand
+    ? [filters.brand]
+    : scoped
+      ? [scoped]
+      : ['amura', 'reglow']
   const lists = await Promise.all(brands.map(brand => getScheduleList(table, { dateFrom: filters.dateFrom, dateTo: filters.dateTo, brand })))
   return lists.flat()
 }

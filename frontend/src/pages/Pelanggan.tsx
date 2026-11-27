@@ -51,10 +51,14 @@ function rupiah(n: number): string {
   return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n)
 }
 
-// Warna segmen untuk avatar dan badge kartu HP (bg, teks). Kontras teks >= 4.5:1 di atas bg.
+// Warna segmen untuk avatar dan badge kartu HP (bg, teks) lewat token CSS agar mode gelap ikut.
 const SEG_TINT: Record<string, [string, string]> = {
-  new_customer: ['#EDE9FE', '#5B21B6'], developing: ['#DBEAFE', '#1E40AF'], active: ['#CFFAFE', '#155E75'],
-  loyal: ['#DCFCE7', '#166534'], at_risk: ['#FFEDD5', '#9A3412'], lost: ['#FEE2E2', '#991B1B'],
+  new_customer: ['var(--color-seg-new-bg)', 'var(--color-seg-new-fg)'],
+  developing: ['var(--color-seg-developing-bg)', 'var(--color-seg-developing-fg)'],
+  active: ['var(--color-seg-active-bg)', 'var(--color-seg-active-fg)'],
+  loyal: ['var(--color-seg-loyal-bg)', 'var(--color-seg-loyal-fg)'],
+  at_risk: ['var(--color-seg-at-risk-bg)', 'var(--color-seg-at-risk-fg)'],
+  lost: ['var(--color-seg-lost-bg)', 'var(--color-seg-lost-fg)'],
 }
 
 function initials(name: string | null): string {

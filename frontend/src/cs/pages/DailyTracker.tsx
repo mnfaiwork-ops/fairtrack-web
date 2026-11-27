@@ -17,6 +17,8 @@ import {
 } from '../lib/deadCustomerQueries'
 import { DEAD_STATUS_ORDER, DEAD_STATUS_META } from '../components/DeadCustomerStatusBadge'
 import CardTable from '../components/mobile/CardTable'
+import { MSegmented } from '../components/mobile/ui'
+import { useNarrow } from '../lib/useNarrow'
 
 export const DEAD_CATEGORY_LABELS: Record<DeadCustomerCategory, string> = {
   produk_nggak_cocok: 'Produk Nggak Cocok',
@@ -153,6 +155,7 @@ function EditDialog({ entry, onSave, onCancel }: {
 }
 
 export default function DailyTracker() {
+  const narrow = useNarrow()
   const [activeTab, setActiveTab] = useState<'aktivitas' | 'dead_customer'>('aktivitas')
   const [customerQuery, setCustomerQuery] = useState('')
   const [selectedCustomer, setSelectedCustomer] = useState<CustomerSuggestion | null>(null)
@@ -250,23 +253,126 @@ export default function DailyTracker() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--color-border)' }}>
-        {([
-          { key: 'aktivitas' as const, label: 'Aktivitas Harian' },
-          { key: 'dead_customer' as const, label: 'Dead Customer' },
-        ]).map(t => (
-          <button key={t.key} onClick={() => setActiveTab(t.key)} style={{
-            padding: '10px 16px', border: 'none', borderBottom: activeTab === t.key ? '2px solid var(--color-primary)' : '2px solid transparent',
-            background: 'transparent', cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, fontWeight: 700,
-            color: activeTab === t.key ? 'var(--color-primary)' : 'var(--color-text-secondary)', marginBottom: -1,
-          }}>{t.label}</button>
-        ))}
-      </div>
+      {narrow ? (
+        <MSegmented
+          label="Tab Daily Tracker"
+          value={activeTab}
+          onChange={setActiveTab}
+          options={[
+            { value: 'aktivitas', label: 'Aktivitas Harian' },
+            { value: 'dead_customer', label: 'Dead Customer' },
+          ]}
+        />
+      ) : (
+        <div style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--color-border)' }}>
+          {([
+            { key: 'aktivitas' as const, label: 'Aktivitas Harian' },
+            { key: 'dead_customer' as const, label: 'Dead Customer' },
+          ]).map(t => (
+            <button key={t.key} onClick={() => setActiveTab(t.key)} style={{
+              padding: '10px 16px', border: 'none', borderBottom: activeTab === t.key ? '2px solid var(--color-primary)' : '2px solid transparent',
+              background: 'transparent', cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, fontWeight: 700,
+              color: activeTab === t.key ? 'var(--color-primary)' : 'var(--color-text-secondary)', marginBottom: -1,
+            }}>{t.label}</button>
+          ))}
+        </div>
+      )}
 
       {activeTab === 'aktivitas' && (
       <>
-      <div style={{ ...cardStyle, padding: 20, borderLeft: '4px solid var(--color-primary)' }}>
-        <h2 style={{ fontSize: 16, fontWeight: 700, color: 'var(--color-text-primary)', margin: '0 0 16px' }}>Tambah Aktivitas Hari Ini</h2>
+      <div style={{ ...cardStyle, padding: narrow ? 16 : 20, borderLeft: '4px solid var(--color-primary)' }}>
+        <h2 style={{ fontSize: 16, fontWeight: 700, color: 'var(--color-text-primary)', margin: '0 0 14px' }}>Tambah Aktivitas Hari Ini</h2>
+        {narrow ? (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ position: 'relative' }}>
+              <label style={labelStyle}>Customer</label>
+              <input
+                value={customerQuery}
+                onChange={e => { setCustomerQuery(e.target.value); setSelectedCustomer(null) }}
+                onFocus={() => suggestions.length > 0 && setShowSuggestions(true)}
+                placeholder="Nama atau HP..."
+                style={{ ...inputStyle, height: 44 }}
+              />
+              {showSuggestions && suggestions.length > 0 && (
+                <div style={{
+                  position: 'absolute', top: '100%', left: 0, right: 0, marginTop: 4, background: 'var(--color-surface)',
+                  border: '1px solid var(--color-border)', borderRadius: 10, boxShadow: 'var(--shadow)', zIndex: 50, maxHeight: 220, overflowY: 'auto',
+                }}>
+                  {suggestions.map(s => (
+                    <button key={s.id} onClick={() => pickCustomer(s)} style={{
+                      display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', textAlign: 'left',
+                      padding: '10px 12px', minHeight: 44, border: 'none', background: 'transparent', cursor: 'pointer', fontFamily: 'inherit',
+                    }}>
+                      <div>
+                        <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-primary)' }}>{s.customer_name}</div>
+                        <div className="font-mono" style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{s.customer_phone}</div>
+                      </div>
+                      {s.rfm_segment && (
+                        <span style={{ fontSize: 10, fontWeight: 700, padding: '3px 7px', borderRadius: 6, background: 'var(--color-primary-subtle)', color: 'var(--color-primary)', textTransform: 'capitalize' }}>{s.rfm_segment.replace('_', ' ')}</span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label style={labelStyle}>HP</label>
+              <input
+                value={phone}
+                onChange={e => setPhone(e.target.value)}
+                disabled={!!selectedCustomer}
+                className="font-mono"
+                placeholder="Nomor HP..."
+                style={{ ...inputStyle, height: 44, opacity: selectedCustomer ? 0.6 : 1 }}
+              />
+            </div>
+
+            <div>
+              <label style={labelStyle}>Channel</label>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+                {(['organic_wa', 'everpro'] as const).map(c => (
+                  <button key={c} type="button" aria-pressed={channel === c} onClick={() => setChannel(c)} style={{
+                    height: 44, padding: '0 12px', borderRadius: 10, fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
+                    border: channel === c ? 'none' : '1px solid var(--color-border)',
+                    background: channel === c ? 'var(--color-primary)' : 'var(--color-surface)',
+                    color: channel === c ? '#fff' : 'var(--color-text-primary)',
+                  }}>{c === 'organic_wa' ? 'Organic WA' : 'Everpro'}</button>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label style={labelStyle}>Status</label>
+              <div role="group" aria-label="Status aktivitas" style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                {STATUS_ORDER.map(s => {
+                  const on = status === s
+                  const meta = STATUS_META[s]
+                  return (
+                    <button key={s} type="button" aria-pressed={on} onClick={() => setStatus(s)} style={{
+                      minHeight: 38, padding: '0 12px', borderRadius: 20, fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
+                      border: on ? `1.5px solid ${meta.color}` : '1px solid var(--color-border)',
+                      background: on ? meta.bg : 'var(--color-surface)',
+                      color: on ? meta.color : 'var(--color-text-primary)',
+                    }}>{meta.label}</button>
+                  )
+                })}
+              </div>
+            </div>
+
+            <div>
+              <label style={labelStyle}>Catatan</label>
+              <input value={note} onChange={e => setNote(e.target.value)} placeholder="Opsional" style={{ ...inputStyle, height: 44 }} />
+            </div>
+
+            <button onClick={handleAdd} disabled={submitting || !customerQuery.trim()} style={{
+              ...primaryBtnStyle, width: '100%', height: 44, justifyContent: 'center',
+              opacity: (!customerQuery.trim() || submitting) ? 0.5 : 1,
+            }}>
+              Tambah Aktivitas
+            </button>
+          </div>
+        ) : (
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
           <div style={{ position: 'relative', flex: '1 1 200px', minWidth: 180 }}>
             <label style={labelStyle}>Customer</label>
@@ -341,6 +447,7 @@ export default function DailyTracker() {
             Tambah
           </button>
         </div>
+        )}
       </div>
 
       <div style={{ ...cardStyle, padding: 16 }}>
@@ -388,6 +495,7 @@ export default function DailyTracker() {
 }
 
 function DeadCustomerTab() {
+  const narrow = useNarrow()
   const [customerQuery, setCustomerQuery] = useState('')
   const [selectedCustomer, setSelectedCustomer] = useState<DeadCustomerSuggestion | null>(null)
   const [suggestions, setSuggestions] = useState<DeadCustomerSuggestion[]>([])
@@ -483,10 +591,10 @@ function DeadCustomerTab() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div style={{ ...cardStyle, padding: 20, borderLeft: '4px solid var(--color-primary)' }}>
-        <h2 style={{ fontSize: 16, fontWeight: 700, color: 'var(--color-text-primary)', margin: '0 0 16px' }}>Tandai Dead Customer</h2>
-        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-          <div style={{ position: 'relative', flex: '1 1 200px', minWidth: 180 }}>
+      <div style={{ ...cardStyle, padding: narrow ? 16 : 20, borderLeft: '4px solid var(--color-primary)' }}>
+        <h2 style={{ fontSize: 16, fontWeight: 700, color: 'var(--color-text-primary)', margin: '0 0 14px' }}>Tandai Dead Customer</h2>
+        <div style={narrow ? { display: 'flex', flexDirection: 'column', gap: 12 } : { display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+          <div style={narrow ? { position: 'relative' } : { position: 'relative', flex: '1 1 200px', minWidth: 180 }}>
             <label style={labelStyle}>Customer</label>
             <input
               value={customerQuery}
@@ -503,7 +611,7 @@ function DeadCustomerTab() {
                 {suggestions.map(s => (
                   <button key={s.id} onClick={() => pickCustomer(s)} style={{
                     display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', textAlign: 'left',
-                    padding: '9px 12px', border: 'none', background: 'transparent', cursor: 'pointer', fontFamily: 'inherit',
+                    padding: '9px 12px', minHeight: narrow ? 44 : undefined, border: 'none', background: 'transparent', cursor: 'pointer', fontFamily: 'inherit',
                   }}>
                     <div>
                       <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-primary)' }}>{s.customer_name}</div>
@@ -518,51 +626,98 @@ function DeadCustomerTab() {
             )}
           </div>
 
-          <div style={{ flex: '0 1 200px', minWidth: 180 }}>
-            <label style={labelStyle}>Kategori</label>
-            <Select value={category} onChange={v => setCategory(v as DeadCustomerCategory)} style={{ height: 44 }}>
-              {Object.entries(DEAD_CATEGORY_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            </Select>
-          </div>
+          {narrow ? (
+            <div>
+              <label style={labelStyle}>Kategori</label>
+              <div role="group" aria-label="Kategori dead customer" style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                {(Object.entries(DEAD_CATEGORY_LABELS) as [DeadCustomerCategory, string][]).map(([k, v]) => {
+                  const on = category === k
+                  return (
+                    <button key={k} type="button" aria-pressed={on} onClick={() => setCategory(k)} style={{
+                      minHeight: 38, padding: '0 12px', borderRadius: 20, fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
+                      border: on ? '1.5px solid var(--color-primary)' : '1px solid var(--color-border)',
+                      background: on ? 'var(--color-primary-subtle)' : 'var(--color-surface)',
+                      color: on ? 'var(--color-primary)' : 'var(--color-text-primary)',
+                    }}>{v}</button>
+                  )
+                })}
+              </div>
+            </div>
+          ) : (
+            <div style={{ flex: '0 1 200px', minWidth: 180 }}>
+              <label style={labelStyle}>Kategori</label>
+              <Select value={category} onChange={v => setCategory(v as DeadCustomerCategory)} style={{ height: 44 }}>
+                {Object.entries(DEAD_CATEGORY_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              </Select>
+            </div>
+          )}
 
           {category === 'lainnya' && (
-            <div style={{ flex: '1 1 160px', minWidth: 140 }}>
+            <div style={narrow ? undefined : { flex: '1 1 160px', minWidth: 140 }}>
               <label style={labelStyle}>Alasan</label>
               <input value={customReason} onChange={e => setCustomReason(e.target.value)} style={{ ...inputStyle, height: 44 }} placeholder="Alasan spesifik..." />
             </div>
           )}
 
-          <div style={{ flex: '1 1 160px', minWidth: 140 }}>
+          <div style={narrow ? undefined : { flex: '1 1 160px', minWidth: 140 }}>
             <label style={labelStyle}>Catatan</label>
             <input value={note} onChange={e => setNote(e.target.value)} placeholder="Opsional" style={{ ...inputStyle, height: 44 }} />
           </div>
 
-          <button onClick={handleSubmit} disabled={submitting || !selectedCustomer} style={{ ...primaryBtnStyle, opacity: (!selectedCustomer || submitting) ? 0.5 : 1 }}>
+          <button onClick={handleSubmit} disabled={submitting || !selectedCustomer} style={{
+            ...primaryBtnStyle,
+            ...(narrow ? { width: '100%', height: 44, justifyContent: 'center' } : {}),
+            opacity: (!selectedCustomer || submitting) ? 0.5 : 1,
+          }}>
             Tandai
           </button>
         </div>
         {formError && <div style={{ marginTop: 10, fontSize: 12, fontWeight: 600, color: 'var(--color-danger)' }}>{formError}</div>}
       </div>
 
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-        <div style={{ position: 'relative', flex: '1 1 220px', minWidth: 200 }}>
-          <Search size={16} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)' }} />
-          <input
-            value={search}
-            onChange={e => { setSearch(e.target.value); setPage(0) }}
-            placeholder="Cari nama atau HP..."
-            style={{ ...inputStyle, height: 40, paddingLeft: 36 }}
-          />
+      {narrow ? (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div style={{ position: 'relative' }}>
+            <Search size={16} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)' }} />
+            <input
+              value={search}
+              onChange={e => { setSearch(e.target.value); setPage(0) }}
+              placeholder="Cari nama atau HP..."
+              style={{ ...inputStyle, height: 44, paddingLeft: 36 }}
+            />
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+            <Select value={statusFilter} onChange={v => { setStatusFilter(v as DeadCustomerStatus | ''); setPage(0) }} style={{ width: '100%', height: 44 }}>
+              <option value="">Semua Status</option>
+              {DEAD_STATUS_ORDER.map(s => <option key={s} value={s}>{DEAD_STATUS_META[s].label}</option>)}
+            </Select>
+            <Select value={categoryFilter} onChange={v => { setCategoryFilter(v as DeadCustomerCategory | ''); setPage(0) }} style={{ width: '100%', height: 44 }}>
+              <option value="">Semua Kategori</option>
+              {Object.entries(DEAD_CATEGORY_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </Select>
+          </div>
         </div>
-        <Select value={statusFilter} onChange={v => { setStatusFilter(v as DeadCustomerStatus | ''); setPage(0) }} style={{ width: 190 }}>
-          <option value="">Semua Status</option>
-          {DEAD_STATUS_ORDER.map(s => <option key={s} value={s}>{DEAD_STATUS_META[s].label}</option>)}
-        </Select>
-        <Select value={categoryFilter} onChange={v => { setCategoryFilter(v as DeadCustomerCategory | ''); setPage(0) }} style={{ width: 190 }}>
-          <option value="">Semua Kategori</option>
-          {Object.entries(DEAD_CATEGORY_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-        </Select>
-      </div>
+      ) : (
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <div style={{ position: 'relative', flex: '1 1 220px', minWidth: 200 }}>
+            <Search size={16} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)' }} />
+            <input
+              value={search}
+              onChange={e => { setSearch(e.target.value); setPage(0) }}
+              placeholder="Cari nama atau HP..."
+              style={{ ...inputStyle, height: 40, paddingLeft: 36 }}
+            />
+          </div>
+          <Select value={statusFilter} onChange={v => { setStatusFilter(v as DeadCustomerStatus | ''); setPage(0) }} style={{ width: 190 }}>
+            <option value="">Semua Status</option>
+            {DEAD_STATUS_ORDER.map(s => <option key={s} value={s}>{DEAD_STATUS_META[s].label}</option>)}
+          </Select>
+          <Select value={categoryFilter} onChange={v => { setCategoryFilter(v as DeadCustomerCategory | ''); setPage(0) }} style={{ width: 190 }}>
+            <option value="">Semua Kategori</option>
+            {Object.entries(DEAD_CATEGORY_LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </Select>
+        </div>
+      )}
 
       <div style={{ ...cardStyle, padding: 4 }}>
         {loading ? (

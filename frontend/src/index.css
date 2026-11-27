@@ -41,6 +41,18 @@
   --color-seg-loyal: #10B981;
   --color-seg-at-risk: #F97316;
   --color-seg-lost: #EF4444;
+  --color-seg-new-bg: #EDE9FE;
+  --color-seg-new-fg: #5B21B6;
+  --color-seg-developing-bg: #DBEAFE;
+  --color-seg-developing-fg: #1E40AF;
+  --color-seg-active-bg: #CFFAFE;
+  --color-seg-active-fg: #155E75;
+  --color-seg-loyal-bg: #DCFCE7;
+  --color-seg-loyal-fg: #166534;
+  --color-seg-at-risk-bg: #FFEDD5;
+  --color-seg-at-risk-fg: #9A3412;
+  --color-seg-lost-bg: #FEE2E2;
+  --color-seg-lost-fg: #991B1B;
 
   /* Tracker status */
   --color-track-closing: #10B981;
@@ -114,6 +126,20 @@
   --color-warning-subtle: #451A03;
   --color-success-subtle: #022C22;
   --color-info-subtle: #172554;
+
+  /* RFM Segment tints (dark surface, >= 7:1 contrast) */
+  --color-seg-new-bg: #2E1065;
+  --color-seg-new-fg: #DDD6FE;
+  --color-seg-developing-bg: #172554;
+  --color-seg-developing-fg: #BFDBFE;
+  --color-seg-active-bg: #083344;
+  --color-seg-active-fg: #A5F3FC;
+  --color-seg-loyal-bg: #052E16;
+  --color-seg-loyal-fg: #BBF7D0;
+  --color-seg-at-risk-bg: #431407;
+  --color-seg-at-risk-fg: #FED7AA;
+  --color-seg-lost-bg: #450A0A;
+  --color-seg-lost-fg: #FECACA;
 
   /* CS comparison (categorical, 8 fixed slots — dark-surface steps of the same ramp) */
   --color-cs-1: #3987e5;

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { Plus, Upload, Download, Trash2, X } from 'lucide-react'
+import { Plus, Upload, Download, Trash2, ShoppingCart, ChevronUp, X } from 'lucide-react'
 import { getActiveBrand, subscribeActiveBrand } from '../../lib/brandStore'
 import {
   getCatalog, addProduct, deactivateProduct, readCatalogFile, importCatalog,
@@ -18,6 +18,7 @@ import PosProductCard, { kindToIcon } from '../components/PosProductCard'
 import PosCartLine from '../components/PosCartLine'
 import { posDraftStore, nextCartLineId, type PosTab } from '../lib/posDraftStore'
 import { useNarrow } from '../lib/useNarrow'
+import { MSegmented } from '../components/mobile/ui'
 
 type Tab = PosTab
 const TABS: { id: Tab, label: string }[] = [
@@ -37,6 +38,7 @@ const NOTICE_COLOR: Record<Notice['tone'], string> = {
 }
 
 export default function POS() {
+  const narrow = useNarrow()
   const draft = useSyncExternalStore(posDraftStore.subscribe, posDraftStore.get)
   const tab = draft.tab
   const setTab = (next: Tab) => posDraftStore.update(prev => ({ ...prev, tab: next }))
@@ -102,17 +104,32 @@ export default function POS() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, flexWrap: 'wrap' }}>
-        <div style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--color-border)', flex: 1 }}>
-          {TABS.map(t => (
-            <button key={t.id} onClick={() => setTab(t.id)} style={{
-              border: 'none', background: 'transparent', cursor: 'pointer', fontFamily: 'inherit',
-              padding: '10px 16px', fontSize: 13, fontWeight: 600,
-              color: tab === t.id ? 'var(--color-primary)' : 'var(--color-text-secondary)',
-              borderBottom: tab === t.id ? '2px solid var(--color-primary)' : '2px solid transparent',
-            }}>{t.label}</button>
-          ))}
-        </div>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+        {narrow ? (
+          <div style={{ width: '100%' }}>
+            <MSegmented
+              label="Tab POS"
+              value={tab}
+              onChange={setTab}
+              options={[
+                { value: 'pesanan', label: 'Pesanan' },
+                { value: 'produk', label: 'Produk' },
+                { value: 'bundle', label: 'Bundle' },
+              ]}
+            />
+          </div>
+        ) : (
+          <div style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--color-border)', flex: 1 }}>
+            {TABS.map(t => (
+              <button key={t.id} onClick={() => setTab(t.id)} style={{
+                border: 'none', background: 'transparent', cursor: 'pointer', fontFamily: 'inherit',
+                padding: '10px 16px', fontSize: 13, fontWeight: 600,
+                color: tab === t.id ? 'var(--color-primary)' : 'var(--color-text-secondary)',
+                borderBottom: tab === t.id ? '2px solid var(--color-primary)' : '2px solid transparent',
+              }}>{t.label}</button>
+            ))}
+          </div>
+        )}
         {tab !== 'pesanan' && (
           <div style={{ display: 'flex', gap: 8 }}>
             <button onClick={exportCatalogTemplate} style={ghostBtnStyle}>
@@ -461,6 +478,7 @@ function groupByKind(entries: { name: string, kinds: ProductKind[], price: numbe
 
 function PesananTab({ brand, onError }: { brand: string, onError: (text: string) => void }) {
   const narrow = useNarrow()
+  const [cartOpen, setCartOpen] = useState(false)
   const draft = useSyncExternalStore(posDraftStore.subscribe, posDraftStore.get)
   const lines = draft.lines
   const diskon = draft.diskon
@@ -627,156 +645,248 @@ function PesananTab({ brand, onError }: { brand: string, onError: (text: string)
       ? `Tidak ada yang cocok dengan '${search.trim()}'.`
       : 'Tidak ada produk pada kategori ini.'
 
-  return (
-    <div style={{ display: 'flex', gap: 16, alignItems: narrow ? 'stretch' : 'flex-start', flexDirection: narrow ? 'column-reverse' : 'row' }}>
-      {/* Layar sempit: katalog di atas, keranjang dan rekap di bawahnya. */}
-      <div style={narrow ? { display: 'flex', flexDirection: 'column', gap: 12 } : { flex: '0 0 35%', position: 'sticky', top: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div style={{ ...cardStyle, padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <h2 style={{ fontSize: 15, fontWeight: 600, color: 'var(--color-text-primary)', margin: 0 }}>
-            KERANJANG ({lines.length} item)
-          </h2>
+  const totalQty = lines.reduce((s, l) => s + l.qty, 0)
 
-          {lines.length === 0 ? (
-            <div style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>Belum ada item. Klik produk di kanan.</div>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {lines.map(l => (
-                <PosCartLine
-                  key={l.id}
-                  line={l}
-                  onQtyChange={qty => changeQty(l.id, qty)}
-                  onTierChange={tier => changeTier(l.id, tier)}
-                  onPriceChange={price => changePrice(l.id, price)}
-                  onRemove={() => removeLine(l.id)}
-                />
-              ))}
-            </div>
-          )}
+  const cartPanels = (
+    <>
+      <div style={{ ...cardStyle, padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <h2 style={{ fontSize: 15, fontWeight: 600, color: 'var(--color-text-primary)', margin: 0 }}>
+          KERANJANG ({lines.length} item)
+        </h2>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8 }}>
-            <div>
-              <label style={labelStyle}>Diskon Barang</label>
-              <input type="number" min={0} value={diskon} onChange={e => { posDraftStore.update(prev => ({ ...prev, diskon: e.target.value })); setCopied(false) }} style={inputStyle} />
-            </div>
-            <div>
-              <label style={labelStyle}>Ongkir</label>
-              <input type="number" min={0} value={ongkir} onChange={e => { posDraftStore.update(prev => ({ ...prev, ongkir: e.target.value })); setCopied(false) }} style={inputStyle} />
-            </div>
-            <div>
-              <label style={labelStyle}>Diskon Ongkir</label>
-              <input type="number" min={0} value={diskonOngkir} onChange={e => { posDraftStore.update(prev => ({ ...prev, diskonOngkir: e.target.value })); setCopied(false) }} style={inputStyle} />
-              <button
-                type="button"
-                onClick={() => { posDraftStore.update(prev => ({ ...prev, diskonOngkir: ongkir })); setCopied(false) }}
-                style={{
-                  marginTop: 4, border: 'none', background: 'transparent', padding: 0, cursor: 'pointer',
-                  fontFamily: 'inherit', fontSize: 11, color: 'var(--color-primary)',
-                }}
-              >Gratis ongkir</button>
-            </div>
-            <div>
-              <label style={labelStyle}>Biaya Penanganan (COD)</label>
-              <input type="number" min={0} value={biaya} onChange={e => { posDraftStore.update(prev => ({ ...prev, biaya: e.target.value })); setCopied(false) }} style={inputStyle} />
-            </div>
-          </div>
-        </div>
-
-        <div style={{ ...cardStyle, padding: 16 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-            <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--color-text-primary)' }}>
-              Total: {formatRupiah(total)}
-            </div>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button onClick={handleReset} style={ghostBtnStyle}>Reset</button>
-              <button onClick={handleCopy} disabled={lines.length === 0} style={{ ...primaryBtnStyle, opacity: lines.length === 0 ? 0.6 : 1 }}>
-                {copied ? 'Tersalin!' : 'Copy Teks WA'}
-              </button>
-            </div>
-          </div>
-          <pre style={{
-            margin: 0, padding: 14, background: 'var(--color-surface-alt)', borderRadius: 10, fontSize: 12,
-            fontFamily: 'inherit', whiteSpace: 'pre-wrap', color: 'var(--color-text-primary)',
-          }}>{recapText}</pre>
-        </div>
-      </div>
-
-      <div style={{ flex: '1', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div style={{ ...cardStyle, padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <div style={{ width: 200 }}>
-            <label style={labelStyle}>Metode Pembayaran</label>
-            <Select value={paymentMethod} onChange={v => { posDraftStore.update(prev => ({ ...prev, paymentMethod: v as 'Transfer' | 'COD' })); setCopied(false) }} style={{ width: '100%' }}>
-              <option value="Transfer">Transfer</option>
-              <option value="COD">COD</option>
-            </Select>
-          </div>
-
-          <input
-            value={search}
-            onChange={e => posDraftStore.update(prev => ({ ...prev, search: e.target.value }))}
-            placeholder="Cari produk atau bundle..."
-            style={inputStyle}
-          />
-
-          <div style={{ display: 'flex', gap: 6 }}>
-            {([['semua', 'Semua'], ['produk', 'Produk'], ['bundle', 'Bundle']] as const).map(([id, label]) => (
-              <button key={id} onClick={() => posDraftStore.update(prev => ({ ...prev, filter: id }))} style={{
-                padding: '7px 14px', borderRadius: 8, cursor: 'pointer', fontFamily: 'inherit', fontSize: 12, fontWeight: 600,
-                border: '1px solid var(--color-border)',
-                background: filter === id ? 'var(--color-primary)' : 'var(--color-surface)',
-                color: filter === id ? '#fff' : 'var(--color-text-primary)',
-              }}>{label}</button>
-            ))}
-          </div>
-        </div>
-
-        {nothingMatches ? (
-          <div style={{ ...cardStyle, padding: 20, fontSize: 13, color: 'var(--color-text-muted)' }}>
-            {emptyMessage}
+        {lines.length === 0 ? (
+          <div style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>
+            {narrow ? 'Belum ada item. Ketuk produk di katalog untuk menambah.' : 'Belum ada item. Klik produk di kanan.'}
           </div>
         ) : (
-          <>
-            {productGroups.map(group => (
-              <div key={group.key}>
-                <h3 style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-secondary)', margin: '0 0 8px' }}>{group.label}</h3>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 10 }}>
-                  {group.items.map(item => (
-                    <PosProductCard
-                      key={item.name}
-                      name={item.name}
-                      kinds={item.kinds}
-                      price={item.price}
-                      onClick={() => {
-                        const p = products.find(pp => pp.name === item.name)
-                        if (p) addProductCard(p)
-                      }}
-                    />
-                  ))}
-                </div>
-              </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {lines.map(l => (
+              <PosCartLine
+                key={l.id}
+                line={l}
+                onQtyChange={qty => changeQty(l.id, qty)}
+                onTierChange={tier => changeTier(l.id, tier)}
+                onPriceChange={price => changePrice(l.id, price)}
+                onRemove={() => removeLine(l.id)}
+              />
             ))}
+          </div>
+        )}
 
-            {bundleEntries.length > 0 && (
-              <div>
-                <h3 style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-secondary)', margin: '0 0 8px' }}>Bundle</h3>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 10 }}>
-                  {bundleEntries.map(item => (
-                    <PosProductCard
-                      key={item.name}
-                      name={item.name}
-                      kinds={item.kinds}
-                      price={item.price}
-                      onClick={() => {
-                        const b = bundles.find(bb => bb.name === item.name)
-                        if (b) addBundleCard(b)
-                      }}
-                    />
-                  ))}
-                </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8 }}>
+          <div>
+            <label style={labelStyle}>Diskon Barang</label>
+            <input type="number" min={0} value={diskon} onChange={e => { posDraftStore.update(prev => ({ ...prev, diskon: e.target.value })); setCopied(false) }} style={inputStyle} />
+          </div>
+          <div>
+            <label style={labelStyle}>Ongkir</label>
+            <input type="number" min={0} value={ongkir} onChange={e => { posDraftStore.update(prev => ({ ...prev, ongkir: e.target.value })); setCopied(false) }} style={inputStyle} />
+          </div>
+          <div>
+            <label style={labelStyle}>Diskon Ongkir</label>
+            <input type="number" min={0} value={diskonOngkir} onChange={e => { posDraftStore.update(prev => ({ ...prev, diskonOngkir: e.target.value })); setCopied(false) }} style={inputStyle} />
+            <button
+              type="button"
+              onClick={() => { posDraftStore.update(prev => ({ ...prev, diskonOngkir: ongkir })); setCopied(false) }}
+              style={{
+                marginTop: 4, border: 'none', background: 'transparent', padding: 0, cursor: 'pointer',
+                fontFamily: 'inherit', fontSize: 11, color: 'var(--color-primary)',
+              }}
+            >Gratis ongkir</button>
+          </div>
+          <div>
+            <label style={labelStyle}>Biaya Penanganan (COD)</label>
+            <input type="number" min={0} value={biaya} onChange={e => { posDraftStore.update(prev => ({ ...prev, biaya: e.target.value })); setCopied(false) }} style={inputStyle} />
+          </div>
+        </div>
+      </div>
+
+      <div style={{ ...cardStyle, padding: 16 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
+          <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--color-text-primary)' }}>
+            Total: {formatRupiah(total)}
+          </div>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button onClick={handleReset} style={ghostBtnStyle}>Reset</button>
+            <button onClick={handleCopy} disabled={lines.length === 0} style={{ ...primaryBtnStyle, opacity: lines.length === 0 ? 0.6 : 1 }}>
+              {copied ? 'Tersalin!' : 'Copy Teks WA'}
+            </button>
+          </div>
+        </div>
+        <pre style={{
+          margin: 0, padding: 14, background: 'var(--color-surface-alt)', borderRadius: 10, fontSize: 12,
+          fontFamily: 'inherit', whiteSpace: 'pre-wrap', color: 'var(--color-text-primary)',
+        }}>{recapText}</pre>
+      </div>
+    </>
+  )
+
+  const catalogPanel = (
+    <div style={{ flex: '1', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div style={{ ...cardStyle, padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={{ width: narrow ? '100%' : 200 }}>
+          <label style={labelStyle}>Metode Pembayaran</label>
+          <Select value={paymentMethod} onChange={v => { posDraftStore.update(prev => ({ ...prev, paymentMethod: v as 'Transfer' | 'COD' })); setCopied(false) }} style={{ width: '100%', height: narrow ? 44 : undefined }}>
+            <option value="Transfer">Transfer</option>
+            <option value="COD">COD</option>
+          </Select>
+        </div>
+
+        <input
+          value={search}
+          onChange={e => posDraftStore.update(prev => ({ ...prev, search: e.target.value }))}
+          placeholder="Cari produk atau bundle..."
+          style={{ ...inputStyle, height: narrow ? 44 : undefined }}
+        />
+
+        <div style={{ display: 'flex', gap: 6 }}>
+          {([['semua', 'Semua'], ['produk', 'Produk'], ['bundle', 'Bundle']] as const).map(([id, label]) => (
+            <button key={id} onClick={() => posDraftStore.update(prev => ({ ...prev, filter: id }))} style={{
+              padding: narrow ? '0 14px' : '7px 14px', minHeight: narrow ? 40 : undefined, borderRadius: 8, cursor: 'pointer', fontFamily: 'inherit', fontSize: 12, fontWeight: 600,
+              border: '1px solid var(--color-border)',
+              background: filter === id ? 'var(--color-primary)' : 'var(--color-surface)',
+              color: filter === id ? '#fff' : 'var(--color-text-primary)',
+            }}>{label}</button>
+          ))}
+        </div>
+      </div>
+
+      {nothingMatches ? (
+        <div style={{ ...cardStyle, padding: 20, fontSize: 13, color: 'var(--color-text-muted)' }}>
+          {emptyMessage}
+        </div>
+      ) : (
+        <>
+          {productGroups.map(group => (
+            <div key={group.key}>
+              <h3 style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-secondary)', margin: '0 0 8px' }}>{group.label}</h3>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 10 }}>
+                {group.items.map(item => (
+                  <PosProductCard
+                    key={item.name}
+                    name={item.name}
+                    kinds={item.kinds}
+                    price={item.price}
+                    onClick={() => {
+                      const p = products.find(pp => pp.name === item.name)
+                      if (p) addProductCard(p)
+                    }}
+                  />
+                ))}
               </div>
-            )}
-          </>
+            </div>
+          ))}
+
+          {bundleEntries.length > 0 && (
+            <div>
+              <h3 style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-secondary)', margin: '0 0 8px' }}>Bundle</h3>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 10 }}>
+                {bundleEntries.map(item => (
+                  <PosProductCard
+                    key={item.name}
+                    name={item.name}
+                    kinds={item.kinds}
+                    price={item.price}
+                    onClick={() => {
+                      const b = bundles.find(bb => bb.name === item.name)
+                      if (b) addBundleCard(b)
+                    }}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  )
+
+  if (narrow) {
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        {catalogPanel}
+
+        {/* Bar keranjang menempel di bawah area gulir (di atas nav bar bawah). */}
+        <button
+          type="button"
+          onClick={() => setCartOpen(true)}
+          aria-label={`Buka keranjang, ${totalQty} item, total ${formatRupiah(total)}`}
+          style={{
+            position: 'sticky', bottom: 0, zIndex: 20, width: '100%', minHeight: 56,
+            padding: '10px 14px', borderRadius: 14, border: 'none', cursor: 'pointer', fontFamily: 'inherit',
+            background: 'var(--color-primary)', color: '#FFFFFF',
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+            boxShadow: '0 6px 18px rgba(15, 23, 42, 0.22)',
+          }}
+        >
+          <span style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+            <ShoppingCart size={18} style={{ flexShrink: 0 }} />
+            <span style={{ textAlign: 'left', minWidth: 0 }}>
+              <span style={{ display: 'block', fontSize: 12, opacity: 0.9 }}>Keranjang · {totalQty} item</span>
+              <span style={{ display: 'block', fontSize: 15, fontWeight: 700 }}>{formatRupiah(total)}</span>
+            </span>
+          </span>
+          <span style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 13, fontWeight: 700, flexShrink: 0 }}>
+            Buka <ChevronUp size={16} />
+          </span>
+        </button>
+
+        {cartOpen && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Keranjang POS"
+            onClick={() => setCartOpen(false)}
+            style={{
+              position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(15, 23, 42, 0.5)',
+              display: 'flex', alignItems: 'flex-end', justifyContent: 'center',
+            }}
+          >
+            <div
+              onClick={e => e.stopPropagation()}
+              style={{
+                width: '100%', maxWidth: 560, maxHeight: '88dvh', display: 'flex', flexDirection: 'column',
+                background: 'var(--color-bg)', borderRadius: '20px 20px 0 0', overflow: 'hidden',
+                paddingBottom: 'env(safe-area-inset-bottom)',
+              }}
+            >
+              <div style={{
+                display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                padding: '12px 16px', background: 'var(--color-surface)', borderBottom: '1px solid var(--color-border)',
+                flexShrink: 0,
+              }}>
+                <span style={{ fontSize: 16, fontWeight: 700, color: 'var(--color-text-primary)' }}>
+                  Keranjang ({totalQty} item)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setCartOpen(false)}
+                  aria-label="Tutup keranjang"
+                  style={{
+                    width: 44, height: 44, marginRight: -8, border: 'none', borderRadius: 10,
+                    background: 'transparent', color: 'var(--color-text-secondary)',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer',
+                  }}
+                >
+                  <X size={20} />
+                </button>
+              </div>
+              <div style={{ flex: 1, overflowY: 'auto', padding: 12, display: 'flex', flexDirection: 'column', gap: 12 }}>
+                {cartPanels}
+              </div>
+            </div>
+          </div>
         )}
       </div>
+    )
+  }
+
+  return (
+    <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start', flexDirection: 'row' }}>
+      <div style={{ flex: '0 0 35%', position: 'sticky', top: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+        {cartPanels}
+      </div>
+      {catalogPanel}
     </div>
   )
 }
