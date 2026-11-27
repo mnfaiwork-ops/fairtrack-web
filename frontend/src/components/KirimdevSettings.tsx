@@ -5,6 +5,7 @@ import type { Brand } from '../lib/brandStore'
 import { syncKirimdev, getKirimdevSyncStatus, subscribeKirimdevSync } from '../lib/kirimdevSync'
 import { getKirimdevAccountStats, type KirimdevAccountStat } from '../lib/kirimdevQueries'
 import { cardStyle, primaryBtnStyle, labelStyle } from '../lib/styles'
+import CardTable from './mobile/CardTable'
 
 const BRANDS: { id: Brand, label: string }[] = [
   { id: 'amura', label: 'Amura' },
@@ -95,7 +96,7 @@ export default function KirimdevSettings() {
           </div>
         ) : (
           <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+            <CardTable><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
               <thead>
                 <tr style={{ textAlign: 'left', color: 'var(--color-text-muted)' }}>
                   {['Brand', 'CS', 'Nomor', 'Pesan', 'Percakapan', 'Broadcast', 'Penerima broadcast', 'Terakhir sinkron', 'Status'].map(h => (
@@ -120,7 +121,7 @@ export default function KirimdevSettings() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></CardTable>
           </div>
         )}
       </div>

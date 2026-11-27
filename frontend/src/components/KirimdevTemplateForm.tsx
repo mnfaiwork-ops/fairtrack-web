@@ -14,6 +14,7 @@ import { cardStyle, primaryBtnStyle, ghostBtnStyle, inputStyle, textareaStyle, l
 import Select from './Select'
 import PillToggle from './PillToggle'
 import WhatsAppPreview from './WhatsAppPreview'
+import CardTable from './mobile/CardTable'
 
 export interface TemplatePrefill { form: TemplateFormState, note: string }
 
@@ -470,7 +471,7 @@ function BatchResult({ batch, brand, onRetry, onBack }: {
         </div>
       </div>
       <div style={{ overflowX: 'auto' }}>
-        <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+        <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
           <thead>
             <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
               {['CS', 'Nama template', 'Status', 'Keterangan'].map(h => <th key={h} style={{ padding: '10px 18px', fontWeight: 600 }}>{h}</th>)}
@@ -495,7 +496,7 @@ function BatchResult({ batch, brand, onRetry, onBack }: {
               )
             })}
           </tbody>
-        </table>
+        </table></CardTable>
       </div>
       <div style={{ padding: 16, borderTop: '1px solid var(--color-border)', display: 'flex', justifyContent: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
         {s.failed > 0 && (

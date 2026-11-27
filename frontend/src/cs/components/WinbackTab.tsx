@@ -17,6 +17,7 @@ import { exportToXLSX } from '../../lib/laporanQueries'
 import { getCurrentUser } from '../../lib/db'
 import { todayStr } from '../lib/trackerQueries'
 import ExportXlsxButton from '../../components/ExportXlsxButton'
+import CardTable from './mobile/CardTable'
 
 const PAGE_SIZE = 50
 
@@ -181,7 +182,7 @@ export default function WinbackTab() {
         ) : (
           <>
             <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+              <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
                 <thead>
                   <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
                     <th style={th}><input type="checkbox" checked={allSelected} onChange={toggleSelectAll} aria-label="Pilih semua di halaman ini" /></th>
@@ -238,7 +239,7 @@ export default function WinbackTab() {
                     )
                   })}
                 </tbody>
-              </table>
+              </table></CardTable>
             </div>
             <div style={{
               display: 'flex', alignItems: 'center', justifyContent: 'space-between',

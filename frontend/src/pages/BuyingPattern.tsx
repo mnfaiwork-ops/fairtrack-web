@@ -17,6 +17,7 @@ import {
   type SkuChurnRow, type BundleVsSingleRow,
   type SortDirection, type CadenceSortColumn, type ChurnSortColumn,
 } from '../lib/buyingPatternQueries'
+import CardTable from '../components/mobile/CardTable'
 
 const TABS = ['Repeat Cadence', 'Churn Pattern', 'Churn by SKU'] as const
 
@@ -233,7 +234,7 @@ export default function BuyingPattern() {
             ) : cadenceRows.length === 0 ? (
               <Empty />
             ) : (
-              <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+              <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
                 <thead>
                   <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
                     <SortableTh label="Nama" column="name" activeColumn={cadenceSortBy} sortDir={cadenceSortDir} onClick={toggleCadenceSort} />
@@ -268,7 +269,7 @@ export default function BuyingPattern() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></CardTable>
             )}
           </div>
           {activeBucket !== null && cadenceTotal > 0 && (
@@ -296,7 +297,7 @@ export default function BuyingPattern() {
             ) : churnedRows.length === 0 ? (
               <Empty />
             ) : (
-              <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+              <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
                 <thead>
                   <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
                     <SortableTh label="Nama" column="name" activeColumn={churnedSortBy} sortDir={churnedSortDir} onClick={toggleChurnedSort} />
@@ -319,7 +320,7 @@ export default function BuyingPattern() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></CardTable>
             )}
           </div>
           {activePurchaseNumber !== null && churnedTotal > 0 && (
@@ -335,11 +336,11 @@ export default function BuyingPattern() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <div style={{ ...cardStyle, padding: 4 }}>
             {loading ? (
-              <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+              <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
                 <tbody><SkeletonTableRows cols={3} /></tbody>
-              </table>
+              </table></CardTable>
             ) : sortedSkuChurn.length === 0 ? <Empty /> : (
-              <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+              <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
                 <thead>
                   <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
                     <th style={{ padding: '8px 10px', fontWeight: 600 }}>SKU</th>
@@ -361,7 +362,7 @@ export default function BuyingPattern() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></CardTable>
             )}
           </div>
 
@@ -374,7 +375,7 @@ export default function BuyingPattern() {
             ) : loading ? (
               <SkeletonRow />
             ) : (
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12 }}>
                 {bundleVsSingle.map(r => (
                   <div key={r.firstPurchaseType} style={{ ...cardStyle, padding: 16 }}>
                     <div style={{ fontSize: 11, color: 'var(--color-text-muted)', marginBottom: 4, textTransform: 'capitalize' }}>{r.firstPurchaseType}</div>

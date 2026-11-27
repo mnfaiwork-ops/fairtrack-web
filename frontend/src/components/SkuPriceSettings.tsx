@@ -7,6 +7,7 @@ import { getUnpricedSkus } from '../lib/cltvQueries'
 import { getCltvRefreshedAt } from '../lib/cltvEngine'
 import { runDerived } from '../lib/derivedJobs'
 import { cardStyle, primaryBtnStyle, ghostBtnStyle, inputStyle, infoBoxStyle } from '../lib/styles'
+import CardTable from './mobile/CardTable'
 
 function rupiah(n: number): string {
   return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n)
@@ -142,7 +143,7 @@ export default function SkuPriceSettings() {
       </div>
 
       <div style={{ ...cardStyle, padding: 0, overflow: 'hidden' }}>
-        <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+        <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
           <thead>
             <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
               <th style={{ padding: '8px 12px' }}>SKU</th>
@@ -170,7 +171,7 @@ export default function SkuPriceSettings() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></CardTable>
       </div>
     </div>
   )

@@ -11,6 +11,7 @@ import { subscribeActiveBrand, getActiveBrand } from '../lib/brandStore'
 import Select from '../components/Select'
 import { SkeletonTableRows } from '../components/Skeleton'
 import { cardStyle } from '../lib/styles'
+import CardTable from '../components/mobile/CardTable'
 
 const SEGMENT_META: Record<string, { label: string, color: string }> = {
   new_customer: { label: 'New', color: '#8B5CF6' },
@@ -153,11 +154,11 @@ export default function AnalisaProduk() {
           : 'Sudah Selesai — hanya order yang fulfillment-nya sudah complete. Angkanya jauh lebih kecil dari SineTrack karena order yang masih dalam perjalanan belum dihitung.'}
       </p>
 
-      <div style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--color-border)' }}>
+      <div style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--color-border)', overflowX: 'auto' }}>
         {TABS.map(t => (
           <button key={t} onClick={() => setTab(t)} style={{
             border: 'none', background: 'transparent', cursor: 'pointer', fontFamily: 'inherit',
-            padding: '10px 16px', fontSize: 13, fontWeight: 600,
+            flexShrink: 0, whiteSpace: 'nowrap', padding: '10px 16px', fontSize: 13, fontWeight: 600,
             color: tab === t ? 'var(--color-primary)' : 'var(--color-text-secondary)',
             borderBottom: tab === t ? '2px solid var(--color-primary)' : '2px solid transparent',
           }}>{t}</button>
@@ -166,14 +167,14 @@ export default function AnalisaProduk() {
 
       <div style={{ ...cardStyle, padding: 4 }}>
         {loading ? (
-          <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+          <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
             <tbody>
               <SkeletonTableRows cols={tab === 'Slow Moving' ? 4 : tab === 'Top Performing' || tab === 'Fast Moving' ? 5 : 1 + matrixCols.length} />
             </tbody>
-          </table>
+          </table></CardTable>
         ) : tab === 'Top Performing' ? (
           topPerforming.length === 0 ? <Empty /> : (
-            <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+            <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
                   <th style={{ padding: '8px 10px', fontWeight: 600 }}>Rank</th>
@@ -194,11 +195,11 @@ export default function AnalisaProduk() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></CardTable>
           )
         ) : tab === 'Fast Moving' ? (
           fastMoving.length === 0 ? <Empty /> : (
-            <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+            <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
                   <th style={{ padding: '8px 10px', fontWeight: 600 }}>Rank</th>
@@ -219,11 +220,11 @@ export default function AnalisaProduk() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></CardTable>
           )
         ) : tab === 'Slow Moving' ? (
           slowMoving.length === 0 ? <Empty text="Tidak ada produk yang slow moving." /> : (
-            <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+            <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
                   <th style={{ padding: '8px 10px', fontWeight: 600 }}>SKU</th>
@@ -247,12 +248,12 @@ export default function AnalisaProduk() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></CardTable>
           )
         ) : (
           matrixSkus.length === 0 ? <Empty /> : (
             <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
+              <CardTable><table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
                 <thead>
                   <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
                     <th style={{ padding: '8px 10px', fontWeight: 600 }}>SKU</th>
@@ -279,7 +280,7 @@ export default function AnalisaProduk() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></CardTable>
             </div>
           )
         )}

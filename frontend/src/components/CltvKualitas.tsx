@@ -8,6 +8,7 @@ import { saveXlsx, fileDateStamp } from '../lib/xlsxSave'
 import { cardStyle } from '../lib/styles'
 import ExportXlsxButton from './ExportXlsxButton'
 import { Skeleton } from './Skeleton'
+import CardTable from './mobile/CardTable'
 
 // Long dimensions (lead, city) have hundreds of groups; past this the table stops and says how many
 // were left out. Ranking puts the smallest groups last, so those are the ones cut.
@@ -107,7 +108,7 @@ export default function CltvKualitas({ brand }: { brand: 'amura' | 'reglow' }) {
         )}
         {!error && shown.length > 0 && (
           <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse', minWidth: 760 }}>
+            <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse', minWidth: 760 }}>
               <thead>
                 <tr style={{ color: 'var(--color-text-secondary)' }}>
                   <th style={{ ...th, textAlign: 'left' }}>{dimLabel}</th>
@@ -141,7 +142,7 @@ export default function CltvKualitas({ brand }: { brand: 'amura' | 'reglow' }) {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></CardTable>
           </div>
         )}
         <div style={{ padding: '12px 16px', borderTop: '1px solid var(--color-border)', fontSize: 12, color: 'var(--color-text-secondary)', lineHeight: 1.5 }}>

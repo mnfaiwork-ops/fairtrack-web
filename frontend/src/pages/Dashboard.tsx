@@ -28,6 +28,7 @@ import { gmvPace, monthOf } from '../lib/gmvPace'
 import { csTargetRows, remainingBusinessDays, type CsTargetRow } from '../lib/targetCompare'
 import RevenueTrendChart from '../components/RevenueTrendChart'
 import { Skeleton } from '../components/Skeleton'
+import CardTable from '../components/mobile/CardTable'
 
 // The purchase must land within this many days after a blast to count as Everpro-attributed
 // revenue in ROAS — confirmed business rule, not a technical default.
@@ -593,7 +594,7 @@ export default function Dashboard() {
             ) : returnAlerts.length === 0 ? (
               <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>Tidak ada return alert pada periode ini.</div>
             ) : (
-              <table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
+              <CardTable><table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
                 <thead>
                   <tr style={{ textAlign: 'right', color: 'var(--color-text-secondary)' }}>
                     <th style={{ padding: '4px 6px', textAlign: 'left' }}>CS</th>
@@ -618,7 +619,7 @@ export default function Dashboard() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></CardTable>
             )}
           </div>
 
@@ -675,7 +676,7 @@ export default function Dashboard() {
               <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>Belum ada data.</div>
             ) : (
               <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse', minWidth: 760 }}>
+              <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse', minWidth: 760 }}>
                 <thead>
                   <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
                     <th style={{ padding: '6px 8px', fontWeight: 600 }}>CS</th>
@@ -728,7 +729,7 @@ export default function Dashboard() {
                     )
                   })}
                 </tbody>
-              </table>
+              </table></CardTable>
               </div>
             )}
           </div>
@@ -746,7 +747,7 @@ export default function Dashboard() {
           ) : activity.length === 0 ? (
             <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>Belum ada aktivitas tercatat pada periode ini.</div>
           ) : (
-            <table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
+            <CardTable><table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ textAlign: 'right', color: 'var(--color-text-secondary)' }}>
                   <th style={{ padding: '4px 6px', textAlign: 'left' }}>CS</th>
@@ -789,7 +790,7 @@ export default function Dashboard() {
                   )
                 })}
               </tbody>
-            </table>
+            </table></CardTable>
           )}
         </div>
       </section>
@@ -819,7 +820,7 @@ export default function Dashboard() {
               Belum ada cohort {monthLabel(cohortMonth)} untuk brand ini.
             </div>
           ) : (
-            <table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
+            <CardTable><table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
                   <th style={{ padding: '4px 6px' }}>CS Retention</th>
@@ -903,7 +904,7 @@ export default function Dashboard() {
                   )
                 })()}
               </tbody>
-            </table>
+            </table></CardTable>
           )}
 
           {/* A cohort with no pairing has no owner to grade. Saying so keeps a settings gap from

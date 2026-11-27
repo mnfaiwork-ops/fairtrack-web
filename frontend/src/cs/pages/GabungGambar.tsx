@@ -342,7 +342,7 @@ export default function GabungGambar() {
         </button>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, alignItems: 'start' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 16, alignItems: 'start' }}>
         {/* KIRI */}
         <div
           onDragOver={e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setFileHover(true) } }}
@@ -569,7 +569,7 @@ function SaveDialog({ output, count, est, onConfirm, onCancel }: { output: Outpu
 function Modal({ children, onClose }: { children: React.ReactNode; onClose: () => void }) {
   return (
     <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }}>
-      <div onClick={e => e.stopPropagation()} style={{ ...cardStyle, width: 440, padding: 24 }}>{children}</div>
+      <div onClick={e => e.stopPropagation()} style={{ ...cardStyle, width: 'min(440px, calc(100vw - 32px))', padding: 24 }}>{children}</div>
     </div>
   )
 }

@@ -12,6 +12,7 @@ import DatePicker from './DatePicker'
 import { Skeleton, SkeletonTableRows } from './Skeleton'
 import { cardStyle } from '../lib/styles'
 import ExportXlsxButton from './ExportXlsxButton'
+import CardTable from './mobile/CardTable'
 
 const PAGE_SIZE = 50
 
@@ -142,7 +143,7 @@ export default function EverproReadStatusPanel({ brand }: { brand: 'amura' | 're
           CS diambil dari awalan nama broadcast. Read rate = read ÷ blast yang tidak gagal. Filter status tidak memengaruhi tabel ini.
         </div>
         <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+          <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
             <thead>
               <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
                 <th style={th}>CS</th>
@@ -169,7 +170,7 @@ export default function EverproReadStatusPanel({ brand }: { brand: 'amura' | 're
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></CardTable>
         </div>
       </div>
 
@@ -180,7 +181,7 @@ export default function EverproReadStatusPanel({ brand }: { brand: 'amura' | 're
         ) : (
           <>
             <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+              <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
                 <thead>
                   <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
                     <th style={th}>CS</th>
@@ -210,7 +211,7 @@ export default function EverproReadStatusPanel({ brand }: { brand: 'amura' | 're
                     )
                   })}
                 </tbody>
-              </table>
+              </table></CardTable>
             </div>
             {!loading && (
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 14px', borderTop: '1px solid var(--color-border)' }}>

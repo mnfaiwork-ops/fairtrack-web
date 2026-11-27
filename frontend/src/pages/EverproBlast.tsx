@@ -14,6 +14,7 @@ import EverproReadStatusPanel from '../components/EverproReadStatusPanel'
 import { Skeleton, SkeletonTableRows } from '../components/Skeleton'
 import { cardStyle, inputStyle } from '../lib/styles'
 import ExportXlsxButton from '../components/ExportXlsxButton'
+import CardTable from '../components/mobile/CardTable'
 
 const PAGE_SIZE = 50
 const STATUS_META: Record<string, { bg: string, color: string }> = {
@@ -127,11 +128,11 @@ export default function EverproBlast() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--color-border)' }}>
+      <div style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--color-border)', overflowX: 'auto' }}>
         {(['semua', 'status-baca', 'belum-closing'] as Mode[]).map(m => (
           <button key={m} onClick={() => setMode(m)} style={{
             border: 'none', background: 'transparent', cursor: 'pointer', fontFamily: 'inherit',
-            padding: '10px 16px', fontSize: 13, fontWeight: 600,
+            flexShrink: 0, whiteSpace: 'nowrap', padding: '10px 16px', fontSize: 13, fontWeight: 600,
             color: mode === m ? 'var(--color-primary)' : 'var(--color-text-secondary)',
             borderBottom: mode === m ? '2px solid var(--color-primary)' : '2px solid transparent',
           }}>{m === 'semua' ? 'Semua Blast' : m === 'status-baca' ? 'Status Baca' : 'Belum Closing'}</button>
@@ -153,7 +154,7 @@ export default function EverproBlast() {
         <ExportXlsxButton onExport={handleExportList} disabled={rows.length === 0} label={`Export (${rows.length})`} style={{ height: 38, marginLeft: 'auto', cursor: rows.length === 0 ? 'not-allowed' : 'pointer' }} />
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 14 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 14 }}>
         <StatCard label="Total Blast" value={summary.total} loading={loading} />
         <StatCard label="Terkirim" value={summary.terkirim} loading={loading} />
         <StatCard label="Gagal" value={summary.gagal} loading={loading} />
@@ -166,7 +167,7 @@ export default function EverproBlast() {
         ) : (
           <>
             <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+            <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
                   <th style={{ padding: '8px 10px', fontWeight: 600 }}>Broadcast Name</th>
@@ -204,7 +205,7 @@ export default function EverproBlast() {
                   )
                 })}
               </tbody>
-            </table>
+            </table></CardTable>
             </div>
             {!loading && (
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 14px', borderTop: '1px solid var(--color-border)' }}>
@@ -249,7 +250,7 @@ export default function EverproBlast() {
               <div style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>Tidak ada data.</div>
             ) : (
               <>
-              <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+              <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
                 <thead>
                   <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
                     <th style={{ padding: '6px 8px', fontWeight: 600 }}>Nama</th>
@@ -280,7 +281,7 @@ export default function EverproBlast() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></CardTable>
               {!crossRefLoading && (
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 2px 0' }}>
                   <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>Menampilkan {(crossRefPage - 1) * PAGE_SIZE + 1}–{Math.min(crossRefPage * PAGE_SIZE, crossRef.length)} dari {crossRef.length}</span>

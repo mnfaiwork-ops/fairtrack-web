@@ -4,6 +4,7 @@ import type { Brand } from '../lib/brandStore'
 import { getCsActivityByCs, type CsActivityRow } from '../lib/csActivityQueries'
 import { cardStyle } from '../lib/styles'
 import { currentMonthRange, monthLabel } from '../lib/monthRange'
+import CardTable from './mobile/CardTable'
 
 const COLUMNS = [
   { key: 'onboarding', label: 'Onboarding', hint: 'Kontak onboarding yang sudah diselesaikan bulan ini (Day 0/15/30).' },
@@ -89,7 +90,7 @@ export default function CsActivityPanel({ brand, csRetention }: { brand: Brand |
 
           {!csRetention && (
             <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+              <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
                 <thead>
                   <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
                     <th style={{ padding: '8px 10px', fontWeight: 600 }}>CS</th>
@@ -113,7 +114,7 @@ export default function CsActivityPanel({ brand, csRetention }: { brand: Brand |
                     )
                   })}
                 </tbody>
-              </table>
+              </table></CardTable>
             </div>
           )}
         </>

@@ -9,6 +9,7 @@ import {
 } from '../lib/customersQueries'
 import Select from '../../components/Select'
 import { cardStyle, inputStyle, primaryBtnStyle, ghostBtnStyle, labelStyle } from '../../lib/styles'
+import CardTable from '../components/mobile/CardTable'
 
 const SEGMENT_LABELS: Record<string, string> = {
   new_customer: 'New Customer', developing: 'Developing', active: 'Active',
@@ -34,7 +35,7 @@ function CustomerDrawer({ id, onClose, onEdit }: { id: number, onClose: () => vo
     <div style={{ position: 'fixed', inset: 0, zIndex: 1000 }}>
       <div style={{ position: 'absolute', inset: 0, background: 'rgba(15,23,42,0.3)' }} onClick={onClose} />
       <div style={{
-        position: 'absolute', top: 0, right: 0, height: '100%', width: 480, background: 'var(--color-surface)',
+        position: 'absolute', top: 0, right: 0, height: '100%', width: 'min(480px, 100vw)', background: 'var(--color-surface)',
         boxShadow: 'var(--shadow)', overflowY: 'auto', padding: 24,
       }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 18 }}>
@@ -76,7 +77,7 @@ function CustomerDrawer({ id, onClose, onEdit }: { id: number, onClose: () => vo
 
         <Section title="Riwayat Kontak">
           {detail.contactHistory.length === 0 ? <Empty /> : (
-            <table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
+            <CardTable><table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
               <tbody>
                 {detail.contactHistory.map((h, i) => (
                   <tr key={i} style={{ borderTop: i > 0 ? '1px solid var(--color-border)' : 'none' }}>
@@ -86,7 +87,7 @@ function CustomerDrawer({ id, onClose, onEdit }: { id: number, onClose: () => vo
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></CardTable>
           )}
         </Section>
 
@@ -109,7 +110,7 @@ function CustomerDrawer({ id, onClose, onEdit }: { id: number, onClose: () => vo
 
         <Section title="Riwayat Order">
           {detail.orders.length === 0 ? <Empty /> : (
-            <table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
+            <CardTable><table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
               <tbody>
                 {detail.orders.map((o, i) => (
                   <tr key={i} style={{ borderTop: i > 0 ? '1px solid var(--color-border)' : 'none' }}>
@@ -120,7 +121,7 @@ function CustomerDrawer({ id, onClose, onEdit }: { id: number, onClose: () => vo
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></CardTable>
           )}
         </Section>
 
@@ -186,7 +187,7 @@ function CustomerFormDialog({ initial, excludeId, onSaved, onCancel }: {
 
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }} onClick={onCancel}>
-      <div style={{ ...cardStyle, width: 420, padding: 24 }} onClick={e => e.stopPropagation()}>
+      <div style={{ ...cardStyle, width: 'min(420px, calc(100vw - 32px))', padding: 24 }} onClick={e => e.stopPropagation()}>
         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 18 }}>
           <h2 style={{ fontSize: 16, fontWeight: 700, margin: 0, color: 'var(--color-text-primary)' }}>{excludeId ? 'Edit Customer' : 'Tambah Customer'}</h2>
           <button onClick={onCancel} style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--color-text-muted)', display: 'flex' }}><X size={18} /></button>
@@ -322,7 +323,7 @@ export default function DataPelanggan() {
         ) : rows.length === 0 ? (
           <div style={{ padding: 40, textAlign: 'center', color: 'var(--color-text-muted)', fontSize: 13 }}>Tidak ada customer ditemukan.</div>
         ) : (
-          <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+          <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
             <thead>
               <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
                 <th style={{ padding: '8px 10px', fontWeight: 600 }}>Nama</th>
@@ -355,7 +356,7 @@ export default function DataPelanggan() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></CardTable>
         )}
       </div>
 

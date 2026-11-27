@@ -15,6 +15,7 @@ import Select from '../components/Select'
 import { SkeletonTableRows } from '../components/Skeleton'
 import { cardStyle, ghostBtnStyle } from '../lib/styles'
 import ExportXlsxButton from '../components/ExportXlsxButton'
+import CardTable from '../components/mobile/CardTable'
 
 const TABS = ['Provinsi', 'Kota'] as const
 type Tab = typeof TABS[number]
@@ -262,7 +263,7 @@ export default function GeoLocation() {
         <ExportXlsxButton onExport={handleExport} style={{ height: 38 }} />
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }}>
         <StatCard label="Provinsi dengan order" value={sortedProvinces.filter(p => p.orders > 0).length.toLocaleString('id-ID')} />
         <StatCard label="Total order" value={totals.orders.toLocaleString('id-ID')} />
         <StatCard label="Total GMV" value={rupiah(totals.gmv)} />
@@ -288,7 +289,7 @@ export default function GeoLocation() {
           </div>
 
           <div style={{ ...cardStyle, padding: 0, overflow: 'hidden' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <CardTable><table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
                 <tr>
                   <th style={{ ...thStyle, width: 52 }}>#</th>
@@ -318,7 +319,7 @@ export default function GeoLocation() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></CardTable>
           </div>
         </>
       ) : (
@@ -338,7 +339,7 @@ export default function GeoLocation() {
               {filteredCities.length.toLocaleString('id-ID')} kota/kabupaten
             </span>
           </div>
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+          <CardTable><table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
               <tr>
                 <th style={{ ...thStyle, width: 52 }}>#</th>
@@ -363,7 +364,7 @@ export default function GeoLocation() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></CardTable>
           {!loading && filteredCities.length > cityLimit && (
             <div style={{ padding: 14, textAlign: 'center' }}>
               <button onClick={() => setCityLimit(n => n + CITY_PAGE_SIZE)} style={{ ...ghostBtnStyle, height: 38, margin: '0 auto' }}>
@@ -432,7 +433,7 @@ function ProvinceDrawer({ province, rows, metric, onClose }: {
         </div>
 
         <div style={{ flex: 1, overflowY: 'auto' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+          <CardTable><table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
               <tr>
                 <th style={{ textAlign: 'left', padding: '10px 20px', fontSize: 11, fontWeight: 600, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: 0.4, borderBottom: '1px solid var(--color-border)' }}>Kota / Kabupaten</th>
@@ -455,7 +456,7 @@ function ProvinceDrawer({ province, rows, metric, onClose }: {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></CardTable>
         </div>
       </div>
     </div>

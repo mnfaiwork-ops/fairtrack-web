@@ -6,6 +6,7 @@ import {
 } from '../lib/csAchievements'
 import { cardStyle, ghostBtnStyle } from '../lib/styles'
 import Select from './Select'
+import CardTable from './mobile/CardTable'
 
 const BADGE_COLUMNS = ['fu3', 'fu5', 'cl3', 'tuntas', 'week'] as const
 
@@ -64,7 +65,7 @@ export default function CsAchievementPanel() {
       )}
 
       <div style={{ ...cardStyle, padding: 4, overflowX: 'auto' }}>
-        <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+        <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
           <thead>
             <tr style={{ color: 'var(--color-text-secondary)' }}>
               <th style={th}>CS</th>
@@ -87,7 +88,7 @@ export default function CsAchievementPanel() {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></CardTable>
         {week && week.rows.length === 0 && (
           <div style={{ padding: 28, textAlign: 'center', fontSize: 13, color: 'var(--color-text-muted)' }}>
             Belum ada badge untuk minggu ini. Badge masuk saat file DB CS (FT CS 1.0.43 ke atas) diimport di Import Data.

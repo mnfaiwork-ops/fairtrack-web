@@ -14,6 +14,7 @@ import {
   type ConversionPairRow, type ConversionStep, type ConversionCustomerRow,
   type ConversionStatusFilter, type ConversionSortColumn, type SortDirection,
 } from '../lib/conversionFunnelQueries'
+import CardTable from '../components/mobile/CardTable'
 
 const MONTH_NAMES = [
   'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -372,7 +373,7 @@ export default function KonversiRepeat() {
             </p>
             {loading ? <SkeletonRow /> : sortedPairs.length === 0 ? <Empty /> : (
               <div style={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+                <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
                   <thead>
                     <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
                       <th style={{ padding: '8px 10px', fontWeight: 600 }}>Pasangan CS (New → Retention)</th>
@@ -421,7 +422,7 @@ export default function KonversiRepeat() {
                       )
                     })}
                   </tbody>
-                </table>
+                </table></CardTable>
               </div>
             )}
           </div>
@@ -443,7 +444,7 @@ export default function KonversiRepeat() {
 
               {drillLoading ? <SkeletonRow /> : drillRows.length === 0 ? <Empty /> : (
                 <div style={{ overflowX: 'auto' }}>
-                  <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+                  <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
                     <thead>
                       <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
                         <SortableTh label="Nama" column="name" activeColumn={sortBy} sortDir={sortDir} onClick={toggleSort} />
@@ -480,7 +481,7 @@ export default function KonversiRepeat() {
                         </tr>
                       ))}
                     </tbody>
-                  </table>
+                  </table></CardTable>
                 </div>
               )}
 

@@ -17,6 +17,7 @@ import Select from '../../components/Select'
 import PosProductCard, { kindToIcon } from '../components/PosProductCard'
 import PosCartLine from '../components/PosCartLine'
 import { posDraftStore, nextCartLineId, type PosTab } from '../lib/posDraftStore'
+import { useNarrow } from '../lib/useNarrow'
 
 type Tab = PosTab
 const TABS: { id: Tab, label: string }[] = [
@@ -197,7 +198,7 @@ function ProdukTab({ brand, refreshKey, onError }: { brand: string, refreshKey: 
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div style={{ ...cardStyle, padding: 20 }}>
         <h2 style={{ fontSize: 15, fontWeight: 600, color: 'var(--color-text-primary)', margin: '0 0 14px' }}>Tambah Produk</h2>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
           <div>
             <label style={labelStyle}>Nama Produk</label>
             <input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} style={inputStyle} />
@@ -459,6 +460,7 @@ function groupByKind(entries: { name: string, kinds: ProductKind[], price: numbe
 }
 
 function PesananTab({ brand, onError }: { brand: string, onError: (text: string) => void }) {
+  const narrow = useNarrow()
   const draft = useSyncExternalStore(posDraftStore.subscribe, posDraftStore.get)
   const lines = draft.lines
   const diskon = draft.diskon
@@ -626,8 +628,9 @@ function PesananTab({ brand, onError }: { brand: string, onError: (text: string)
       : 'Tidak ada produk pada kategori ini.'
 
   return (
-    <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start' }}>
-      <div style={{ flex: '0 0 35%', position: 'sticky', top: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+    <div style={{ display: 'flex', gap: 16, alignItems: narrow ? 'stretch' : 'flex-start', flexDirection: narrow ? 'column-reverse' : 'row' }}>
+      {/* Layar sempit: katalog di atas, keranjang dan rekap di bawahnya. */}
+      <div style={narrow ? { display: 'flex', flexDirection: 'column', gap: 12 } : { flex: '0 0 35%', position: 'sticky', top: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
         <div style={{ ...cardStyle, padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
           <h2 style={{ fontSize: 15, fontWeight: 600, color: 'var(--color-text-primary)', margin: 0 }}>
             KERANJANG ({lines.length} item)

@@ -7,6 +7,7 @@ import { getCustomerDetail, type CustomerDetail } from '../lib/customersQueries'
 import Select from '../../components/Select'
 import { cardStyle } from '../../lib/styles'
 import ExportXlsxButton from '../../components/ExportXlsxButton'
+import CardTable from '../components/mobile/CardTable'
 
 const MONTH_NAMES = [
   'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -81,7 +82,7 @@ function CustomerDrawer({ id, onClose }: { id: number, onClose: () => void }) {
     <div style={{ position: 'fixed', inset: 0, zIndex: 1000 }}>
       <div style={{ position: 'absolute', inset: 0, background: 'rgba(15,23,42,0.3)' }} onClick={onClose} />
       <div style={{
-        position: 'absolute', top: 0, right: 0, height: '100%', width: 480, background: 'var(--color-surface)',
+        position: 'absolute', top: 0, right: 0, height: '100%', width: 'min(480px, 100vw)', background: 'var(--color-surface)',
         boxShadow: 'var(--shadow)', overflowY: 'auto', padding: 24,
       }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 18 }}>
@@ -115,7 +116,7 @@ function CustomerDrawer({ id, onClose }: { id: number, onClose: () => void }) {
 
         <Section title="Riwayat Order">
           {detail.orders.length === 0 ? <Empty /> : (
-            <table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
+            <CardTable><table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
               <tbody>
                 {detail.orders.map((o, i) => (
                   <tr key={i} style={{ borderTop: i > 0 ? '1px solid var(--color-border)' : 'none' }}>
@@ -126,7 +127,7 @@ function CustomerDrawer({ id, onClose }: { id: number, onClose: () => void }) {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></CardTable>
           )}
         </Section>
 
@@ -229,7 +230,7 @@ export default function FollowUpBulanan() {
         ) : rows.length === 0 ? (
           <div style={{ padding: 40, textAlign: 'center', color: 'var(--color-text-muted)', fontSize: 13 }}>Tidak ada data.</div>
         ) : (
-          <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+          <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
             <thead>
               <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
                 <th style={{ padding: '8px 10px', fontWeight: 600 }}>Nama</th>
@@ -279,7 +280,7 @@ export default function FollowUpBulanan() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></CardTable>
         )}
       </div>
 

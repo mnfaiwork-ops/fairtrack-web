@@ -15,6 +15,7 @@ import { SkeletonTableRows } from './Skeleton'
 import WhatsAppPreview from './WhatsAppPreview'
 import { StatusCell, StatusPill, CategoryPill, LanguageBadge, STATUS_META } from './TemplateBadges'
 import KirimdevTemplateForm, { type TemplatePrefill } from './KirimdevTemplateForm'
+import CardTable from './mobile/CardTable'
 
 const BRAND_LABEL: Record<Brand, string> = { amura: 'Amura', reglow: 'Reglow' }
 const fmt = (n: number) => n.toLocaleString('id-ID')
@@ -166,7 +167,7 @@ export default function KirimdevTemplateManager({ brand, syncKey, onChanged }: {
         ) : (
           <>
             <div style={{ overflow: 'auto', maxHeight: 560, borderTop: '1px solid var(--color-border)' }}>
-              <table style={{ width: '100%', fontSize: 13, borderCollapse: 'separate', borderSpacing: 0 }}>
+              <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'separate', borderSpacing: 0 }}>
                 <thead>
                   <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
                     <th style={{ ...th, left: 0, zIndex: 3, paddingLeft: 16, minWidth: 220, borderBottom: '1px solid var(--color-border)' }}>Nama Dasar</th>
@@ -219,7 +220,7 @@ export default function KirimdevTemplateManager({ brand, syncKey, onChanged }: {
                     )
                   })}
                 </tbody>
-              </table>
+              </table></CardTable>
             </div>
             <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center', padding: '10px 16px', fontSize: 12, color: 'var(--color-text-secondary)' }}>
               {(['approved', 'pending', 'rejected', 'missing'] as const).map(s => (

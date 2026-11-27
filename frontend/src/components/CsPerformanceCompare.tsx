@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { getCsGmvRanking, getPerformaCsDailyTrend, type CsGmvRankRow } from '../lib/laporanQueries'
 import type { Brand } from '../lib/brandStore'
 import { cardStyle, selectStyle } from '../lib/styles'
+import CardTable from './mobile/CardTable'
 
 function rupiah(n: number): string {
   return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n)
@@ -233,7 +234,7 @@ export default function CsPerformanceCompare({ brand, initialCs, initialMonth }:
       {ranking.length === 0 ? (
         <div style={{ padding: 24, textAlign: 'center', color: 'var(--color-text-muted)', fontSize: 13 }}>Belum ada data untuk {monthLabel(monthCurrent)}.</div>
       ) : (
-        <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+        <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
           <thead>
             <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
               <th style={{ padding: '6px 10px', fontWeight: 600 }}>CS</th>
@@ -257,7 +258,7 @@ export default function CsPerformanceCompare({ brand, initialCs, initialMonth }:
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></CardTable>
       )}
 
       {selectedCs && (

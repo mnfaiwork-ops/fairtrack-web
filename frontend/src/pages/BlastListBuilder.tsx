@@ -27,6 +27,7 @@ import { isValidPhone, todayIso } from '../lib/broadcastFile'
 import { normalizePhone } from '../lib/parser'
 import MultiSelect from '../components/MultiSelect'
 import Select from '../components/Select'
+import CardTable from '../components/mobile/CardTable'
 
 function formatDateID(d: Date): string {
   const dd = String(d.getDate()).padStart(2, '0')
@@ -410,7 +411,7 @@ export default function BlastListBuilder() {
         {history.length === 0 ? (
           <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Belum ada riwayat export.</div>
         ) : (
-          <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+          <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
             <thead>
               <tr style={{ color: 'var(--color-text-secondary)', textAlign: 'left' }}>
                 <th style={{ padding: '6px 8px', fontWeight: 600 }}>Filename</th>
@@ -431,7 +432,7 @@ export default function BlastListBuilder() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></CardTable>
         )}
       </div>
 

@@ -4,6 +4,7 @@ import type { Brand } from '../lib/brandStore'
 import Select from '../components/Select'
 import { SkeletonTableRows } from '../components/Skeleton'
 import { cardStyle, primaryBtnStyle, ghostBtnStyle } from '../lib/styles'
+import CardTable from '../components/mobile/CardTable'
 
 export default function Unassigned() {
   const [rows, setRows] = useState<UnassignedCustomer[]>([])
@@ -96,7 +97,7 @@ export default function Unassigned() {
         {!loading && rows.length === 0 ? (
           <div style={{ padding: 40, textAlign: 'center', color: 'var(--color-text-muted)', fontSize: 13 }}>Semua customer sudah ter-assign brand-nya.</div>
         ) : (
-          <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+          <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
             <thead>
               <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
                 <th style={{ padding: '8px 10px', width: 30 }}></th>
@@ -130,7 +131,7 @@ export default function Unassigned() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></CardTable>
         )}
       </div>
     </div>

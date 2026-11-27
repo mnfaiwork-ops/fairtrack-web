@@ -7,6 +7,7 @@ import {
   type ReturnCategory, type ReasonRow, type ReturnMonthPoint,
 } from '../lib/returnReasonQueries'
 import { cardStyle, selectStyle } from '../lib/styles'
+import CardTable from './mobile/CardTable'
 
 const MONTH_NAMES = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
 const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
@@ -170,7 +171,7 @@ export default function ReturnReasonPanel({ brand, csRetention }: { brand: Brand
 
           {showTable ? (
             <div style={{ border: '1px solid var(--color-border)', borderRadius: 10, overflowX: 'auto' }}>
-              <table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse', minWidth: 420 }}>
+              <CardTable><table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse', minWidth: 420 }}>
                 <thead>
                   <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
                     <th style={{ padding: '7px 10px' }}>Alasan</th>
@@ -193,7 +194,7 @@ export default function ReturnReasonPanel({ brand, csRetention }: { brand: Brand
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></CardTable>
             </div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>

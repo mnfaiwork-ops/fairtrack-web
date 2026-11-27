@@ -12,6 +12,7 @@ import { periodTarget, monthsInRange } from '../lib/targetCompare'
 import KpiComparisonChart, { type ComparisonPoint } from './KpiComparisonChart'
 import DatePicker from './DatePicker'
 import { cardStyle, infoBoxStyle } from '../lib/styles'
+import CardTable from './mobile/CardTable'
 
 type Granularity = 'month' | 'week' | 'custom'
 
@@ -323,7 +324,7 @@ export default function CsComparisonPanel({ brand, csFilter }: {
         </p>
         {loading ? <SkeletonRow /> : gmvRows.length === 0 ? <Empty /> : (
           <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse', minWidth: 820 }}>
+            <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse', minWidth: 820 }}>
               <thead>
                 <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
                   <th style={{ padding: '8px 10px', fontWeight: 600 }}>CS</th>
@@ -350,7 +351,7 @@ export default function CsComparisonPanel({ brand, csFilter }: {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></CardTable>
           </div>
         )}
       </div>
@@ -364,7 +365,7 @@ export default function CsComparisonPanel({ brand, csFilter }: {
         </p>
         {loading ? <SkeletonRow /> : (
           <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+            <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
                   <th style={{ padding: '8px 10px', fontWeight: 600 }}>Aktivitas</th>
@@ -383,7 +384,7 @@ export default function CsComparisonPanel({ brand, csFilter }: {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></CardTable>
           </div>
         )}
       </div>

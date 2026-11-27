@@ -290,7 +290,7 @@ export default function Laporan() {
         {/* Layar sempit: daftar jenis laporan jadi satu baris yang bisa digeser, di atas isi laporan. */}
         <div style={narrow
           ? { ...cardStyle, padding: 6, display: 'flex', gap: 4, overflowX: 'auto' }
-          : { ...cardStyle, width: 220, flexShrink: 0, padding: 12 }}>
+          : { ...cardStyle, width: 'min(220px, calc(100vw - 32px))', flexShrink: 0, padding: 12 }}>
           {!narrow && <div style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--color-text-muted)', padding: '6px 12px 10px' }}>Jenis Laporan</div>}
           <div style={{ display: 'flex', flexDirection: narrow ? 'row' : 'column', gap: narrow ? 4 : 2 }}>
             {REPORTS.map(r => (

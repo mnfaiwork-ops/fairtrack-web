@@ -22,6 +22,7 @@ import CsAchievementPanel from '../components/CsAchievementPanel'
 import { cardStyle } from '../lib/styles'
 import ExportXlsxButton from '../components/ExportXlsxButton'
 import { useNarrow } from '../lib/useNarrow'
+import CardTable from '../components/mobile/CardTable'
 
 function rupiah(n: number): string {
   return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n)
@@ -589,7 +590,7 @@ export default function MonitorCS() {
               <div style={{ padding: 24, textAlign: 'center', color: 'var(--color-text-muted)', fontSize: 13 }}>Tidak ada entri.</div>
             ) : (
               <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+              <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
                 <thead>
                   <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
                     <th style={{ padding: '6px 10px', fontWeight: 600 }}>Customer</th>
@@ -622,7 +623,7 @@ export default function MonitorCS() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></CardTable>
               </div>
             )}
           </div>
@@ -650,7 +651,7 @@ export default function MonitorCS() {
 
       <div style={{ ...cardStyle, padding: 16 }}>
         <h2 style={{ fontSize: 14, fontWeight: 700, color: 'var(--color-text-primary)', margin: '0 0 12px' }}>Onboarding & Follow Up Summary</h2>
-        <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+        <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
           <thead>
             <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
               <th style={{ padding: '6px 10px', fontWeight: 600 }}>Stage</th>
@@ -673,7 +674,7 @@ export default function MonitorCS() {
               )
             })}
           </tbody>
-        </table>
+        </table></CardTable>
       </div>
       </>}
 
@@ -722,7 +723,7 @@ export default function MonitorCS() {
           <div style={{ padding: 24, textAlign: 'center', color: 'var(--color-text-muted)', fontSize: 13 }}>Belum ada data bulan ini.</div>
         ) : (
           <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+          <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
             <thead>
               <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
                 <th style={{ padding: '8px 10px', fontWeight: 600 }}>CS</th>
@@ -750,7 +751,7 @@ export default function MonitorCS() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></CardTable>
           </div>
         )}
       </div>

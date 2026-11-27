@@ -15,6 +15,7 @@ import {
 import { cardStyle, primaryBtnStyle, ghostBtnStyle, inputStyle, labelStyle } from '../lib/styles'
 import Select from '../components/Select'
 import DatePicker from '../components/DatePicker'
+import CardTable from '../components/mobile/CardTable'
 
 type Brand = 'amura' | 'reglow'
 type Tab = 'cek' | 'riwayat' | 'cari'
@@ -362,7 +363,7 @@ function PreviewTable({ file, split, preview, onPreview }: {
         <div style={muted}>{preview === 'sudah' ? 'Tidak ada nomor di file ini yang sudah dibroadcast pada periode tersebut.' : 'Semua nomor di file ini sudah dibroadcast pada periode tersebut.'}</div>
       ) : (
         <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+          <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
             <thead>
               <tr style={{ color: 'var(--color-text-secondary)' }}>
                 <th style={th}>Nama</th>
@@ -385,7 +386,7 @@ function PreviewTable({ file, split, preview, onPreview }: {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></CardTable>
           {rows.length > PREVIEW_LIMIT && (
             <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', padding: '8px 10px' }}>
               Menampilkan {PREVIEW_LIMIT} dari {rows.length.toLocaleString('id-ID')} baris. Semua baris ikut di file yang disimpan.
@@ -656,7 +657,7 @@ function RiwayatTab({ brand, version, onChanged }: { brand: Brand, version: numb
           </div>
         ) : (
           <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+            <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ color: 'var(--color-text-secondary)' }}>
                   <th style={th}>Tanggal</th>
@@ -686,7 +687,7 @@ function RiwayatTab({ brand, version, onChanged }: { brand: Brand, version: numb
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></CardTable>
           </div>
         )}
       </section>
@@ -745,7 +746,7 @@ function CariTab({ brand, version }: { brand: Brand, version: number }) {
             {rows.length.toLocaleString('id-ID')} broadcast, {phones.toLocaleString('id-ID')} nomor{rows.length >= 200 ? ' (200 teratas, persempit pencarian)' : ''}.
           </div>
           <div style={{ overflowX: 'auto', opacity: loading ? 0.6 : 1 }}>
-            <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+            <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ color: 'var(--color-text-secondary)' }}>
                   <th style={th}>Tanggal</th>
@@ -766,7 +767,7 @@ function CariTab({ brand, version }: { brand: Brand, version: number }) {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></CardTable>
           </div>
         </>
       )}

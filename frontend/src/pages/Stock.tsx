@@ -13,6 +13,7 @@ import { cardStyle, primaryBtnStyle, ghostBtnStyle, inputStyle } from '../lib/st
 import Select from '../components/Select'
 import { Skeleton } from '../components/Skeleton'
 import StockHistoryChart from '../components/StockHistoryChart'
+import CardTable from '../components/mobile/CardTable'
 
 const RANGE_OPTIONS = [
   { value: '7', label: 'Laju jual 7 hari' },
@@ -421,7 +422,7 @@ function LensTable({ lens, rows, snapshotDate, selectedSku, onPick }: {
 }) {
   return (
     <div style={{ overflowX: 'auto', padding: '8px 8px 12px' }}>
-      <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 760 }}>
+      <CardTable><table style={{ width: '100%', borderCollapse: 'collapse', minWidth: 760 }}>
         <thead>
           <tr>
             <th style={th}>Produk</th>
@@ -492,7 +493,7 @@ function LensTable({ lens, rows, snapshotDate, selectedSku, onPick }: {
             </tr>
           ))}
         </tbody>
-      </table>
+      </table></CardTable>
       {lens !== 'gudang' && (
         <p style={{ fontSize: 11, color: 'var(--color-text-secondary)', margin: '8px 8px 0' }}>
           Garis pada bar: 14, {LOW_UP_TO_DAYS} dan {OVERSTOCK_ABOVE_DAYS} hari. Bar penuh = {BAR_MAX_DAYS} hari atau lebih.
