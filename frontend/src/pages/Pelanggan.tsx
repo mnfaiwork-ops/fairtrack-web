@@ -51,6 +51,17 @@ function rupiah(n: number): string {
   return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n)
 }
 
+// Warna segmen untuk avatar dan badge kartu HP (bg, teks). Kontras teks >= 4.5:1 di atas bg.
+const SEG_TINT: Record<string, [string, string]> = {
+  new_customer: ['#EDE9FE', '#5B21B6'], developing: ['#DBEAFE', '#1E40AF'], active: ['#CFFAFE', '#155E75'],
+  loyal: ['#DCFCE7', '#166534'], at_risk: ['#FFEDD5', '#9A3412'], lost: ['#FEE2E2', '#991B1B'],
+}
+
+function initials(name: string | null): string {
+  const parts = (name ?? '').trim().split(/\s+/).filter(Boolean)
+  return ((parts[0]?.[0] ?? '?') + (parts[1]?.[0] ?? '')).toUpperCase()
+}
+
 export default function Pelanggan() {
   const activeBrand = useSyncExternalStore(subscribeActiveBrand, getActiveBrand)
   const [query, setQuery] = useState('')
@@ -146,37 +157,44 @@ export default function Pelanggan() {
         </div>
       </div>
 
-      <div style={{ ...cardStyle, padding: 4 }}>
+      <div style={narrow ? undefined : { ...cardStyle, padding: 4 }}>
         {!loading && rows.length === 0 ? (
           <div style={{ padding: 40, textAlign: 'center', color: 'var(--color-text-muted)', fontSize: 13 }}>Tidak ada customer ditemukan.</div>
         ) : narrow ? (
-          // Layar sempit: sembilan kolom tidak muat, jadi tiap customer jadi satu kartu yang bisa diketuk.
-          <div>
+          // Layar sempit (desain HP v2): satu kartu per customer, avatar dan badge berwarna segmen.
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {loading ? Array.from({ length: 5 }, (_, i) => (
-              <div key={i} style={{ padding: 12, borderTop: i ? '1px solid var(--color-border)' : 'none', display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div key={i} style={{ ...cardStyle, padding: 14, display: 'flex', flexDirection: 'column', gap: 8 }}>
                 <Skeleton style={{ width: '55%', height: 14 }} />
                 <Skeleton style={{ width: '80%', height: 12 }} />
               </div>
-            )) : rows.map((r, i) => (
-              <button key={r.id} type="button" onClick={() => setDetailId(r.id)} style={{
-                display: 'flex', flexDirection: 'column', gap: 6, width: '100%', padding: 12, textAlign: 'left',
-                border: 'none', borderTop: i ? '1px solid var(--color-border)' : 'none', borderRadius: 0,
-                background: 'transparent', cursor: 'pointer', fontFamily: 'inherit', color: 'var(--color-text-primary)',
-              }}>
-                <span style={{ display: 'flex', alignItems: 'baseline', gap: 8, width: '100%' }}>
-                  <span style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 600, overflowWrap: 'anywhere' }}>{r.customer_name}</span>
-                  {r.rfm_segment && <span style={{ flexShrink: 0, fontSize: 12, fontWeight: 700, color: 'var(--color-primary)' }}>{SEGMENT_LABELS[r.rfm_segment]}</span>}
-                </span>
-                <span style={{ fontSize: 13, color: 'var(--color-text-secondary)', overflowWrap: 'anywhere' }}>
-                  <span className="font-mono">{r.customer_phone}</span>{r.customer_district ? ` · ${r.customer_district}` : ''} · CS {r.current_cs ?? '—'}
-                </span>
-                <span style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, width: '100%', fontSize: 13 }}>
-                  <span><span style={{ display: 'block', fontSize: 12, color: 'var(--color-text-secondary)' }}>Order / Spend</span>{r.total_orders} · {rupiah(r.total_spend)}</span>
-                  <span><span style={{ display: 'block', fontSize: 12, color: 'var(--color-text-secondary)' }}>Last Order</span>{r.last_order_at?.slice(0, 10) ?? '—'}</span>
-                  <span><span style={{ display: 'block', fontSize: 12, color: 'var(--color-text-secondary)' }}>Peluang Beli Lagi</span>{r.btyd_label ? LABEL_TEXT[r.btyd_label] : '—'}</span>
-                </span>
-              </button>
-            ))}
+            )) : rows.map(r => {
+              const tint = (r.rfm_segment && SEG_TINT[r.rfm_segment]) || ['var(--color-surface-alt)', 'var(--color-text-secondary)']
+              return (
+                <button key={r.id} type="button" onClick={() => setDetailId(r.id)} style={{
+                  ...cardStyle, boxShadow: 'none', display: 'flex', flexDirection: 'column', gap: 12, width: '100%', padding: 14, textAlign: 'left',
+                  cursor: 'pointer', fontFamily: 'inherit', color: 'var(--color-text-primary)',
+                }}>
+                  <span style={{ display: 'flex', alignItems: 'center', gap: 12, width: '100%' }}>
+                    <span aria-hidden="true" style={{ width: 40, height: 40, flexShrink: 0, borderRadius: 20, background: tint[0], color: tint[1], fontSize: 14, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{initials(r.customer_name)}</span>
+                    <span style={{ flex: 1, minWidth: 0 }}>
+                      <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <span style={{ minWidth: 0, fontSize: 15, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.customer_name}</span>
+                        {r.rfm_segment && <span style={{ flexShrink: 0, padding: '2px 8px', borderRadius: 6, background: tint[0], color: tint[1], fontSize: 11, fontWeight: 700 }}>{SEGMENT_LABELS[r.rfm_segment]}</span>}
+                      </span>
+                      <span style={{ display: 'block', marginTop: 2, fontSize: 12, color: 'var(--color-text-secondary)', overflowWrap: 'anywhere' }}>
+                        <span className="font-mono">{r.customer_phone}</span>{r.customer_district ? ` · ${r.customer_district}` : ''} · CS {r.current_cs ?? '—'}
+                      </span>
+                    </span>
+                  </span>
+                  <span style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, width: '100%', paddingTop: 10, borderTop: '1px solid var(--color-border)', fontSize: 13, fontWeight: 700 }}>
+                    <span><span style={{ display: 'block', fontSize: 11, fontWeight: 400, color: 'var(--color-text-secondary)' }}>Order · spend</span>{r.total_orders} · {rupiah(r.total_spend)}</span>
+                    <span><span style={{ display: 'block', fontSize: 11, fontWeight: 400, color: 'var(--color-text-secondary)' }}>Order terakhir</span>{r.last_order_at?.slice(0, 10) ?? '—'}</span>
+                    <span><span style={{ display: 'block', fontSize: 11, fontWeight: 400, color: 'var(--color-text-secondary)' }}>Peluang beli lagi</span>{r.btyd_label ? LABEL_TEXT[r.btyd_label] : '—'}</span>
+                  </span>
+                </button>
+              )
+            })}
           </div>
         ) : (
           <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
