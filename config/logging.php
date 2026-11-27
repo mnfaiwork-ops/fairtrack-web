@@ -52,6 +52,10 @@ return [
 
     'channels' => [
 
+        // Semua file log dibuat dengan izin 0664 (default Monolog 0644). Di server, cron artisan dan
+        // php-fpm bisa jalan sebagai user berbeda dalam satu grup; tanpa ini, siapa pun yang membuat
+        // file log harian lebih dulu mengunci yang lain, lalu request web/MCP gagal menulis log.
+
         // Audit gateway SQL Lead: siapa, query apa (ringkas), berapa lama, berapa baris.
         'lead_query' => [
             'driver' => 'daily',
@@ -59,6 +63,7 @@ return [
             'level' => 'info',
             'days' => 30,
             'replace_placeholders' => true,
+            'permission' => 0664,
         ],
 
         // Audit MCP server: transport, user/token, tool, argumen ringkas, durasi, baris/error.
@@ -68,6 +73,7 @@ return [
             'level' => 'info',
             'days' => 30,
             'replace_placeholders' => true,
+            'permission' => 0664,
         ],
 
         // Audit REST API eksternal (/api/v1): token_id, user, endpoint, status, durasi, IP.
@@ -77,6 +83,7 @@ return [
             'level' => 'info',
             'days' => 30,
             'replace_placeholders' => true,
+            'permission' => 0664,
         ],
 
         'stack' => [
@@ -90,6 +97,7 @@ return [
             'path' => storage_path('logs/laravel.log'),
             'level' => env('LOG_LEVEL', 'debug'),
             'replace_placeholders' => true,
+            'permission' => 0664,
         ],
 
         'daily' => [
@@ -98,6 +106,7 @@ return [
             'level' => env('LOG_LEVEL', 'debug'),
             'days' => env('LOG_DAILY_DAYS', 14),
             'replace_placeholders' => true,
+            'permission' => 0664,
         ],
 
         'slack' => [
@@ -107,6 +116,7 @@ return [
             'emoji' => env('LOG_SLACK_EMOJI', ':boom:'),
             'level' => env('LOG_LEVEL', 'critical'),
             'replace_placeholders' => true,
+            'permission' => 0664,
         ],
 
         'papertrail' => [
