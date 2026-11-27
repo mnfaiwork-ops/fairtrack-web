@@ -12,6 +12,7 @@ import { cardStyle } from '../lib/styles'
 import ForecastChart from '../components/ForecastChart'
 import Select from '../components/Select'
 import { Skeleton } from '../components/Skeleton'
+import CardTable from '../components/mobile/CardTable'
 
 const MONTH_NAMES = [
   'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -266,7 +267,7 @@ function ForecastBody({ forecast, csRows }: { forecast: ForecastResult, csRows: 
           </div>
         ) : (
           <div style={{ maxHeight: 380, overflowY: 'auto', borderTop: '1px solid var(--color-border)' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <CardTable><table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ position: 'sticky', top: 0, background: 'var(--color-surface)' }}>
                   <th style={{ ...thStyle, textAlign: 'left' }}>CS</th>
@@ -294,7 +295,7 @@ function ForecastBody({ forecast, csRows }: { forecast: ForecastResult, csRows: 
                   )
                 })}
               </tbody>
-            </table>
+            </table></CardTable>
           </div>
         )}
       </div>

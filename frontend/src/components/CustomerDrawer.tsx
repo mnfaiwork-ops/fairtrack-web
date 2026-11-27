@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { Phone, Copy, X, AlertTriangle } from 'lucide-react'
 import { LABEL_TEXT } from '../lib/btyd/btydQueries'
 import { getCustomerDetail, type CustomerDetail } from '../lib/customersQueries'
+import { useNarrow } from '../lib/useNarrow'
+import CustomerDetailMobile from './mobile/CustomerDetailMobile'
 
 const SEGMENT_LABELS: Record<string, string> = {
   new_customer: 'New Customer', developing: 'Developing', active: 'Active',
@@ -14,6 +16,7 @@ function rupiah(n: number): string {
 
 export default function CustomerDrawer({ id, onClose }: { id: number, onClose: () => void }) {
   const [detail, setDetail] = useState<CustomerDetail | null>(null)
+  const narrow = useNarrow()
 
   useEffect(() => { getCustomerDetail(id).then(setDetail) }, [id])
 
@@ -26,6 +29,9 @@ export default function CustomerDrawer({ id, onClose }: { id: number, onClose: (
   if (!detail) return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.3)', zIndex: 1000 }} onClick={onClose} />
   )
+
+  // Layar sempit (desain HP v2): layar penuh, bukan drawer.
+  if (narrow) return <CustomerDetailMobile detail={detail} onClose={onClose} />
 
   const c = detail.customer
 

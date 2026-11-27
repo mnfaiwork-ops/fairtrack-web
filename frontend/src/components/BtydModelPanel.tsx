@@ -5,6 +5,7 @@ import { Loader2, RefreshCw } from 'lucide-react'
 import { getBtydModelHistory, shortDay, type BtydModelRow } from '../lib/btyd/btydQueries'
 import { runDerived } from '../lib/derivedJobs'
 import { cardStyle, primaryBtnStyle } from '../lib/styles'
+import CardTable from './mobile/CardTable'
 
 const STATUS_TEXT: Record<string, string> = {
   passed: 'Lolos uji', failed: 'Belum lolos uji', insufficient_data: 'Data belum cukup', fit_error: 'Gagal dilatih',
@@ -37,7 +38,7 @@ function BrandCard({ brand, version }: { brand: 'amura' | 'reglow', version: num
           </div>
           {latest.message && <div style={{ fontSize: 12, color: 'var(--color-warning, #b45309)', marginBottom: 12 }}>{latest.message}</div>}
           {backtest && (
-            <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: 8 }}>
+            <CardTable><table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: 8 }}>
               <thead>
                 <tr><th style={{ ...cell, textAlign: 'left' }}>Urutan (uji s.d. {backtest.cal_end})</th><th style={cell}>30%</th><th style={cell}>50%</th><th style={cell}>70%</th></tr>
               </thead>
@@ -49,7 +50,7 @@ function BrandCard({ brand, version }: { brand: 'amura' | 'reglow', version: num
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></CardTable>
           )}
           {backtest && <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>Porsi omzet customer lama yang tertangkap kalau hanya mengirim ke X% teratas. Selisih jumlah order (info): {backtest.order_error_pct.toLocaleString('id-ID')}%.</div>}
           {rows.length > 1 && (

@@ -150,7 +150,7 @@ export default function PesanGabung() {
 
       {error && <div role="alert" style={{ fontSize: 13, color: 'var(--color-danger)' }}>Gagal menyimpan atau memuat template: {error}</div>}
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, alignItems: 'start' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 16, alignItems: 'start' }}>
         {/* ---------------- LEFT: input boxes ---------------- */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
@@ -444,7 +444,7 @@ function SaveTemplateDialog({ defaultName, onSave, onCancel }: {
       position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.45)', display: 'flex',
       alignItems: 'center', justifyContent: 'center', zIndex: 1000,
     }} onClick={onCancel}>
-      <div style={{ ...cardStyle, width: 420, padding: 24 }} onClick={e => e.stopPropagation()}>
+      <div style={{ ...cardStyle, width: 'min(420px, calc(100vw - 32px))', padding: 24 }} onClick={e => e.stopPropagation()}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 }}>
           <h2 style={{ fontSize: 16, fontWeight: 700, color: 'var(--color-text-primary)', margin: 0 }}>Simpan template</h2>
           <button onClick={onCancel} style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--color-text-muted)', display: 'flex' }}><X size={18} /></button>
@@ -506,7 +506,7 @@ function ManageTemplatesDialog({ templates, onClose, onApply, onDelete, onRename
       position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.45)', display: 'flex',
       alignItems: 'center', justifyContent: 'center', zIndex: 1000,
     }} onClick={onClose}>
-      <div style={{ ...cardStyle, width: 520, maxHeight: '80vh', display: 'flex', flexDirection: 'column', padding: 24 }} onClick={e => e.stopPropagation()}>
+      <div style={{ ...cardStyle, width: 'min(520px, calc(100vw - 32px))', maxHeight: '80vh', display: 'flex', flexDirection: 'column', padding: 24 }} onClick={e => e.stopPropagation()}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
           <h2 style={{ fontSize: 16, fontWeight: 700, color: 'var(--color-text-primary)', margin: 0 }}>Template pesan</h2>
           <button onClick={onClose} style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--color-text-muted)', display: 'flex' }}><X size={18} /></button>

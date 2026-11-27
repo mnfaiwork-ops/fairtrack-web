@@ -12,6 +12,7 @@ import Pager, { pageSlice } from './Pager'
 import { Skeleton, SkeletonTableRows } from './Skeleton'
 import { cardStyle } from '../lib/styles'
 import ExportXlsxButton from './ExportXlsxButton'
+import CardTable from './mobile/CardTable'
 
 export const KD_STATUS_LABEL: Record<string, string> = {
   read: 'Read',
@@ -137,7 +138,7 @@ export default function KirimdevReadStatusPanel({ brand, refreshKey }: { brand: 
           CS diambil dari nomor pengirim. Read rate = read ÷ blast yang tidak gagal. Filter status tidak memengaruhi tabel ini.
         </div>
         <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+          <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
             <thead>
               <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
                 <th style={th}>CS</th>
@@ -159,7 +160,7 @@ export default function KirimdevReadStatusPanel({ brand, refreshKey }: { brand: 
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></CardTable>
         </div>
       </div>
 
@@ -170,7 +171,7 @@ export default function KirimdevReadStatusPanel({ brand, refreshKey }: { brand: 
         ) : (
           <>
             <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+              <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
                 <thead>
                   <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
                     {['CS', 'Kampanye', 'Customer', 'HP', 'Status', 'Waktu Blast (WIB)', 'Segmen RFM'].map(h => <th key={h} style={th}>{h}</th>)}
@@ -192,7 +193,7 @@ export default function KirimdevReadStatusPanel({ brand, refreshKey }: { brand: 
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></CardTable>
             </div>
             {!loading && <Pager page={page} total={rows.length} onPage={setPage} />}
           </>

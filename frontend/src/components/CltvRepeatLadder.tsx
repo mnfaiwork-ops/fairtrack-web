@@ -3,6 +3,7 @@ import { simulateLadder } from '../lib/cltvMath'
 import { rupiah, pct } from '../lib/cltvFormat'
 import { cardStyle, inputStyle } from '../lib/styles'
 import { Skeleton } from './Skeleton'
+import CardTable from './mobile/CardTable'
 
 const num = (n: number) => Math.round(n).toLocaleString('id-ID')
 const th = { padding: '8px 10px', fontWeight: 600, textAlign: 'right' as const, whiteSpace: 'nowrap' as const }
@@ -43,7 +44,7 @@ export default function CltvRepeatLadder({ ladder, upliftPct, onUplift }: {
       ) : (
         <>
           <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+            <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ color: 'var(--color-text-secondary)' }}>
                   <th style={{ ...th, textAlign: 'left' }}>Order ke-</th>
@@ -74,7 +75,7 @@ export default function CltvRepeatLadder({ ladder, upliftPct, onUplift }: {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></CardTable>
           </div>
           <div style={{ padding: '10px 12px', borderRadius: 11, background: 'var(--color-primary-subtle)', fontSize: 13, lineHeight: 1.5 }}>
             Dengan +{upliftPct}% pelanggan di tiap langkah repeat: <b>+{num(sim.extraOrders)} order</b>

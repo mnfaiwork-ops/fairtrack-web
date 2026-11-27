@@ -16,6 +16,7 @@ import { cardStyle, primaryBtnStyle, ghostBtnStyle, inputStyle, labelStyle } fro
 import CreateCsTodoDialog from './CreateCsTodoDialog'
 import Pager, { pageSlice } from './Pager'
 import { Skeleton } from './Skeleton'
+import CardTable from './mobile/CardTable'
 
 // CLTV > Berpotensi (redesign "CLTV sederhana", 2026-10-06). Every list is the segment condition
 // `cltv_upside`, run through the same executeSegmentBuilder as Segmentasi, so the count, the table,
@@ -186,7 +187,7 @@ export default function CltvBerpotensi({ brand, kind, onKind }: {
         {!error && rows !== null && rows.length > 0 && (
           <>
             <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse', minWidth: 860 }}>
+              <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse', minWidth: 860 }}>
                 <thead>
                   <tr style={{ color: 'var(--color-text-secondary)', textAlign: 'left' }}>
                     <th style={th}>Pelanggan</th>
@@ -210,7 +211,7 @@ export default function CltvBerpotensi({ brand, kind, onKind }: {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></CardTable>
             </div>
             <Pager page={page} total={rows.length} onPage={setPage} />
           </>
@@ -255,7 +256,7 @@ function SaveSegmentDialog({ defaultName, onSave, onCancel }: {
 
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }} onClick={onCancel}>
-      <div style={{ ...cardStyle, width: 400, padding: 24 }} onClick={e => e.stopPropagation()}>
+      <div style={{ ...cardStyle, width: 'min(400px, calc(100vw - 32px))', padding: 24 }} onClick={e => e.stopPropagation()}>
         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 18 }}>
           <h2 style={{ fontSize: 16, fontWeight: 700, margin: 0, color: 'var(--color-text-primary)' }}>Simpan sebagai segmen</h2>
           <button onClick={onCancel} style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--color-text-muted)', display: 'flex' }}><X size={18} /></button>

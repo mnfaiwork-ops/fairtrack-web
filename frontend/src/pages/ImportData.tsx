@@ -13,6 +13,7 @@ import {
 import { getDB } from '../lib/db'
 import { subscribeActiveBrand, getActiveBrand } from '../lib/brandStore'
 import { cardStyle, primaryBtnStyle, ghostBtnStyle, infoBoxStyle } from '../lib/styles'
+import CardTable from '../components/mobile/CardTable'
 
 const TABS = ['Warehouse', 'Everpro', 'Import .db dari CS'] as const
 // Web: order masuk lewat sinkron Soscom dan CS input langsung di server, jadi kedua tab ini dinonaktifkan sementara.
@@ -116,7 +117,7 @@ function WarehouseTab() {
         </div>
       )}
       {result && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12 }}>
           <StatCard label="Total" value={result.total} color="var(--color-text-primary)" />
           <StatCard label="Berhasil" value={result.success + result.updated} color="var(--color-success)" />
           <StatCard label="Dilewati" value={result.skipped} color="var(--color-text-secondary)" />
@@ -194,7 +195,7 @@ function EverproTab({ onImported }: { onImported: () => void }) {
         </div>
       )}
       {result && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12 }}>
           <StatCard label="Total" value={result.total} color="var(--color-text-primary)" />
           <StatCard label="Cocok ke Customer" value={result.matched} color="var(--color-success)" />
           <StatCard label="Tidak Cocok" value={result.unmatched} color="var(--color-text-secondary)" />
@@ -331,7 +332,7 @@ function DbImportTab({ onImported }: { onImported: () => void }) {
 
       {confirming && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }} onClick={() => setConfirming(false)}>
-          <div style={{ ...cardStyle, width: 420, padding: 24 }} onClick={e => e.stopPropagation()}>
+          <div style={{ ...cardStyle, width: 'min(420px, calc(100vw - 32px))', padding: 24 }} onClick={e => e.stopPropagation()}>
             <h2 style={{ fontSize: 16, fontWeight: 700, margin: '0 0 10px', color: 'var(--color-text-primary)' }}>Konfirmasi Import</h2>
             <p style={{ fontSize: 13, color: 'var(--color-text-secondary)', margin: '0 0 12px' }}>Import akan merge {validFiles.length} file CS ini ke database Lead:</p>
             <ul style={{ fontSize: 13, color: 'var(--color-text-primary)', margin: '0 0 20px', paddingLeft: 18 }}>
@@ -351,7 +352,7 @@ function DbImportTab({ onImported }: { onImported: () => void }) {
             {items.map((it, i) => <BatchItemRow key={i} item={it} />)}
           </div>
           {!running && (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5,1fr)', gap: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12 }}>
               <StatCard label="Customer Baru" value={successItems.reduce((s, it) => s + (it.result?.customersInserted ?? 0), 0)} color="var(--color-success)" />
               <StatCard label="Order Baru" value={successItems.reduce((s, it) => s + (it.result?.ordersInserted ?? 0), 0)} color="var(--color-success)" />
               {/* Its own card rather than being folded into a total: a CS report often brings no
@@ -451,7 +452,7 @@ export default function ImportData() {
         {history.length === 0 ? (
           <div style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>Belum ada riwayat import.</div>
         ) : (
-          <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+          <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
             <thead>
               <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
                 <th style={{ padding: '6px 8px', fontWeight: 600 }}>Tipe</th>
@@ -499,7 +500,7 @@ export default function ImportData() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></CardTable>
         )}
       </div>
     </div>

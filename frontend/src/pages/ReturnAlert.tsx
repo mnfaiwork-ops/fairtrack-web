@@ -85,7 +85,7 @@ function HandleDialog({ onConfirm, onCancel }: { onConfirm: (note: string, resol
   const canConfirm = resolution !== '' && (!noteRequired || note.trim() !== '')
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }} onClick={onCancel}>
-      <div style={{ ...cardStyle, width: 400, padding: 24 }} onClick={e => e.stopPropagation()}>
+      <div style={{ ...cardStyle, width: 'min(400px, calc(100vw - 32px))', padding: 24 }} onClick={e => e.stopPropagation()}>
         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 18 }}>
           <h2 style={{ fontSize: 16, fontWeight: 700, margin: 0, color: 'var(--color-text-primary)' }}>Tandai Ditangani</h2>
           <button onClick={onCancel} style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--color-text-muted)', display: 'flex' }}><X size={18} /></button>
@@ -281,7 +281,7 @@ export default function ReturnAlert() {
                   )}
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, fontSize: 12, marginBottom: r.reason_return || r.order_note ? 12 : 0 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12, fontSize: 12, marginBottom: r.reason_return || r.order_note ? 12 : 0 }}>
                   <div>
                     <div style={{ color: 'var(--color-text-muted)', marginBottom: 2 }}>Produk</div>
                     <div style={{ color: 'var(--color-text-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={r.product_summary ?? ''}>{r.product_summary ?? '—'}</div>

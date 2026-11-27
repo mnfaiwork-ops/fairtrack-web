@@ -9,6 +9,7 @@ import CustomerDrawer from '../components/CustomerDrawer'
 import { SkeletonTableRows } from '../components/Skeleton'
 import { cardStyle } from '../lib/styles'
 import ExportXlsxButton from '../components/ExportXlsxButton'
+import CardTable from '../components/mobile/CardTable'
 
 const MONTH_NAMES = [
   'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -150,7 +151,7 @@ export default function FollowUpBulanan() {
         ) : !loading && rows.length === 0 ? (
           <div style={{ padding: 40, textAlign: 'center', color: 'var(--color-text-muted)', fontSize: 13 }}>Tidak ada data.</div>
         ) : (
-          <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+          <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
             <thead>
               <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
                 <th style={{ padding: '8px 10px', fontWeight: 600 }}>Nama</th>
@@ -200,7 +201,7 @@ export default function FollowUpBulanan() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></CardTable>
         )}
       </div>
 

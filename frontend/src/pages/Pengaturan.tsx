@@ -35,6 +35,8 @@ import { invoke } from '@tauri-apps/api/core'
 import AccountSettings from '../components/AccountSettings'
 import TokenSettings from '../components/TokenSettings'
 import { cardStyle, primaryBtnStyle, ghostBtnStyle, inputStyle, infoBoxStyle, labelStyle } from '../lib/styles'
+import CardTable from '../components/mobile/CardTable'
+import { useNarrow } from '../lib/useNarrow'
 
 type Tab = 'akun' | 'tokens' | 'target_gmv' | 'mapping' | 'threshold' | 'rfm' | 'harga_sku' | 'brand' | 'update' | 'backup' | 'blast_cost' | 'btyd' | 'dead_customer' | 'transfer' | 'kirimdev'
 
@@ -55,6 +57,7 @@ const TABS: { id: Tab, label: string, icon: typeof GitBranch, ownerOnly?: boolea
 ]
 
 export default function Pengaturan() {
+  const narrow = useNarrow()
   const isOwner = getCurrentUser()?.role === 'owner'
   const visibleTabs = TABS.filter(t => !t.ownerOnly || isOwner)
   const location = useLocation()
@@ -62,14 +65,15 @@ export default function Pengaturan() {
   const [tab, setTab] = useState<Tab>(visibleTabs.some(t => t.id === requested) ? requested as Tab : 'mapping')
 
   return (
-    <div style={{ display: 'flex', gap: 18, alignItems: 'flex-start' }}>
-      <div style={{ width: 210, flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
+    <div style={{ display: 'flex', gap: 18, alignItems: narrow ? 'stretch' : 'flex-start', flexDirection: narrow ? 'column' : 'row' }}>
+      {/* Layar sempit: daftar bagian jadi baris chip yang bisa digeser di atas isi. */}
+      <div style={narrow ? { display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 2 } : { width: 210, flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
         {visibleTabs.map(t => {
           const Icon = t.icon
           const active = tab === t.id
           return (
             <button key={t.id} onClick={() => setTab(t.id)} style={{
-              display: 'flex', alignItems: 'center', gap: 10, height: 40, padding: '0 12px',
+              display: 'flex', alignItems: 'center', gap: 10, height: 40, padding: '0 12px', flexShrink: 0, whiteSpace: 'nowrap',
               borderRadius: 9, border: 'none', cursor: 'pointer', fontFamily: 'inherit', fontSize: 13,
               textAlign: 'left', fontWeight: active ? 600 : 500,
               background: active ? 'var(--color-primary-subtle)' : 'transparent',
@@ -245,7 +249,7 @@ function TabMapping() {
                 </div>
               ))}
             </div>
-            <div style={{ display: 'flex', gap: 8 }}>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               {/* Picked from the CS-New names that really occur in orders — a hand-typed name that
                   differs by so much as a spacing or an "& partner" suffix joins to nothing. Still
                   allowCustom so a name that hasn't been imported yet can be entered ahead of time.
@@ -259,11 +263,11 @@ function TabMapping() {
                 searchable
                 allowCustom
                 placeholder="Pilih nama CS New dari data order…"
-                style={{ height: 38, flex: 1 }}
+                style={{ height: 38, flex: '1 1 200px', minWidth: 0 }}
               >
                 {csNewOptions.map(o => <option key={o.name} value={o.name}>{o.name}</option>)}
               </Select>
-              <button onClick={() => handleAddExisting(retentionName)} disabled={!activeBrand} style={{ ...ghostBtnStyle, height: 38 }}>Tambah CS New</button>
+              <button onClick={() => handleAddExisting(retentionName)} disabled={!activeBrand} style={{ ...ghostBtnStyle, height: 38, flexShrink: 0, whiteSpace: 'nowrap' }}>Tambah CS New</button>
             </div>
             {/* A CS-New has exactly one active Retention owner, so adding one that already belongs
                 to someone else is a reassignment, not an addition. Say so before the click rather
@@ -542,7 +546,7 @@ function TabBlastCost() {
             {filter === 'uncategorized' ? 'Semua broadcast sudah terhitung.' : 'Tidak ada broadcast cocok.'}
           </div>
         ) : (
-          <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+          <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
             <thead>
               <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
                 <th style={{ padding: '8px 10px', fontWeight: 600 }}>Broadcast</th>
@@ -568,7 +572,7 @@ function TabBlastCost() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></CardTable>
         )}
       </div>
     </div>

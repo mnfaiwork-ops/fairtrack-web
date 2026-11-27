@@ -16,6 +16,7 @@ import {
   type DeadCustomerRow, type DeadCustomerSuggestion, type DeadCustomerCategory, type DeadCustomerStatus,
 } from '../lib/deadCustomerQueries'
 import { DEAD_STATUS_ORDER, DEAD_STATUS_META } from '../components/DeadCustomerStatusBadge'
+import CardTable from '../components/mobile/CardTable'
 
 export const DEAD_CATEGORY_LABELS: Record<DeadCustomerCategory, string> = {
   produk_nggak_cocok: 'Produk Nggak Cocok',
@@ -60,7 +61,7 @@ function EntryTable({ entries, onEdit, onDelete }: {
     return <div style={{ padding: 32, textAlign: 'center', color: 'var(--color-text-muted)', fontSize: 13 }}>Belum ada aktivitas pada tanggal ini.</div>
   }
   return (
-    <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+    <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
       <thead>
         <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
           <th style={{ padding: '8px 10px', fontWeight: 600 }}>Customer</th>
@@ -103,7 +104,7 @@ function EntryTable({ entries, onEdit, onDelete }: {
           </tr>
         ))}
       </tbody>
-    </table>
+    </table></CardTable>
   )
 }
 
@@ -118,7 +119,7 @@ function EditDialog({ entry, onSave, onCancel }: {
 
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }} onClick={onCancel}>
-      <div style={{ ...cardStyle, width: 400, padding: 24 }} onClick={e => e.stopPropagation()}>
+      <div style={{ ...cardStyle, width: 'min(400px, calc(100vw - 32px))', padding: 24 }} onClick={e => e.stopPropagation()}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
           <h2 style={{ fontSize: 16, fontWeight: 700, margin: 0, color: 'var(--color-text-primary)' }}>Edit Aktivitas</h2>
           <button onClick={onCancel} style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--color-text-muted)', display: 'flex' }}><X size={18} /></button>
@@ -569,7 +570,7 @@ function DeadCustomerTab() {
         ) : rows.length === 0 ? (
           <div style={{ padding: 40, textAlign: 'center', color: 'var(--color-text-muted)', fontSize: 13 }}>Belum ada dead customer ditandai.</div>
         ) : (
-          <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+          <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
             <thead>
               <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
                 <th style={{ padding: '8px 10px', fontWeight: 600 }}>Customer</th>
@@ -602,7 +603,7 @@ function DeadCustomerTab() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </table></CardTable>
         )}
       </div>
 

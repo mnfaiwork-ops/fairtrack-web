@@ -4,6 +4,7 @@ import type { Brand } from '../lib/brandStore'
 import { getReturHandlingByCs, getProblemOutcome, type ReturHandlingRow, type ProblemOutcome } from '../lib/csActivityQueries'
 import { cardStyle } from '../lib/styles'
 import { currentMonthRange, monthLabel } from '../lib/monthRange'
+import CardTable from './mobile/CardTable'
 
 function rupiah(n: number): string {
   return 'Rp ' + Math.round(n).toLocaleString('id-ID')
@@ -133,7 +134,7 @@ export default function ReturHandlingPanel({ brand, csRetention }: { brand: Bran
 
           {!csRetention && (
             <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+              <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
                 <thead>
                   <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
                     <th style={{ padding: '8px 10px', fontWeight: 600 }}>CS</th>
@@ -152,7 +153,7 @@ export default function ReturHandlingPanel({ brand, csRetention }: { brand: Bran
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></CardTable>
             </div>
           )}
         </>

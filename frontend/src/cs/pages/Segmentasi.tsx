@@ -16,6 +16,7 @@ import PhoneCopyButton from '../components/PhoneCopyButton'
 import Select from '../../components/Select'
 import DatePicker from '../../components/DatePicker'
 import { cardStyle, primaryBtnStyle, ghostBtnStyle, inputStyle, textareaStyle, labelStyle, infoBoxStyle } from '../../lib/styles'
+import CardTable from '../components/mobile/CardTable'
 
 const SEGMENT_META: Record<string, { label: string, color: string }> = {
   new_customer: { label: 'New Customer', color: '#8B5CF6' },
@@ -85,7 +86,7 @@ function CustomerDrilldownTable({ rows }: { rows: CustomerRow[] }) {
         />
       </div>
       <div style={{ overflowX: 'auto' }}>
-        <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+        <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
           <thead>
             <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
               <th style={{ padding: '8px 10px', fontWeight: 600 }}>Nama</th>
@@ -114,7 +115,7 @@ function CustomerDrilldownTable({ rows }: { rows: CustomerRow[] }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></CardTable>
       </div>
       {filtered.length === 0 ? (
         <div style={{ padding: 24, textAlign: 'center', color: 'var(--color-text-muted)', fontSize: 13 }}>Tidak ada customer yang cocok dengan pencarian.</div>
@@ -160,7 +161,7 @@ function CreateTodoDialog({ defaultTitle, onConfirm, onCancel }: {
 
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }} onClick={submitting ? undefined : onCancel}>
-      <div style={{ ...cardStyle, width: 400, padding: 24 }} onClick={e => e.stopPropagation()}>
+      <div style={{ ...cardStyle, width: 'min(400px, calc(100vw - 32px))', padding: 24 }} onClick={e => e.stopPropagation()}>
         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 18 }}>
           <h2 style={{ fontSize: 16, fontWeight: 700, margin: 0, color: 'var(--color-text-primary)' }}>Buat To Do</h2>
           <button onClick={onCancel} disabled={submitting} style={{ border: 'none', background: 'transparent', cursor: submitting ? 'default' : 'pointer', color: 'var(--color-text-muted)', display: 'flex', opacity: submitting ? 0.5 : 1 }}><X size={18} /></button>
@@ -341,7 +342,7 @@ export default function Segmentasi() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 14 }}>
         {SEGMENT_ORDER.map(seg => {
           const data = segmentCounts.find(s => s.segment === seg)
           const meta = SEGMENT_META[seg]
@@ -399,8 +400,8 @@ export default function Segmentasi() {
         }}>Buat Filter Kustom {builderOpen ? '▲' : '▼'}</button>
 
         {builderOpen && (
-          <div style={{ padding: '0 18px 18px', display: 'flex', gap: 20 }}>
-            <div style={{ flex: '0 0 62%', display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ padding: '0 18px 18px', display: 'flex', flexWrap: 'wrap', gap: 20 }}>
+            <div style={{ flex: '62 1 360px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 14 }}>
               <div>
                 <label style={labelStyle}>Nama Segmen</label>
                 <input value={builderName} onChange={e => setBuilderName(e.target.value)} style={{ ...inputStyle, marginBottom: 10 }} placeholder="cth. Aktif Belum Closing" />
@@ -459,7 +460,7 @@ export default function Segmentasi() {
               </div>
             </div>
 
-            <div style={{ flex: '0 0 38%', borderLeft: '1px solid var(--color-border)', paddingLeft: 20 }}>
+            <div style={{ flex: '38 1 240px', minWidth: 0, borderLeft: '1px solid var(--color-border)', paddingLeft: 20 }}>
               {previewLoading ? (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--color-text-secondary)' }}><Loader2 size={16} className="spin" /> Memuat...</div>
               ) : (

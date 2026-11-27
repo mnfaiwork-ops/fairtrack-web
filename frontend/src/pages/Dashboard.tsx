@@ -28,6 +28,7 @@ import { gmvPace, monthOf } from '../lib/gmvPace'
 import { csTargetRows, remainingBusinessDays, type CsTargetRow } from '../lib/targetCompare'
 import RevenueTrendChart from '../components/RevenueTrendChart'
 import { Skeleton } from '../components/Skeleton'
+import CardTable from '../components/mobile/CardTable'
 
 // The purchase must land within this many days after a blast to count as Everpro-attributed
 // revenue in ROAS — confirmed business rule, not a technical default.
@@ -412,14 +413,16 @@ export default function Dashboard() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div style={{ display: 'flex', gap: 4, padding: 3, background: 'var(--color-surface-alt)', borderRadius: 9 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexDirection: narrow ? 'column' : 'row', gap: narrow ? 8 : 0 }}>
+        <div style={narrow
+          ? { display: 'grid', gridTemplateColumns: `repeat(${PERIOD_OPTIONS.length}, minmax(0, 1fr))`, gap: 4, padding: 4, background: 'var(--color-surface-alt)', borderRadius: 12, width: '100%', boxSizing: 'border-box' }
+          : { display: 'flex', gap: 4, padding: 3, background: 'var(--color-surface-alt)', borderRadius: 9 }}>
           {PERIOD_OPTIONS.map(opt => (
             <button
               key={opt.value}
               onClick={() => setPeriodPreset(opt.value)}
               style={{
-                border: 'none', borderRadius: 7, padding: '5px 12px', fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
+                border: 'none', borderRadius: narrow ? 9 : 7, padding: narrow ? '0 6px' : '5px 12px', minHeight: narrow ? 40 : undefined, fontSize: narrow ? 13 : 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap',
                 background: periodPreset === opt.value ? 'var(--color-surface)' : 'transparent',
                 color: periodPreset === opt.value ? 'var(--color-text-primary)' : 'var(--color-text-secondary)',
                 boxShadow: periodPreset === opt.value ? 'var(--shadow-sm)' : 'none',
@@ -435,6 +438,20 @@ export default function Dashboard() {
       {/* ── Revenue & Cost (hero) ───────────────────────────────────── */}
       <section style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <SectionHeader title="Revenue & Cost" detail={`${period.label} · ${rangeLabel(revenuePeriod.from, revenuePeriod.to)}`} />
+        {narrow ? (
+          <details style={{ padding: '0 4px' }}>
+            <summary style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-primary)', cursor: 'pointer', minHeight: 32, display: 'flex', alignItems: 'center' }}>Cara angka ini dihitung</summary>
+            <p style={{ fontSize: 12, lineHeight: 1.5, color: 'var(--color-text-secondary)', margin: '6px 0 0' }}>
+          Revenue tim repeat saja (order yang dipegang CS retention) · tanggal efektif cutoff 14:00 WIB,
+          hari ini baru masuk setelah jam 14:00 ·
+          order hari Minggu masuk ke hari Senin, jadi bar Minggu selalu Rp 0 ·
+          {gmvBasis === 'omzet'
+            ? 'omzet kotor seperti spreadsheet: order yang retur atau cancel tetap dihitung'
+            : 'GMV versi Finance (harga End User per SKU, tanpa ongkir): order yang retur atau cancel tetap dihitung'}
+          {' · ganti di Pengaturan › Target & GMV'}
+        </p>
+          </details>
+        ) : (
         <p style={{ fontSize: 11, color: 'var(--color-text-muted)', margin: '-6px 0 10px' }}>
           Revenue tim repeat saja (order yang dipegang CS retention) · tanggal efektif cutoff 14:00 WIB,
           hari ini baru masuk setelah jam 14:00 ·
@@ -444,6 +461,7 @@ export default function Dashboard() {
             : 'GMV versi Finance (harga End User per SKU, tanpa ongkir): order yang retur atau cancel tetap dihitung'}
           {' · ganti di Pengaturan › Target & GMV'}
         </p>
+        )}
 
         {/* Layar sempit: angka GMV dan daftar biaya ditumpuk, bukan dua kolom sempit. */}
         <div style={{ ...cardStyle, padding: narrow ? 16 : 20, display: 'grid', gridTemplateColumns: narrow ? 'minmax(0, 1fr)' : '1.3fr 1fr', gap: narrow ? 20 : 24, alignItems: 'center' }}>
@@ -593,7 +611,7 @@ export default function Dashboard() {
             ) : returnAlerts.length === 0 ? (
               <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>Tidak ada return alert pada periode ini.</div>
             ) : (
-              <table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
+              <CardTable><table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
                 <thead>
                   <tr style={{ textAlign: 'right', color: 'var(--color-text-secondary)' }}>
                     <th style={{ padding: '4px 6px', textAlign: 'left' }}>CS</th>
@@ -618,7 +636,7 @@ export default function Dashboard() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></CardTable>
             )}
           </div>
 
@@ -675,7 +693,7 @@ export default function Dashboard() {
               <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>Belum ada data.</div>
             ) : (
               <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse', minWidth: 760 }}>
+              <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse', minWidth: 760 }}>
                 <thead>
                   <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
                     <th style={{ padding: '6px 8px', fontWeight: 600 }}>CS</th>
@@ -728,7 +746,7 @@ export default function Dashboard() {
                     )
                   })}
                 </tbody>
-              </table>
+              </table></CardTable>
               </div>
             )}
           </div>
@@ -746,7 +764,7 @@ export default function Dashboard() {
           ) : activity.length === 0 ? (
             <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>Belum ada aktivitas tercatat pada periode ini.</div>
           ) : (
-            <table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
+            <CardTable><table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ textAlign: 'right', color: 'var(--color-text-secondary)' }}>
                   <th style={{ padding: '4px 6px', textAlign: 'left' }}>CS</th>
@@ -789,7 +807,7 @@ export default function Dashboard() {
                   )
                 })}
               </tbody>
-            </table>
+            </table></CardTable>
           )}
         </div>
       </section>
@@ -819,7 +837,7 @@ export default function Dashboard() {
               Belum ada cohort {monthLabel(cohortMonth)} untuk brand ini.
             </div>
           ) : (
-            <table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
+            <CardTable><table style={{ width: '100%', fontSize: 12, borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
                   <th style={{ padding: '4px 6px' }}>CS Retention</th>
@@ -903,7 +921,7 @@ export default function Dashboard() {
                   )
                 })()}
               </tbody>
-            </table>
+            </table></CardTable>
           )}
 
           {/* A cohort with no pairing has no owner to grade. Saying so keeps a settings gap from
@@ -966,6 +984,16 @@ function StatLine({ label, value, hint }: { label: string, value: string, hint?:
 }
 
 function SectionHeader({ title, detail }: { title: string, detail: string }) {
+  const narrow = useNarrow()
+  // Layar sempit (desain HP v2): judul bagian besar tanpa huruf kapital, keterangan di bawahnya.
+  if (narrow) {
+    return (
+      <div style={{ padding: '0 4px' }}>
+        <h2 style={{ fontSize: 17, fontWeight: 700, color: 'var(--color-text-primary)', margin: 0 }}>{title}</h2>
+        {detail && <p style={{ fontSize: 13, color: 'var(--color-text-secondary)', margin: '2px 0 0' }}>{detail}</p>}
+      </div>
+    )
+  }
   return (
     <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', borderBottom: '1px solid var(--color-border)', paddingBottom: 8 }}>
       <h2 style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.05em', textTransform: 'uppercase', color: 'var(--color-text-secondary)', margin: 0 }}>{title}</h2>

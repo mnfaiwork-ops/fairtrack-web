@@ -31,7 +31,7 @@ export function SkeletonCards({ count = 4 }: { count?: number }) {
             </div>
             <Skeleton style={{ width: 120, height: 36, borderRadius: 9 }} />
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12 }}>
             <Skeleton style={{ height: 44, borderRadius: 9 }} />
             <Skeleton style={{ height: 44, borderRadius: 9 }} />
             <Skeleton style={{ height: 44, borderRadius: 9 }} />

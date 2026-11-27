@@ -20,6 +20,7 @@ import PillToggle from './PillToggle'
 import Select from './Select'
 import { Skeleton } from './Skeleton'
 import WeekRangePicker from './WeekRangePicker'
+import CardTable from './mobile/CardTable'
 
 const CONTROL_HEIGHT = 40
 const selectBox: CSSProperties = { height: CONTROL_HEIGHT, fontSize: 13, padding: '0 12px' }
@@ -309,7 +310,7 @@ export default function ReportWeeklyTab({ brand }: { brand: string }) {
           <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 5fr) minmax(0, 7fr)', gap: 16 }}>
             <section style={sectionStyle}>
               <h2 style={sectionTitle}>Analisis Total, tanggal 1-{report.throughDay}</h2>
-              <table style={tableStyle}>
+              <CardTable><table style={tableStyle}>
                 <thead><tr><th style={{ ...th, textAlign: 'left' }} /><th style={th}>Closing</th><th style={th}>Omzet</th><th style={th}>AOV</th></tr></thead>
                 <tbody>
                   {[
@@ -327,12 +328,12 @@ export default function ReportWeeklyTab({ brand }: { brand: string }) {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></CardTable>
             </section>
 
             <section style={sectionStyle}>
               <h2 style={sectionTitle}>Analisis per Minggu</h2>
-              <table style={tableStyle}>
+              <CardTable><table style={tableStyle}>
                 <thead><tr>
                   <th style={{ ...th, textAlign: 'left' }}>Minggu</th>
                   {['Bulan lalu', 'Target', 'Running', 'vs Bulan lalu', 'vs Target'].map(h => <th key={h} style={th}>{h}</th>)}
@@ -353,7 +354,7 @@ export default function ReportWeeklyTab({ brand }: { brand: string }) {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></CardTable>
             </section>
           </div>
 
@@ -392,7 +393,7 @@ export default function ReportWeeklyTab({ brand }: { brand: string }) {
               <h2 style={sectionTitle}>Tabel harian</h2>
               <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>Senin dibagi dua dengan Minggu, ditandai *</span>
             </div>
-            <table style={tableStyle}>
+            <CardTable><table style={tableStyle}>
               <thead><tr>
                 <th style={{ ...th, textAlign: 'left' }}>Tanggal</th>
                 {[`Closing ${prevLabel}`, `Omzet ${prevLabel}`, `AOV ${prevLabel}`, `Closing ${curLabel}`, `Omzet ${curLabel}`, `AOV ${curLabel}`].map(h => <th key={h} style={th}>{h}</th>)}
@@ -414,7 +415,7 @@ export default function ReportWeeklyTab({ brand }: { brand: string }) {
                   )
                 })}
               </tbody>
-            </table>
+            </table></CardTable>
           </section>
         </>
       )}

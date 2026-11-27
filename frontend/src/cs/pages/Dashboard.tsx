@@ -17,6 +17,8 @@ import CltvCard from '../components/CltvCard'
 import Select from '../../components/Select'
 import DatePicker from '../../components/DatePicker'
 import MoMChart from '../components/MoMChart'
+import DashboardMobile from '../components/mobile/DashboardMobile'
+import { useNarrow } from '../lib/useNarrow'
 
 const SEGMENT_META: Record<string, { label: string, color: string }> = {
   new_customer: { label: 'New Customer', color: '#8B5CF6' },
@@ -89,6 +91,7 @@ export default function Dashboard() {
   const [momSeries, setMomSeries] = useState<MoMSeries | null>(null)
   const [conversion, setConversion] = useState<ConversionSeries | null>(null)
   const [targetStatus, setTargetStatus] = useState<TargetStatus | null>(null)
+  const narrow = useNarrow()
   useEffect(() => {
     (async () => {
       const today = new Date().toISOString().slice(0, 10)
@@ -203,6 +206,55 @@ export default function Dashboard() {
     { label: 'Daily Tracker Hari Ini', value: stats.trackerToday > 0 ? `${stats.trackerToday} entri` : 'Belum diisi', icon: ClipboardList, color: stats.trackerToday > 0 ? 'var(--color-success)' : 'var(--color-danger)' },
   ]
 
+  const markDoneDialog = markDoneTask && (
+    <MarkDoneDialog
+      everproInfo={markDoneTask.everproBroadcastName
+        ? { broadcast_name: markDoneTask.everproBroadcastName, created_at_wib: markDoneTask.everproCreatedAt ?? '' }
+        : null}
+      onConfirm={handleMarkDoneConfirm}
+      onCancel={() => setMarkDoneTask(null)}
+    />
+  )
+
+  // Layar sempit: urutan dibalik, tugas hari ini paling atas (desain FTWeb Mobile v2).
+  if (narrow) {
+    return (
+      <>
+        <DashboardMobile d={{
+          stats,
+          tasks: taskRows,
+          onMarkDone: t => setMarkDoneTask(t),
+          onChatWa: t => { if (t.customerPhone) window.open(waLink(t.customerPhone), '_blank') },
+          targetStatus,
+          period,
+          setPeriod,
+          customRange: (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+              <DatePicker value={customFrom} onChange={setCustomFrom} placeholder="Dari tanggal" />
+              <DatePicker value={customTo} onChange={setCustomTo} placeholder="Sampai tanggal" />
+            </div>
+          ),
+          perf: { gmv: rupiah(csPerf.gmv), aov: rupiah(csPerf.aov), closing: String(csPerf.closingCount), terancam: rupiah(omzetTerancam), terancamDanger: omzetTerancam > 0 },
+          deltas: { gmv: gmvDelta, aov: aovDelta, closing: closingDelta },
+          formatRupiah: rupiah,
+          mom: momSeries ? {
+            today: momSeries.today, curLabel: curMonthLabel, prevLabel: prevMonthLabel, rupiahShort,
+            gmv: [momCurrent.map(p => p.gmv), momPrevious.map(p => p.gmv)],
+            closing: [momCurrent.map(p => p.closingCount), momPrevious.map(p => p.closingCount)],
+            aov: [momCurrent.map(p => p.aov), momPrevious.map(p => p.aov)],
+          } : null,
+          conversion: conversion ? { pct: convPct, converted: convConverted, size: convSize, kpi: conversion.kpiPercent, shortfall: convShortfall, cohortLabel: convCohortLabel } : null,
+          returns: returnPreview,
+          categoryLabels: CATEGORY_LABELS,
+          tracker: trackerSummary,
+          cltv: brand ? <CltvCard brand={brand} /> : null,
+          segments: SEGMENT_ORDER.map(seg => ({ key: seg, label: SEGMENT_META[seg].label, color: SEGMENT_META[seg].color, count: segmentCounts.find(s => s.segment === seg)?.count ?? 0 })),
+        }} />
+        {markDoneDialog}
+      </>
+    )
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, flexWrap: 'wrap' }}>
@@ -222,7 +274,7 @@ export default function Dashboard() {
 
       <AchievementCard />
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 16 }}>
         {cards.map(c => {
           const Icon = c.icon
           return (
@@ -243,7 +295,7 @@ export default function Dashboard() {
         })}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 16 }}>
         {[
           { label: 'GMV Finance', value: rupiah(csPerf.gmv), icon: Wallet, color: 'var(--color-text-primary)', delta: gmvDelta, deltaFormat: rupiah },
           { label: 'AOV', value: rupiah(csPerf.aov), icon: TrendingUp, color: 'var(--color-text-primary)', delta: aovDelta, deltaFormat: rupiah },
@@ -435,15 +487,7 @@ export default function Dashboard() {
         })}
       </div>
 
-      {markDoneTask && (
-        <MarkDoneDialog
-          everproInfo={markDoneTask.everproBroadcastName
-            ? { broadcast_name: markDoneTask.everproBroadcastName, created_at_wib: markDoneTask.everproCreatedAt ?? '' }
-            : null}
-          onConfirm={handleMarkDoneConfirm}
-          onCancel={() => setMarkDoneTask(null)}
-        />
-      )}
+      {markDoneDialog}
     </div>
   )
 }

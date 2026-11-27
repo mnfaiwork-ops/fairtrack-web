@@ -5,6 +5,7 @@ import { getFollowUpRecap, type FollowUpRecapRow } from '../lib/followUpRecapQue
 import { cardStyle } from '../lib/styles'
 import DatePicker from './DatePicker'
 import { currentMonthRange } from '../lib/monthRange'
+import CardTable from './mobile/CardTable'
 
 const COLUMNS = [
   { key: 'onboardingBelum', label: 'Onboarding Belum', tone: 'warn', hint: 'Onboarding yang jatuh tempo di periode ini dan belum dikerjakan.' },
@@ -135,7 +136,7 @@ export default function FollowUpRecapPanel({ brand, csRetention }: { brand: Bran
           </div>
 
           <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+            <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
                   <th style={{ padding: '8px 10px', fontWeight: 600 }}>CS</th>
@@ -163,7 +164,7 @@ export default function FollowUpRecapPanel({ brand, csRetention }: { brand: Bran
                   <td style={{ padding: '8px 10px', textAlign: 'right', fontWeight: 700, color: 'var(--color-primary)' }}>{grandTotal}</td>
                 </tr>
               </tbody>
-            </table>
+            </table></CardTable>
           </div>
 
           <p style={{ fontSize: 11, color: 'var(--color-text-muted)', margin: '10px 0 0' }}>

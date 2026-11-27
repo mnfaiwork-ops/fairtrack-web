@@ -13,6 +13,7 @@ import Select from '../components/Select'
 import PillToggle from '../components/PillToggle'
 import ReportWeeklyTab from '../components/ReportWeeklyTab'
 import { Skeleton } from '../components/Skeleton'
+import CardTable from '../components/mobile/CardTable'
 
 type Tab = 'mom' | 'runrate' | 'weekly'
 
@@ -185,11 +186,11 @@ export default function MomRunrate() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       {/* Tabs */}
-      <div style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--color-border)' }}>
+      <div style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--color-border)', overflowX: 'auto' }}>
         {(['mom', 'runrate', 'weekly'] as Tab[]).map(t => (
           <button key={t} onClick={() => setTab(t)} style={{
             border: 'none', background: 'transparent', cursor: 'pointer', fontFamily: 'inherit',
-            padding: '10px 16px', fontSize: 13, fontWeight: 600,
+            flexShrink: 0, whiteSpace: 'nowrap', padding: '10px 16px', fontSize: 13, fontWeight: 600,
             color: tab === t ? 'var(--color-primary)' : 'var(--color-text-secondary)',
             borderBottom: tab === t ? '2px solid var(--color-primary)' : '2px solid transparent',
           }}>{TAB_LABEL[t]}</button>
@@ -231,7 +232,7 @@ export default function MomRunrate() {
               />
             </div>
           )}
-          <div style={{ marginLeft: 'auto', display: 'flex', gap: 10, alignItems: 'center' }}>
+          <div style={{ marginLeft: 'auto', display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
             <PillToggle value={basis} onChange={setBasis} options={[{ value: 'net', label: 'Net' }, { value: 'gross', label: 'Gross' }]} />
             <PillToggle value={scope} onChange={setScope} options={[
               { value: 'retention', label: 'Tim Repeat' },
@@ -359,7 +360,7 @@ function MomTable({ rows, curLabel, cmpLabel }: { rows: MomDayRow[], curLabel: s
       </button>
       {open && (
         <div style={{ maxHeight: 360, overflowY: 'auto', borderTop: '1px solid var(--color-border)' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+          <CardTable><table style={{ width: '100%', borderCollapse: 'collapse' }}>
             <thead>
               <tr style={{ position: 'sticky', top: 0, background: 'var(--color-surface)' }}>
                 <th style={{ ...th, textAlign: 'left' }}>Hari</th>
@@ -387,7 +388,7 @@ function MomTable({ rows, curLabel, cmpLabel }: { rows: MomDayRow[], curLabel: s
                 )
               })}
             </tbody>
-          </table>
+          </table></CardTable>
         </div>
       )}
     </div>

@@ -124,7 +124,20 @@ function ReportPanel({ report, dateFrom, dateTo, brand, cs }: { report: ReportKe
 
   return (
     <div>
-      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 16 }}>
+      {/* Layar sempit (desain HP v2): completion rate jadi kartu utama dengan progress bar. */}
+      {narrow && completion && (
+        <div style={{ ...cardStyle, boxShadow: 'none', padding: 18, marginBottom: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+            <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-secondary)' }}>Completion rate</span>
+            <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}><b style={{ color: 'var(--color-text-primary)' }}>{completion.done}</b> selesai dari <b style={{ color: 'var(--color-text-primary)' }}>{paginated ? (total ?? 0) : rows.length}</b></span>
+          </div>
+          <div style={{ fontSize: 32, fontWeight: 700, lineHeight: 1, color: 'var(--color-text-primary)' }}>{completion.rate}%</div>
+          <div aria-hidden="true" style={{ height: 10, borderRadius: 5, background: 'var(--color-surface-alt)', overflow: 'hidden' }}>
+            <div style={{ width: `${Math.min(100, Number(completion.rate) || 0)}%`, height: '100%', borderRadius: 5, background: 'var(--color-primary)' }} />
+          </div>
+        </div>
+      )}
+      <div style={{ display: narrow && completion ? 'none' : 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 16 }}>
         <Chip label="Total" value={paginated ? (total ?? 0) : rows.length} />
         {completion && <Chip label="Completion Rate" value={`${completion.rate}%`} />}
         {completion && <Chip label="Selesai" value={completion.done} />}
@@ -179,23 +192,37 @@ function Table({ headers, rows }: { headers: string[], rows: unknown[][] }) {
   const narrow = useNarrow()
   // Layar sempit: tabel 5-10 kolom tidak muat, jadi tiap baris jadi kartu. Kolom pertama jadi judul,
   // kolom lain tampil sebagai pasangan label dan nilai.
-  if (narrow) return (
-    <div>
-      {rows.map((row, i) => (
-        <div key={i} style={{ padding: 12, borderTop: i ? '1px solid var(--color-border)' : 'none', display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <div style={{ fontSize: 15, fontWeight: 600, color: 'var(--color-text-primary)', overflowWrap: 'anywhere' }}>{String(row[0])}</div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px 12px', fontSize: 13 }}>
-            {row.slice(1).map((cell, j) => (
-              <div key={j} style={{ minWidth: 0 }}>
-                <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{headers[j + 1]}</div>
-                <div style={{ color: 'var(--color-text-primary)', overflowWrap: 'anywhere' }}>{String(cell)}</div>
+  if (narrow) {
+    // Kolom Status jadi badge di samping judul supaya terbaca sekilas.
+    const statusIdx = headers.indexOf('Status')
+    const statusTone = (v: string) => /^(done|sudah|selesai|ditangani)/i.test(v)
+      ? { bg: 'var(--color-success-subtle)', fg: 'var(--color-success)' }
+      : { bg: 'var(--color-surface-alt)', fg: 'var(--color-text-secondary)' }
+    return (
+      <div>
+        {rows.map((row, i) => {
+          const status = statusIdx > 0 ? String(row[statusIdx]) : null
+          const tone = status ? statusTone(status) : null
+          return (
+            <div key={i} style={{ padding: '12px 14px', borderTop: i ? '1px solid var(--color-border)' : 'none', display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+                <div style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 600, color: 'var(--color-text-primary)', overflowWrap: 'anywhere' }}>{String(row[0])}</div>
+                {status && tone && <span style={{ flexShrink: 0, padding: '2px 8px', borderRadius: 6, background: tone.bg, color: tone.fg, fontSize: 12, fontWeight: 700 }}>{status}</span>}
               </div>
-            ))}
-          </div>
-        </div>
-      ))}
-    </div>
-  )
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '6px 12px', fontSize: 13 }}>
+                {row.slice(1).map((cell, j) => j + 1 === statusIdx ? null : (
+                  <div key={j} style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{headers[j + 1]}</div>
+                    <div style={{ color: 'var(--color-text-primary)', overflowWrap: 'anywhere' }}>{String(cell)}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    )
+  }
   return (
     <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
       <thead>
@@ -290,7 +317,7 @@ export default function Laporan() {
         {/* Layar sempit: daftar jenis laporan jadi satu baris yang bisa digeser, di atas isi laporan. */}
         <div style={narrow
           ? { ...cardStyle, padding: 6, display: 'flex', gap: 4, overflowX: 'auto' }
-          : { ...cardStyle, width: 220, flexShrink: 0, padding: 12 }}>
+          : { ...cardStyle, width: 'min(220px, calc(100vw - 32px))', flexShrink: 0, padding: 12 }}>
           {!narrow && <div style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--color-text-muted)', padding: '6px 12px 10px' }}>Jenis Laporan</div>}
           <div style={{ display: 'flex', flexDirection: narrow ? 'row' : 'column', gap: narrow ? 4 : 2 }}>
             {REPORTS.map(r => (

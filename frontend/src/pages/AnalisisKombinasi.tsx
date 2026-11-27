@@ -10,6 +10,7 @@ import Select from '../components/Select'
 import { Skeleton } from '../components/Skeleton'
 import PairRankingChart from '../components/PairRankingChart'
 import PairTrendChart from '../components/PairTrendChart'
+import CardTable from '../components/mobile/CardTable'
 
 const PERIOD_OPTIONS = [
   { value: '30', label: '30 hari terakhir' },
@@ -190,7 +191,7 @@ export default function AnalisisKombinasi() {
 
           {/* Table */}
           <div style={{ ...cardStyle, maxHeight: 460, overflowY: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <CardTable><table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ position: 'sticky', top: 0, background: 'var(--color-surface)' }}>
                   <th style={{ ...th, textAlign: 'left' }} onClick={() => toggleSort('pair')}>
@@ -222,7 +223,7 @@ export default function AnalisisKombinasi() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></CardTable>
           </div>
         </>
       )}
@@ -261,7 +262,7 @@ export default function AnalisisKombinasi() {
               {drill.related.length > 0 && (
                 <div>
                   <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 6 }}>Pasangan Terkait</div>
-                  <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                  <CardTable><table style={{ width: '100%', borderCollapse: 'collapse' }}>
                     <tbody>
                       {drill.related.map(r => (
                         <tr key={`${r.a}-${r.b}`} style={{ borderTop: '1px solid var(--color-border)' }}>
@@ -271,7 +272,7 @@ export default function AnalisisKombinasi() {
                         </tr>
                       ))}
                     </tbody>
-                  </table>
+                  </table></CardTable>
                 </div>
               )}
             </>

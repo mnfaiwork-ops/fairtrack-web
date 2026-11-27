@@ -62,7 +62,7 @@ function DismissDialog({ onConfirm, onCancel }: { onConfirm: (reason: string) =>
   const [reason, setReason] = useState('')
   return (
     <div style={{ position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000 }} onClick={onCancel}>
-      <div style={{ ...cardStyle, width: 400, padding: 24 }} onClick={e => e.stopPropagation()}>
+      <div style={{ ...cardStyle, width: 'min(400px, calc(100vw - 32px))', padding: 24 }} onClick={e => e.stopPropagation()}>
         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 18 }}>
           <h2 style={{ fontSize: 16, fontWeight: 700, margin: 0, color: 'var(--color-text-primary)' }}>Dismiss Deteksi</h2>
           <button onClick={onCancel} style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--color-text-muted)', display: 'flex' }}><X size={18} /></button>
@@ -281,7 +281,7 @@ export default function DeteksiDuplikasi() {
                   </div>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 12 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 16, marginBottom: 12 }}>
                   <div style={{ padding: '10px 12px', background: 'var(--color-danger-subtle)', borderRadius: 9 }}>
                     <div style={{ fontSize: 11, fontWeight: 700, color: 'var(--color-danger)', marginBottom: 4 }}>DITANGANI CS NEW</div>
                     <div style={{ fontSize: 13, color: 'var(--color-text-primary)' }}>{r.cs_new_name ?? '—'}</div>
@@ -292,7 +292,7 @@ export default function DeteksiDuplikasi() {
                   </div>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, fontSize: 12, marginBottom: 12 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12, fontSize: 12, marginBottom: 12 }}>
                   <div>
                     <div style={{ color: 'var(--color-text-muted)', marginBottom: 2 }}>Produk</div>
                     <div style={{ color: 'var(--color-text-primary)' }}>{r.product_summary ?? '—'}</div>

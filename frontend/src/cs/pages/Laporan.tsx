@@ -7,6 +7,7 @@ import {
 import Select from '../../components/Select'
 import DatePicker from '../../components/DatePicker'
 import { cardStyle, ghostBtnStyle } from '../../lib/styles'
+import CardTable from '../components/mobile/CardTable'
 
 const REPORTS = [
   { key: 'onboarding', label: 'A. Onboarding' },
@@ -92,7 +93,7 @@ function ReportPanel({ report, dateFrom, dateTo, brand }: { report: ReportKey, d
 
 function Table({ headers, rows }: { headers: string[], rows: unknown[][] }) {
   return (
-    <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+    <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
       <thead>
         <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
           {headers.map(h => <th key={h} style={{ padding: '8px 10px', fontWeight: 600 }}>{h}</th>)}
@@ -105,7 +106,7 @@ function Table({ headers, rows }: { headers: string[], rows: unknown[][] }) {
           </tr>
         ))}
       </tbody>
-    </table>
+    </table></CardTable>
   )
 }
 
@@ -118,7 +119,7 @@ export default function Laporan() {
   return (
     // Web: flexWrap + basis 320 px supaya di HP daftar laporan pindah ke atas, bukan menjepit isi.
     <div style={{ display: 'flex', gap: 20, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-      <div style={{ ...cardStyle, width: 220, flexShrink: 0, padding: 12 }}>
+      <div style={{ ...cardStyle, width: 'min(220px, calc(100vw - 32px))', flexShrink: 0, padding: 12 }}>
         <div style={{ fontSize: 11, fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--color-text-muted)', padding: '6px 12px 10px' }}>Jenis Laporan</div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           {REPORTS.map(r => (

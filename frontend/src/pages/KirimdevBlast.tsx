@@ -21,6 +21,7 @@ import StatCard from '../components/StatCard'
 import KirimdevTemplateManager from '../components/KirimdevTemplateManager'
 import { countPendingTemplates } from '../lib/kirimdevTemplateQueries'
 import { cardStyle, inputStyle, ghostBtnStyle } from '../lib/styles'
+import CardTable from '../components/mobile/CardTable'
 
 // Same attribution window the Dashboard uses for Everpro ROAS, so the two numbers are comparable.
 const ROAS_WINDOW_DAYS = 14
@@ -183,7 +184,7 @@ function SemuaBlast({ brand, csOptions, syncKey }: { brand: 'amura' | 'reglow', 
         ) : (
           <>
             <div style={{ overflowX: 'auto' }}>
-              <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+              <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
                 <thead>
                   <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
                     <th style={th}>Kampanye</th>
@@ -208,7 +209,7 @@ function SemuaBlast({ brand, csOptions, syncKey }: { brand: 'amura' | 'reglow', 
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </table></CardTable>
             </div>
             {!loading && <Pager page={page} total={campaigns.length} onPage={setPage} />}
           </>
@@ -275,7 +276,7 @@ function BelumClosing({ brand, csOptions, syncKey }: { brand: 'amura' | 'reglow'
       ) : (
         <>
           <div style={{ padding: '0 16px', overflowX: 'auto' }}>
-            <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+            <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
                   {['Nama', 'HP', 'Segmen', 'Status', 'Kampanye', 'Last Blast', 'Last Closing'].map(h => <th key={h} style={th}>{h}</th>)}
@@ -300,7 +301,7 @@ function BelumClosing({ brand, csOptions, syncKey }: { brand: 'amura' | 'reglow'
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></CardTable>
           </div>
           {!loading && <Pager page={page} total={rows.length} onPage={setPage} />}
         </>

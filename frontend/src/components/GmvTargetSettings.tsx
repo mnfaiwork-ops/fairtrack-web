@@ -5,6 +5,7 @@ import type { GmvBasis } from '../lib/gmvValue'
 import { getGmvBasis, setGmvBasis, getGmvTargetsForYear, setGmvTarget, type TargetBrand } from '../lib/gmvTargets'
 import Select from './Select'
 import CsTargetSettings from './CsTargetSettings'
+import CardTable from './mobile/CardTable'
 
 const MONTHS = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
 const BRANDS: { id: TargetBrand, label: string }[] = [{ id: 'amura', label: 'Amura' }, { id: 'reglow', label: 'Reglow' }]
@@ -127,7 +128,7 @@ export default function GmvTargetSettings() {
             <Loader2 size={14} className="spin" /> Memuat target {year}…
           </div>
         ) : (
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+          <CardTable><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
             <thead>
               <tr style={{ color: 'var(--color-text-secondary)', textAlign: 'left' }}>
                 <th style={{ padding: '6px 8px', fontWeight: 600, width: 140 }}>Bulan</th>
@@ -155,7 +156,7 @@ export default function GmvTargetSettings() {
                 )
               })}
             </tbody>
-          </table>
+          </table></CardTable>
         )}
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 16 }}>

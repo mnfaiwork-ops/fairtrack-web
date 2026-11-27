@@ -30,7 +30,7 @@ export default function CreateCsTodoDialog({ defaultTitle, customerCount, source
       position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: 24,
     }}>
       <div role="dialog" aria-modal="true" aria-labelledby="cs-todo-title" className="focus-scope" onClick={e => e.stopPropagation()}
-        style={{ ...cardStyle, width: 500, maxWidth: '100%', padding: 24, display: 'flex', flexDirection: 'column', gap: 16, boxSizing: 'border-box' }}>
+        style={{ ...cardStyle, width: 'min(500px, calc(100vw - 32px))', maxWidth: '100%', padding: 24, display: 'flex', flexDirection: 'column', gap: 16, boxSizing: 'border-box' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
           <div>
             <h2 id="cs-todo-title" style={{ fontSize: 18, fontWeight: 700, margin: '0 0 4px', color: 'var(--color-text-primary)' }}>

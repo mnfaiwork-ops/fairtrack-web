@@ -4,6 +4,7 @@ import { getSegmentLtv } from '../lib/segmentasiQueries'
 import { summarizeSegmentLtv, type SegmentLtvRow } from '../lib/segmentLtv'
 import { saveXlsx, fileDateStamp } from '../lib/xlsxSave'
 import { cardStyle, ghostBtnStyle } from '../lib/styles'
+import CardTable from './mobile/CardTable'
 
 interface Props {
   brand: string
@@ -91,7 +92,7 @@ export default function SegmentLtvPanel({ brand, segmentMeta, segmentOrder }: Pr
       {!error && !data && <div style={{ padding: 16, color: 'var(--color-text-muted)', fontSize: 13 }}>Memuat…</div>}
       {data && (
         <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+          <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
             <thead>
               <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
                 <th style={th}>Segmen</th>
@@ -144,7 +145,7 @@ export default function SegmentLtvPanel({ brand, segmentMeta, segmentOrder }: Pr
                 )
               })}
             </tbody>
-          </table>
+          </table></CardTable>
           {data.total.f0 > 0 && (
             <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginTop: 8 }}>
               {num(data.total.f0)} pelanggan belum punya order valid (semua ordernya batal atau retur), jadi tidak masuk kolom 1x sampai 6x+.

@@ -1,0 +1,32 @@
+/* Tabel jadi kartu di layar sempit. Dipasang lewat <CardTable>, yang memberi kelas .m-cards dan
+   mengisi data-label tiap sel dari judul kolom. Inline style tabel lama (padding, sticky, nowrap)
+   ditimpa di sini supaya kartu tetap rapi. */
+.m-cards { overflow: visible !important; }
+.m-cards table { display: block; width: 100% !important; min-width: 0 !important; border-collapse: separate; }
+.m-cards thead { display: none; }
+.m-cards tbody { display: flex; flex-direction: column; gap: 10px; }
+.m-cards tr {
+  display: flex; flex-direction: column; gap: 2px; position: relative;
+  padding: 12px 14px; border: 1px solid var(--color-border) !important; border-radius: 16px;
+  background: var(--color-surface);
+}
+.m-cards td {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  padding: 5px 0 !important; border: none !important; text-align: right !important;
+  position: static !important; max-width: none !important; width: auto !important;
+  white-space: normal !important; overflow: visible !important; text-overflow: clip !important;
+  background: transparent !important; font-size: 13px; min-width: 0; overflow-wrap: anywhere;
+}
+.m-cards td > * { max-width: 100%; }
+.m-cards td::before {
+  content: attr(data-label); flex-shrink: 0; max-width: 45%; text-align: left;
+  font-size: 12px; font-weight: 500; color: var(--color-text-secondary);
+}
+.m-cards td[data-label=""]::before, .m-cards td[data-mtitle]::before { display: none; }
+.m-cards td[data-mtitle] { justify-content: flex-start; text-align: left !important; font-size: 15px; padding-bottom: 6px !important; }
+.m-cards td[data-mcheck] { position: absolute !important; top: 12px; right: 14px; padding: 0 !important; width: auto !important; }
+.m-cards td[data-mcheck] input { width: 22px; height: 22px; }
+.m-cards td[data-maction] { justify-content: flex-end; flex-wrap: wrap; padding-top: 10px !important; margin-top: 4px; border-top: 1px solid var(--color-border) !important; }
+.m-cards td[data-maction] button { min-height: 40px; }
+.m-cards tr:has(td[data-mcheck]) td[data-mtitle] { padding-right: 36px !important; }
+.m-cards td:empty { display: none; }

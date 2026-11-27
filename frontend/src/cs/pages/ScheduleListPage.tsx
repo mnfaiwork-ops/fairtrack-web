@@ -20,6 +20,9 @@ import { exportToXLSX } from '../../lib/laporanQueries'
 import { getCurrentUser } from '../../lib/db'
 import { todayStr } from '../lib/trackerQueries'
 import ExportXlsxButton from '../../components/ExportXlsxButton'
+import { useNarrow } from '../lib/useNarrow'
+import ScheduleCardsMobile from '../components/mobile/ScheduleCardsMobile'
+import { MChips, mBtn, mBtnPrimary, mCard } from '../components/mobile/ui'
 
 const STATUS_LABEL: Record<ScheduleStatus, string> = { belum: 'Belum', sudah: 'Sudah', skip: 'Skip' }
 
@@ -48,6 +51,7 @@ export default function ScheduleListPage({ table, headerNote, showOrganicContact
   const [skipRow, setSkipRow] = useState<ScheduleRow | null>(null)
   const [skipIds, setSkipIds] = useState<number[] | null>(null)
   const [hiddenColumns, setHiddenColumns] = useState<Set<OptionalColumn>>(() => new Set(DEFAULT_HIDDEN[table]))
+  const narrow = useNarrow()
   useEffect(() => { getHiddenColumns(table).then(setHiddenColumns).catch(console.error) }, [table])
 
   const filters = {
@@ -174,6 +178,96 @@ export default function ScheduleListPage({ table, headerNote, showOrganicContact
   ]
   const filtersAtDefault = statuses.length === 1 && statuses[0] === 'belum'
 
+  const dialogs = (
+    <>
+      {(markDoneRow || markDoneIds) && (
+        <MarkDoneDialog
+          everproInfo={markDoneRow?.everpro_broadcast_name ? { broadcast_name: markDoneRow.everpro_broadcast_name, created_at_wib: markDoneRow.everpro_created_at ?? '' } : null}
+          onConfirm={handleMarkDoneConfirm}
+          onCancel={() => { setMarkDoneRow(null); setMarkDoneIds(null) }}
+        />
+      )}
+      {(skipRow || skipIds) && (
+        <SkipDialog
+          onConfirm={handleSkipConfirm}
+          onCancel={() => { setSkipRow(null); setSkipIds(null) }}
+        />
+      )}
+    </>
+  )
+
+  // Layar sempit: tabel jadi kartu, filter jadi chip, aksi massal menempel di atas nav bar bawah.
+  if (narrow) {
+    const statusKey = statuses.length === 0 ? 'semua' : statuses.length === 1 ? statuses[0] : 'lain'
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <details style={{ ...mCard, background: 'var(--color-info-subtle)', borderColor: 'var(--color-info-subtle)' }}>
+          <summary style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 44, padding: '0 14px', fontSize: 13, fontWeight: 600, color: 'var(--color-text-primary)', cursor: 'pointer' }}>
+            <Info size={15} color="var(--color-info)" /> Cara kerja daftar ini
+          </summary>
+          <p style={{ margin: 0, padding: '0 14px 12px', fontSize: 13, lineHeight: 1.5, color: 'var(--color-text-secondary)' }}>{headerNote} Daftar diurutkan dari Prioritas, Tinggi paling atas.</p>
+        </details>
+
+        <MChips<string> label="Tahap" value={String(stageTab)} onChange={v => setStageTab(v === 'all' ? 'all' : Number(v) as StageTab)}
+          options={tabs.map(t => ({ value: String(t.key), label: `${t.cp} · ${t.count}` }))} />
+        <MChips<string> label="Status" value={statusKey} onChange={v => setStatuses(v === 'semua' ? [] : [v as ScheduleStatus])} options={[
+          { value: 'belum', label: 'Belum' }, { value: 'sudah', label: 'Sudah' }, { value: 'skip', label: 'Skip' }, { value: 'semua', label: 'Semua' },
+        ]} />
+        <div style={{ position: 'relative' }}>
+          <Search size={16} style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)' }} />
+          <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Cari nama atau no. telp" aria-label="Cari nama atau no. telp"
+            style={{ ...inputStyle, height: 48, paddingLeft: 40, fontSize: 15 }} />
+        </div>
+        <details style={{ ...mCard }}>
+          <summary style={{ display: 'flex', alignItems: 'center', minHeight: 44, padding: '0 14px', fontSize: 13, fontWeight: 600, color: 'var(--color-text-primary)', cursor: 'pointer' }}>
+            Jatuh tempo dan export{dateFrom || dateTo ? ' · aktif' : ''}
+          </summary>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '0 14px 14px' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+              <DatePicker value={dateFrom} onChange={setDateFrom} placeholder="Dari" />
+              <DatePicker value={dateTo} onChange={setDateTo} placeholder="Sampai" />
+            </div>
+            <ExportXlsxButton onExport={handleExport} disabled={filteredRows.length === 0} style={{ height: 44 }} />
+          </div>
+        </details>
+
+        {loading ? (
+          <div style={{ padding: 32, textAlign: 'center', color: 'var(--color-text-secondary)' }}>Memuat...</div>
+        ) : loadError ? (
+          <div style={{ ...mCard, padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <span style={{ color: 'var(--color-danger)', fontSize: 13 }}>Gagal memuat daftar: {loadError}</span>
+            <button type="button" onClick={load} style={mBtn}>Coba lagi</button>
+          </div>
+        ) : (
+          <>
+            <ScheduleCardsMobile rows={pagedRows} showOrganicContact={showOrganicContact} hiddenColumns={hiddenColumns}
+              selected={selected} onToggleSelect={toggleSelect} onMarkDone={row => setMarkDoneRow(row)} onSkip={row => setSkipRow(row)} />
+            {filteredRows.length > PAGE_SIZE && (
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <button type="button" onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1} style={{ ...mBtn, opacity: page === 1 ? 0.5 : 1 }}><ChevronLeft size={16} /> Sebelumnya</button>
+                <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Hal {page} / {totalPages}</span>
+                <button type="button" onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page === totalPages} style={{ ...mBtn, opacity: page === totalPages ? 0.5 : 1 }}>Berikutnya <ChevronRight size={16} /></button>
+              </div>
+            )}
+          </>
+        )}
+
+        {selected.size > 0 && (
+          <div style={{
+            position: 'sticky', bottom: 8, display: 'flex', alignItems: 'center', gap: 8, padding: 10, borderRadius: 16,
+            background: 'var(--color-text-primary)', color: 'var(--color-surface)', boxShadow: 'var(--shadow)', zIndex: 20,
+          }}>
+            <span style={{ flex: 1, fontSize: 13, fontWeight: 600, paddingLeft: 6 }}>{selected.size} dipilih</span>
+            <button type="button" onClick={() => setSelected(new Set())} aria-label="Batalkan pilihan" style={{ ...mBtn, width: 44, padding: 0, background: 'transparent', borderColor: 'transparent', color: 'inherit' }}><X size={16} /></button>
+            <button type="button" onClick={() => setSkipIds(Array.from(selected))} style={{ ...mBtn, background: 'var(--color-warning)', borderColor: 'var(--color-warning)', color: '#FFFFFF' }}>Skip</button>
+            <button type="button" onClick={() => setMarkDoneIds(Array.from(selected))} style={mBtnPrimary}>Selesai</button>
+          </div>
+        )}
+        {dialogs}
+      </div>
+    )
+  }
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div style={infoBoxStyle}>
@@ -276,19 +370,7 @@ export default function ScheduleListPage({ table, headerNote, showOrganicContact
         </div>
       )}
 
-      {(markDoneRow || markDoneIds) && (
-        <MarkDoneDialog
-          everproInfo={markDoneRow?.everpro_broadcast_name ? { broadcast_name: markDoneRow.everpro_broadcast_name, created_at_wib: markDoneRow.everpro_created_at ?? '' } : null}
-          onConfirm={handleMarkDoneConfirm}
-          onCancel={() => { setMarkDoneRow(null); setMarkDoneIds(null) }}
-        />
-      )}
-      {(skipRow || skipIds) && (
-        <SkipDialog
-          onConfirm={handleSkipConfirm}
-          onCancel={() => { setSkipRow(null); setSkipIds(null) }}
-        />
-      )}
+      {dialogs}
     </div>
   )
 }
