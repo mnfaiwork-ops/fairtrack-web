@@ -4,6 +4,22 @@ Dokumen ini dibaca dan dijalankan oleh agent (Claude Code, Codex, Cursor, dll.) 
 
 Repo: `https://github.com/mnfaiwork-ops/fairtrack-web`, branch `master`.
 
+Server menarik kode lewat SSH dengan deploy key read-only (terpasang di repo 27 Nov 2026, judul `server Sinergi-Perpack 202.74.74.95 (read-only)`). Remote `origin` di server harus:
+
+```bash
+git@github.com:mnfaiwork-ops/fairtrack-web.git
+```
+
+Kalau server masih memakai remote lain (misalnya `itsinergigroup/fairtrack-web`), ganti sekali, lalu cek:
+
+```bash
+run git remote set-url origin git@github.com:mnfaiwork-ops/fairtrack-web.git
+run ssh -T git@github.com          # harus: "...successfully authenticated, but GitHub does not provide shell access"
+run git fetch origin && run git log --oneline -1 origin/master
+```
+
+Kalau kode di server dulu dikirim manual (bukan hasil `git clone`), jangan timpa folder itu. Jalankan `run git status --short` dulu dan laporkan isinya ke Fai sebelum `git pull`.
+
 ## 0. Aturan untuk agent
 
 1. Jangan mencetak, menyalin, atau mengirim isi `.env`, password DB, atau key API (Soscom, Kirimdev, Everpro). Untuk cek apakah key terisi, pakai perintah di langkah 6 yang hanya menampilkan `terisi` / `kosong`.
@@ -12,6 +28,39 @@ Repo: `https://github.com/mnfaiwork-ops/fairtrack-web`, branch `master`.
 4. Kalau satu langkah gagal dan perbaikannya tidak jelas, berhenti dan laporkan perintah, output error (tanpa rahasia), dan langkah terakhir yang berhasil.
 5. Aturan "jangan migrasi `fairtrack_web`" di `AGENTS.md` berlaku untuk PC kantor developer, bukan untuk server ini. Di server produksi, migrasi dijalankan sesuai langkah 4.
 6. Tutup pekerjaan dengan laporan sesuai bagian 8.
+
+## A. Pasang pertama kali (lewati kalau aplikasi sudah jalan di server)
+
+Mulai dengan cek otomatis. Skrip ini hanya membaca dan tidak mencetak rahasia:
+
+```bash
+sudo bash deploy/preflight.sh /var/www/fairtrack-web www-data   # dari salinan repo mana pun
+```
+
+Bereskan setiap baris `PERLU` dengan langkah di bawah, lalu jalankan lagi sampai keluar `Siap deploy.`
+
+1. **Paket.** PHP >= 8.2 + php-fpm + ekstensi di bagian 1, Composer, Node 22 dari paket sistem (NodeSource), PostgreSQL 16+ (wajib: 14 dan 15 tidak punya `pg_input_is_valid`, jadi halaman Lead error walau migrasi lolos; disarankan 18 supaya dump PC kantor bisa langsung di-restore), nginx, certbot. Node dari nvm tidak terlihat oleh cron; kalau terpaksa nvm, isi `NODE_BIN=<path node>` di `.env`. Server dengan RAM di bawah 3 GB: tambah swap 2 GB, karena build frontend bisa mati kehabisan memori.
+2. **Kode.** Repo GitHub-nya private. Buat deploy key read-only khusus server ini (jangan pakai key pribadi siapa pun):
+   ```bash
+   APP_HOME=$(getent passwd www-data | cut -d: -f6)          # biasanya /var/www
+   sudo install -d -o www-data -g www-data -m 700 "$APP_HOME/.ssh" "$APP_HOME/.npm" "$APP_HOME/.cache"
+   sudo -u www-data ssh-keygen -t ed25519 -N '' -f "$APP_HOME/.ssh/id_ed25519" -C ftweb-deploy
+   sudo cat "$APP_HOME/.ssh/id_ed25519.pub"   # kirim ke Fai: GitHub > repo > Settings > Deploy keys (tanpa write access)
+   sudo install -d -o www-data -g www-data /var/www/fairtrack-web
+   sudo -u www-data -H git clone git@github.com:mnfaiwork-ops/fairtrack-web.git /var/www/fairtrack-web
+   ```
+   Folder `.npm` dan `.cache` di home `www-data` wajib ada dan milik `www-data`, kalau tidak `npm ci` dan `composer install` gagal `EACCES`.
+3. **Database** (sebagai `postgres`, password acak dibuat di server, tidak dikirim lewat chat):
+   ```bash
+   sudo -u postgres createuser --pwprompt fairtrack
+   sudo -u postgres createdb -O fairtrack fairtrack_web
+   sudo -u postgres psql -d fairtrack_web -v pw="'<password lain>'" < database/sql/lead_readonly_role.sql
+   ```
+   Role `fairtrack_lead_ro` WAJIB dibuat sebelum `migrate`. Kalau belum ada, migrasi tetap sukses tapi hanya memberi peringatan, lalu semua halaman Lead error karena gateway SQL tidak bisa login.
+4. **`.env`.** Salin `deploy/env.production.example` ke `.env`, isi password dari langkah 3, `chmod 640`, pemilik `www-data`. `APP_KEY`: kalau data akan dipindah dari PC kantor (bagian 9), minta nilainya ke Fai; kalau mulai dari DB kosong, `php artisan key:generate`.
+5. **nginx + HTTPS.** Pasang server block dari 6c untuk `ft.sinergisuperapp.com`, pastikan DNS sudah mengarah ke IP server, lalu `sudo certbot --nginx -d ft.sinergisuperapp.com`. Tanpa HTTPS, cookie login (`SESSION_SECURE_COOKIE=true`) tidak tersimpan dan PWA tidak bisa di-install.
+6. Jalankan bagian 2 sampai 6 seperti biasa.
+7. **Akun pertama.** Kalau mulai dari DB kosong: `run php artisan fairtrack:create-owner` (interaktif; password diketik sendiri oleh Fai). Kalau data dipindah dari PC kantor, lewati: akun ikut terbawa.
 
 ## 1. Kenali server dulu
 
@@ -159,11 +208,17 @@ Setelah mengubah nginx: `sudo nginx -t && sudo systemctl reload nginx`.
 ### 6d. Izin folder
 
 ```bash
-sudo chown -R "$APP_USER":"$APP_USER" storage bootstrap/cache
-sudo find storage bootstrap/cache -type d -exec chmod 775 {} \;
-# Tidak boleh ada file milik root di storage (hasil harus kosong)
-sudo find storage bootstrap/cache -not -user "$APP_USER" | head
+WEB_USER=$(ps -eo user,cmd | awk '/[p]hp-fpm: pool/ {print $1; exit}'); WEB_GROUP=$(id -gn "$WEB_USER")
+sudo chown -R "$APP_USER":"$WEB_GROUP" storage bootstrap/cache
+sudo chmod -R ug+rwX storage bootstrap/cache
+sudo find storage bootstrap/cache -type d -exec chmod 2775 {} +    # setgid: file baru ikut grup $WEB_GROUP
+sudo chown "$APP_USER":"$WEB_GROUP" .env && sudo chmod 640 .env
+[ "$APP_USER" = "$WEB_USER" ] || sudo usermod -aG "$WEB_GROUP" "$APP_USER"
+# Harus kosong: file yang bukan grup $WEB_GROUP atau tidak bisa ditulis grup
+sudo find storage bootstrap/cache \( -not -group "$WEB_GROUP" -o -not -perm -g+w \) | head
 ```
+
+Kalau pemilik folder (`$APP_USER`, yang menjalankan git dan cron) berbeda dengan user php-fpm (`$WEB_USER`), keduanya menulis ke `storage/` yang sama. Perintah di atas menyatukan mereka lewat grup `$WEB_GROUP`, dan file log dibuat dengan izin 0664 (`config/logging.php`). Setiap kali `.env` disunting, pastikan pemilik dan izinnya kembali `$APP_USER:$WEB_GROUP 640`: editor atau `sed -i` yang jalan sebagai root bisa membuat ulang file itu milik root, lalu php-fpm gagal membacanya (`No application encryption key`).
 
 Jangan menjalankan `php artisan` sebagai root, termasuk di cron. Artisan yang jalan sebagai root membuat file log harian (`storage/logs/laravel-*.log`, `storage/logs/mcp-*.log`) milik root, lalu web dan MCP gagal menulis log. Gejalanya: semua tool MCP menjawab "An internal server error occurred." sementara `tools/list` tetap jalan. Perbaikannya perintah `chown` di atas, lalu pastikan cron `schedule:run` terpasang di crontab `$APP_USER`, bukan di crontab root.
 
@@ -230,7 +285,7 @@ Deploy FairTrack Web <tanggal jam WIB>
 
 Data produksi awal ada di PC kantor (DB `fairtrack_web`). Langkah ini menimpa isi DB produksi, jadi hanya dijalankan setelah Fai menulis izin dan menentukan jamnya. Selama proses, PC kantor tidak boleh dipakai input oleh tim.
 
-1. Di PC kantor (dijalankan Fai atau atas arahannya): `pg_dump -Fc -d fairtrack_web -f fairtrack_web-$(date +%F).dump`, lalu kirim file ke server lewat `scp`.
+1. Di PC kantor (dijalankan Fai atau atas arahannya): `pg_dump -Fc -d fairtrack_web -f fairtrack_web-$(date +%F).dump`, lalu kirim file ke server lewat `scp`. PC kantor memakai PostgreSQL 18. `pg_restore` di server harus versi 18 juga (`pg_restore --version`); kalau server lebih lama, pasang paket client `postgresql-client-18` atau minta dump format SQL biasa (`pg_dump --no-owner -Fp`) lalu restore dengan `psql`.
 2. Di server, cadangkan DB produksi yang sekarang dulu: `pg_dump -Fc -d fairtrack_web -f /root/backup-sebelum-pindah-$(date +%F-%H%M).dump`.
 3. Hentikan cron sementara (beri tanda `#` di baris `schedule:run`), lalu `run php artisan down`.
 4. Restore ke DB kosong: `dropdb fairtrack_web && createdb -O fairtrack fairtrack_web && pg_restore --no-owner --role=fairtrack -d fairtrack_web <file.dump>` (sebagai user postgres). Agent menampilkan perintah ini ke Fai dan menunggu konfirmasi sebelum menjalankan `dropdb`.
