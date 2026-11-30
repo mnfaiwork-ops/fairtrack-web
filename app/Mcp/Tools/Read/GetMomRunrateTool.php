@@ -4,6 +4,7 @@ namespace App\Mcp\Tools\Read;
 
 use App\Mcp\Support\McpAudit;
 use App\Mcp\Support\ReadOnlyDb;
+use App\Support\BusinessDays;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\JsonSchema\Types\Type;
 use Illuminate\Support\Carbon;
@@ -15,7 +16,7 @@ use Laravel\Mcp\Server\Tool;
 use Laravel\Mcp\Server\Tools\Annotations\IsReadOnly;
 
 #[Name('get_mom_runrate')]
-#[Description('Tren bulanan (MoM) GMV Finance, order sah, target bulanan, pertumbuhan MoM %, dan proyeksi runrate bulan berjalan untuk brand tertentu.')]
+#[Description('Tren bulanan (MoM) GMV Finance, order sah, target bulanan, pertumbuhan MoM %, dan proyeksi runrate bulan berjalan untuk brand tertentu. days_elapsed dan days_in_month dihitung dalam hari kerja Senin-Sabtu.')]
 #[IsReadOnly]
 class GetMomRunrateTool extends Tool
 {
@@ -65,8 +66,9 @@ class GetMomRunrateTool extends Tool
                 $targets[(string) $tr['month']] = (float) $tr['target_amount'];
             }
 
-            $daysElapsed = max(1, (int) $now->day);
-            $daysInMonth = (int) $now->daysInMonth;
+            // Hari kerja Senin-Sabtu, sama dengan Runrate di web (Minggu dibukukan ke Senin).
+            $daysElapsed = max(1, BusinessDays::elapsedThrough($now));
+            $daysInMonth = BusinessDays::inMonth($now);
 
             $series = [];
             $prevGmv = null;

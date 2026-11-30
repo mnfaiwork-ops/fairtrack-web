@@ -21,6 +21,7 @@ import { getDB } from './db'
 import { RETENTION_SCOPE, VALID_ORDER_SCOPE, BUSINESS_DAY } from './orderScopeSql'
 import { GMV_VALUE, type GmvBasis } from './gmvValue'
 import type { RevenueBasis } from './laporanQueries'
+import { businessDayIndex, businessDaysElapsed, businessDaysInMonth } from './gmvPace'
 
 export type ScopeBasis = 'retention' | 'repeat' | 'brand'
 
@@ -83,11 +84,6 @@ export function momDailyGmvSql(value: GmvBasis, basis: RevenueBasis, scope: Scop
 function daysInMonth(yearMonth: string): number {
   const [y, m] = yearMonth.split('-').map(Number)
   return new Date(y, m, 0).getDate()
-}
-
-/** Jumlah hari dalam bulan berjalan (1-31), untuk menghitung daysElapsed. */
-function todayDayOfMonth(): number {
-  return new Date().getDate()
 }
 
 /**
@@ -163,8 +159,9 @@ export async function getMomDailyComparison(
 }
 
 /**
- * Hitungan Runrate murni, dipisah dari I/O supaya bisa diuji tanpa DB. `daysElapsed` disupply
- * pemanggil (getRunrate menghitungnya dari tanggal hari ini) — di sini hanya aritmetika.
+ * Hitungan Runrate murni, dipisah dari I/O supaya bisa diuji tanpa DB. `daysInMonth` dan
+ * `daysElapsed` disupply pemanggil dalam satuan yang sama (getRunrate memberi hari kerja
+ * Senin-Sabtu) — di sini hanya aritmetika.
  *
  * Menjaga dari divide-by-zero: bulan yang belum mulai (daysElapsed = 0) tidak menghasilkan NaN,
  * dan requiredDailyRate hanya bermakna bila masih ada hari tersisa dan target diisi.
@@ -199,9 +196,9 @@ export function computeRunrate(
  * Runrate bulan berjalan: proyeksi akhir bulan dari rata-rata harian, dan berapa lagi yang harus
  * masuk per hari untuk mencapai target.
  *
- * daysElapsed memakai HARI KALENDER, meniru Sinetrack (engine.py:319-326). Ini beda dari
- * gmvPace.businessDaysBetween() yang menghitung hari kerja Senin-Sabtu — penyatuan keduanya
- * sengaja ditunda (spec D2), karena Runrate sedang dimigrasi apa adanya.
+ * Hari dihitung sebagai HARI KERJA Senin-Sabtu, sama dengan gmvPace di Dashboard (keputusan Fai
+ * 30 Nov 2026, menutup spec D2). Sinetrack memakai hari kalender (engine.py:319-326); order Minggu
+ * dibukukan ke Senin, jadi hari kalender ikut menghitung Minggu yang selalu 0.
  *
  * projectedEom sudah dijaga >= currentGmv supaya bulan yang baru mulai tidak menampilkan proyeksi
  * di bawah realisasi.
@@ -214,27 +211,15 @@ export async function getRunrate(
   basis: RevenueBasis = 'net',
   scope: ScopeBasis = 'retention',
 ): Promise<RunrateResult> {
-  const dim = daysInMonth(yearMonth)
   const { total: currentGmv } = await monthlyDailyGmv(brand, yearMonth, value, basis, scope)
-
-  const now = new Date()
-  const [y, m] = yearMonth.split('-').map(Number)
-  let daysElapsed: number
-  if (now.getFullYear() === y && now.getMonth() === m - 1) {
-    daysElapsed = todayDayOfMonth()
-  } else if (new Date(y, m - 1, 1) > now) {
-    daysElapsed = 0
-  } else {
-    daysElapsed = dim
-  }
-
-  return computeRunrate(currentGmv, dim, daysElapsed, targetGmv)
+  return computeRunrate(currentGmv, businessDaysInMonth(yearMonth), businessDaysElapsed(yearMonth), targetGmv)
 }
 
 /**
  * Seri kumulatif untuk chart Runrate: aktual sampai hari ini, dan proyeksi linear dari total
- * aktual (contekan Sinetrack engine.py:376-382). Proyeksi di sini rata-rata linear sederhana,
- * BUKAN regresi — regresi adalah Forecast, halaman terpisah.
+ * aktual (contekan Sinetrack engine.py:376-382), dibagi rata per hari kerja: garis proyeksi datar
+ * di hari Minggu. Proyeksi di sini rata-rata linear sederhana, BUKAN regresi — regresi adalah
+ * Forecast, halaman terpisah.
  */
 export async function getDailyRunrateTrend(
   brand: string,
@@ -244,6 +229,7 @@ export async function getDailyRunrateTrend(
   scope: ScopeBasis = 'retention',
 ): Promise<RunrateTrendPoint[]> {
   const dim = daysInMonth(yearMonth)
+  const workDays = businessDaysInMonth(yearMonth)
   const { byDay, total } = await monthlyDailyGmv(brand, yearMonth, value, basis, scope)
 
   const rows: RunrateTrendPoint[] = []
@@ -253,7 +239,7 @@ export async function getDailyRunrateTrend(
     rows.push({
       date: `${yearMonth}-${String(day).padStart(2, '0')}`,
       actualCumulative: cum,
-      projectedCumulative: (total / dim) * day,
+      projectedCumulative: workDays > 0 ? (total / workDays) * businessDayIndex(yearMonth, day) : 0,
     })
   }
   return rows

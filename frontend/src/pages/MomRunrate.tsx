@@ -399,8 +399,8 @@ function RunrateKpis({ rr }: { rr: RunrateResult }) {
   return (
     <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
       <SummaryCard title="GMV Saat Ini" value={formatRupiah(rr.currentGmv)} />
-      <SummaryCard title="Hari Berjalan" value={`${rr.daysElapsed} / ${rr.daysInMonth}`} />
-      <SummaryCard title="Rate Harian Dibutuhkan" value={rr.requiredDailyRate > 0 ? formatRupiah(rr.requiredDailyRate) : '—'} />
+      <SummaryCard title="Hari Kerja Berjalan" value={`${rr.daysElapsed} / ${rr.daysInMonth}`} />
+      <SummaryCard title="Perlu per Hari Kerja" value={rr.requiredDailyRate > 0 ? formatRupiah(rr.requiredDailyRate) : '—'} />
       <SummaryCard title="Proyeksi EOM" value={formatRupiah(rr.projectedEomGmv)} />
       <SummaryCard
         title="% Target"

@@ -1,4 +1,4 @@
-// Target pace for the Dashboard's GMV card. Business days are Monday to Saturday: an order placed
+// Target pace for the Dashboard's GMV card, and the business-day counts Forecast and Runrate use. Business days are Monday to Saturday: an order placed
 // on Sunday is booked on Monday (orderScopeSql.BUSINESS_DAY), so a Sunday never adds revenue and
 // must not add expected revenue either. Public holidays are not excluded.
 
@@ -38,4 +38,31 @@ export function gmvPace(target: number, month: string, closedThrough: string): {
   const end = closedThrough < last ? closedThrough : last
   const elapsed = end < first ? 0 : businessDaysBetween(first, end)
   return { elapsed, total, expected: total > 0 ? Math.round(target * elapsed / total) : 0 }
+}
+
+/** Business days (Monday to Saturday) in month 'YYYY-MM'. */
+export function businessDaysInMonth(month: string): number {
+  const { first, last } = monthBounds(month)
+  return businessDaysBetween(first, last)
+}
+
+/**
+ * Business days from the 1st through calendar day `day` of month 'YYYY-MM', inclusive. A Sunday
+ * gets the same index as the Saturday before it, so a curve over this index stays flat on Sundays.
+ */
+export function businessDayIndex(month: string, day: number): number {
+  if (day < 1) return 0
+  return businessDaysBetween(`${month}-01`, `${month}-${String(day).padStart(2, '0')}`)
+}
+
+/**
+ * Business days of `month` already started as of `now`: the current month counts through today,
+ * a past month counts in full, a future month counts 0. Used by Forecast and Runrate so their
+ * "days left" and "needed per day" skip Sundays, like the Dashboard pace.
+ */
+export function businessDaysElapsed(month: string, now: Date = new Date()): number {
+  const [y, m] = month.split('-').map(Number)
+  if (now.getFullYear() === y && now.getMonth() === m - 1) return businessDayIndex(month, now.getDate())
+  if (new Date(y, m - 1, 1) > now) return 0
+  return businessDaysInMonth(month)
 }

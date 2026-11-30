@@ -222,11 +222,11 @@ function ForecastBody({ forecast, csRows }: { forecast: ForecastResult, csRows: 
           value={formatRupiah(forecast.projectedEomGmv)}
           delta={`${forecast.confidenceLabel} · R²=${forecast.rSquared.toFixed(2)}`}
         />
-        <SummaryCard title="Hari Berjalan" value={`${forecast.daysElapsed} / ${forecast.daysInMonth}`} delta={`${forecast.daysRemaining} hari tersisa`} />
+        <SummaryCard title="Hari Kerja Berjalan" value={`${forecast.daysElapsed} / ${forecast.daysInMonth}`} delta={`${forecast.daysRemaining} hari kerja tersisa`} />
         <SummaryCard
-          title="Rate Harian Dibutuhkan"
+          title="Perlu per Hari Kerja"
           value={forecast.targetGmv > 0 && forecast.daysRemaining > 0 ? formatRupiah(forecast.requiredDailyRate) : '—'}
-          delta={forecast.targetGmv > 0 && forecast.daysRemaining > 0 ? `untuk ${forecast.daysRemaining} hari tersisa` : 'Set target untuk melihat'}
+          delta={forecast.targetGmv > 0 && forecast.daysRemaining > 0 ? `untuk ${forecast.daysRemaining} hari kerja tersisa` : 'Set target untuk melihat'}
         />
         <SummaryCard
           title="% Target"
@@ -255,7 +255,7 @@ function ForecastBody({ forecast, csRows }: { forecast: ForecastResult, csRows: 
           <span style={{ color: confColor, fontWeight: 700 }}>{forecast.confidenceLabel}</span>
         </div>
         <div style={{ fontSize: 11, color: 'var(--color-text-muted)', marginTop: 4 }}>
-          Berdasarkan {forecast.daysElapsed} hari data
+          Berdasarkan {forecast.daysElapsed} hari kerja
         </div>
       </div>
 

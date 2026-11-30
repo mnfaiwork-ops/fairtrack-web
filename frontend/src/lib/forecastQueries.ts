@@ -1,10 +1,13 @@
 // Forecast — proyeksi GMV akhir bulan (EOM) lewat regresi linear atas GMV kumulatif vs hari
-// kalender. Migrasi dari Sinetrack (sinetrack-new/core/engine.py:1375-1467, get_eom_forecast).
+// kerja (Senin-Sabtu). Migrasi dari Sinetrack (sinetrack-new/core/engine.py:1375-1467, get_eom_forecast).
 //
 // Beda dari Runrate (momRunrateQueries.ts), yang memakai rata-rata linear sederhana: Forecast
 // memasang garis least-squares ke kurva kumulatif dan mengekstrapolasinya ke akhir bulan, dengan
 // R² sebagai ukuran kecocokan. Garis di-anchor ke titik aktual terakhir supaya proyeksi tidak
 // meloncat saat slope kecil.
+//
+// Sumbu x memakai hari kerja, bukan hari kalender: order Minggu dibukukan ke Senin (BUSINESS_DAY),
+// jadi Minggu selalu 0 dan tidak boleh ikut memperpanjang proyeksi atau membagi sisa target.
 //
 // Regresi dihitung sendiri (tanpa scipy/numpy) dan difaktorkan ke fungsi murni yang bisa diuji
 // tanpa DB — pola sama dengan computeRunrate. buildForecast() memisahkan seluruh aritmetika dari
@@ -18,6 +21,7 @@ import { BUSINESS_DAY } from './orderScopeSql'
 import { GMV_VALUE, type GmvBasis } from './gmvValue'
 import { momScopeClauses, type ScopeBasis } from './momRunrateQueries'
 import { getCsTargetMap } from './gmvTargets'
+import { businessDayIndex, businessDaysElapsed } from './gmvPace'
 import type { RevenueBasis } from './laporanQueries'
 
 export interface ForecastPoint {
@@ -33,9 +37,12 @@ export interface ForecastResult {
   currentGmv: number
   projectedEomGmv: number
   targetGmv: number
+  /** Hari kerja yang sudah berjalan (atau hari kalender bila `dayIndex` identitas). */
   daysElapsed: number
   daysRemaining: number
+  /** Jumlah hari kerja sebulan (atau hari kalender bila `dayIndex` identitas). */
   daysInMonth: number
+  /** Per hari kerja. */
   requiredDailyRate: number
   pctOfTarget: number
   rSquared: number
@@ -110,41 +117,48 @@ function confidenceOf(rSquared: number): { label: ConfidenceLabel, color: Confid
  * diambil pemanggil; boleh tidak rapat (hari tanpa order absen, bukan 0 — kumulatif tetap benar
  * karena dijumlahkan berurutan).
  *
- * daysElapsed disupply pemanggil (meniru Sinetrack yang membaca date.today()). Meniru
- * engine.py:1388-1467.
+ * `dayIndex` memetakan hari kalender ke posisi di sumbu x. getForecast memberi nomor hari kerja
+ * (Minggu sama dengan Sabtu sebelumnya); default identitas = hari kalender, seperti Sinetrack.
+ * `daysElapsed` disupply pemanggil dalam satuan yang sama dengan `dayIndex`. Meniru
+ * engine.py:1388-1467, kecuali sumbu x.
  */
 export function buildForecast(
   daily: { day: number, gmv: number }[],
   daysInMonth: number,
   daysElapsed: number,
   targetGmv: number,
+  dayIndex: (day: number) => number = d => d,
 ): ForecastOutcome {
   if (daily.length < 3) {
     return { ok: false, error: 'Data terlalu sedikit untuk bulan ini (minimal 3 hari). Coba pilih bulan lain dari daftar di atas.' }
   }
 
   const sorted = [...daily].sort((a, b) => a.day - b.day)
+  const days: number[] = []
   const xs: number[] = []
   const ys: number[] = []
   let cum = 0
   for (const d of sorted) {
     cum += d.gmv
-    xs.push(d.day)
+    days.push(d.day)
+    xs.push(dayIndex(d.day))
     ys.push(cum)
   }
 
   const { slope, rSquared } = linearRegression(xs, ys)
 
-  const lastDayNum = xs[xs.length - 1]
+  const lastDayNum = days[days.length - 1]
+  const lastX = xs[xs.length - 1]
   const lastCumGmv = ys[ys.length - 1]
   const currentGmv = lastCumGmv
+  const totalX = dayIndex(daysInMonth)
 
   // Anchor: the fitted slope stays, but the line is shifted to pass through the last real point.
-  const anchoredIntercept = lastCumGmv - slope * lastDayNum
-  let projectedEomGmv = slope * daysInMonth + anchoredIntercept
+  const anchoredIntercept = lastCumGmv - slope * lastX
+  let projectedEomGmv = slope * totalX + anchoredIntercept
   projectedEomGmv = Math.max(projectedEomGmv, currentGmv)
 
-  const daysRemaining = daysInMonth - daysElapsed
+  const daysRemaining = totalX - daysElapsed
   const requiredDailyRate = (daysRemaining > 0 && targetGmv > 0)
     ? (targetGmv - currentGmv) / daysRemaining
     : 0
@@ -153,16 +167,17 @@ export function buildForecast(
 
   const { label: confidenceLabel, color: confidenceColor } = confidenceOf(rSquared)
 
-  const actualSeries: ForecastPoint[] = xs.map((x, i) => ({ dayOfMonth: x, value: ys[i] }))
+  const actualSeries: ForecastPoint[] = days.map((day, i) => ({ dayOfMonth: day, value: ys[i] }))
 
   const futureSeries: ForecastPoint[] = []
   const upperSeries: ForecastPoint[] = []
   const lowerSeries: ForecastPoint[] = []
   for (let d = lastDayNum + 1; d <= daysInMonth; d++) {
-    futureSeries.push({ dayOfMonth: d, value: slope * d + anchoredIntercept })
+    const x = dayIndex(d)
+    futureSeries.push({ dayOfMonth: d, value: slope * x + anchoredIntercept })
     // ±10% heuristic band (Sinetrack engine.py:1438-1439), NOT a statistical prediction interval.
-    upperSeries.push({ dayOfMonth: d, value: slope * 1.10 * d + anchoredIntercept })
-    lowerSeries.push({ dayOfMonth: d, value: slope * 0.90 * d + anchoredIntercept })
+    upperSeries.push({ dayOfMonth: d, value: slope * 1.10 * x + anchoredIntercept })
+    lowerSeries.push({ dayOfMonth: d, value: slope * 0.90 * x + anchoredIntercept })
   }
 
   const targetLine: ForecastPoint[] = targetGmv > 0
@@ -176,7 +191,7 @@ export function buildForecast(
     targetGmv,
     daysElapsed,
     daysRemaining,
-    daysInMonth,
+    daysInMonth: totalX,
     requiredDailyRate,
     pctOfTarget,
     rSquared,
@@ -217,19 +232,6 @@ async function monthlyDailyGmv(
   return rows.map(r => ({ day: Number(r.day), gmv: Number(r.gmv) }))
 }
 
-/**
- * daysElapsed = hari kalender bulan berjalan. Meniru Sinetrack (engine.py:1407-1412): bulan
- * berjalan -> hari ini; bulan lampau -> penuh; bulan depan -> 0. Hari kalender, bukan business
- * day (keputusan D2 MoM/Runrate, penyatuan ditunda).
- */
-function computeDaysElapsed(yearMonth: string, dim: number): number {
-  const now = new Date()
-  const [y, m] = yearMonth.split('-').map(Number)
-  if (now.getFullYear() === y && now.getMonth() === m - 1) return now.getDate()
-  if (new Date(y, m - 1, 1) > now) return 0
-  return dim
-}
-
 export async function getForecast(
   brand: string,
   yearMonth: string,
@@ -240,13 +242,14 @@ export async function getForecast(
 ): Promise<ForecastOutcome> {
   const dim = daysInMonthOf(yearMonth)
   const daily = await monthlyDailyGmv(brand, yearMonth, value, basis, scope)
-  const daysElapsed = computeDaysElapsed(yearMonth, dim)
-  return buildForecast(daily, dim, daysElapsed, targetGmv)
+  // Hari kerja Senin-Sabtu (Fai 30 Nov 2026): bulan berjalan sampai hari ini, lampau penuh, depan 0.
+  const daysElapsed = businessDaysElapsed(yearMonth)
+  return buildForecast(daily, dim, daysElapsed, targetGmv, d => businessDayIndex(yearMonth, d))
 }
 
 /**
  * Proyeksi per CS: GMV saat ini dan proyeksi EOM dengan **rata-rata linear sederhana**
- * (current/daysElapsed × dim) — BUKAN regresi. Ini meniru Sinetrack (forecast.py:344) apa adanya:
+ * (current/daysElapsed × daysInMonth, keduanya hari kerja dari getForecast) — BUKAN regresi. Ini meniru Sinetrack (forecast.py:344) apa adanya:
  * tabel per-CS sengaja berbeda metode dari kurva agregat di atasnya.
  */
 export async function getCsForecast(
@@ -259,7 +262,7 @@ export async function getCsForecast(
   scope: ScopeBasis = 'retention',
 ): Promise<CsForecastRow[]> {
   const d = getDB()
-  const dim = daysInMonth
+  const lastCalendarDay = daysInMonthOf(yearMonth)
   const bd = BUSINESS_DAY()
   // Scope harus mengikuti toggle halaman, sama seperti kurva agregat di atasnya — kalau tidak,
   // tabel per-CS memakai definisi berbeda dari KPI di header dan angkanya tak bisa direkonsiliasi.
@@ -273,7 +276,7 @@ export async function getCsForecast(
        AND cs_retention_name IS NOT NULL
      GROUP BY cs_retention_name
      ORDER BY gmv DESC`,
-    [`${yearMonth}-01`, `${yearMonth}-${String(dim).padStart(2, '0')}`, brand]
+    [`${yearMonth}-01`, `${yearMonth}-${String(lastCalendarDay).padStart(2, '0')}`, brand]
   )
 
   const targetMap = await getCsTargetMap(yearMonth, brand as 'amura' | 'reglow')
@@ -281,7 +284,7 @@ export async function getCsForecast(
 
   return rows.map(r => {
     const current = Number(r.gmv)
-    const projectedEom = (current / denom) * dim
+    const projectedEom = (current / denom) * daysInMonth
     const target = targetMap.get(r.cs) ?? 0
     return {
       cs: r.cs,

@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api\V1;
 use App\Http\Controllers\Controller;
 use App\Mcp\Support\ReadOnlyDb;
 use App\Models\ApiToken;
+use App\Support\BusinessDays;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -199,8 +200,9 @@ class ExternalReadApiController extends Controller
             $targets[(string) $tr['month']] = (float) $tr['target_amount'];
         }
 
-        $daysElapsed = max(1, (int) $now->day);
-        $daysInMonth = (int) $now->daysInMonth;
+        // Hari kerja Senin-Sabtu, sama dengan Runrate di web (Minggu dibukukan ke Senin).
+        $daysElapsed = max(1, BusinessDays::elapsedThrough($now));
+        $daysInMonth = BusinessDays::inMonth($now);
 
         $series = [];
         $prevGmv = null;

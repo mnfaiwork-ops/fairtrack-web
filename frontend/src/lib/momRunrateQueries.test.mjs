@@ -237,3 +237,11 @@ test('pickDefaultMonth honours a custom minimum day count', () => {
   assert.equal(pickDefaultMonth(counts, '2026-11-01', 5), '2026-09')
   assert.equal(pickDefaultMonth(counts, '2026-11-01', 3), '2026-10')
 })
+
+test('runrate on business days: 25 of November leaves no Sunday in the average', () => {
+  // Nov 2026 has 25 business days; 10 elapsed, 1.000 booked -> 100 per business day.
+  const r = computeRunrate(1000, 25, 10, 3000)
+  assert.equal(r.projectedEomGmv, 2500)
+  assert.equal(r.daysRemaining, 15)
+  assert.ok(Math.abs(r.requiredDailyRate - 2000 / 15) < 1e-9)
+})

@@ -151,3 +151,31 @@ test('target line spans the whole month when a target is set', () => {
   assert.equal(r.targetLine[1].value, 5000)
   assert.equal(r.targetLine[1].dayOfMonth, 30)
 })
+
+// ── Business-day axis (Fai 30 Nov 2026) ─────────────────────────────────────────────────────
+
+import { businessDayIndex } from './gmvPace.ts'
+
+test('business-day axis: Sundays do not stretch the projection or the days left', () => {
+  // Oct 2026: Sundays 4, 11, 18, 25. 100 per business day through Wed 7 Oct (6 business days).
+  const idx = d => businessDayIndex('2026-10', d)
+  const rows = daily([[1, 100], [2, 100], [3, 100], [5, 100], [6, 100], [7, 100]])
+  const r = buildForecast(rows, 31, 6, 2700, idx)
+  assert.equal(r.ok, true)
+  assert.equal(r.daysInMonth, 27)
+  assert.equal(r.daysRemaining, 21)
+  assert.ok(Math.abs(r.projectedEomGmv - 2700) < 1e-6)
+  assert.ok(Math.abs(r.requiredDailyRate - 100) < 1e-6)
+  // Calendar axis on the same data still counts the 3 Sundays left as days to sell.
+  const cal = buildForecast(rows, 31, 7, 2700)
+  assert.equal(cal.daysRemaining, 24)
+})
+
+test('business-day axis: the projected curve is flat on a Sunday', () => {
+  const idx = d => businessDayIndex('2026-10', d)
+  const r = buildForecast(daily([[1, 100], [2, 100], [3, 100]]), 31, 3, 0, idx)
+  const sat10 = r.futureSeries.find(p => p.dayOfMonth === 10).value
+  const sun11 = r.futureSeries.find(p => p.dayOfMonth === 11).value
+  assert.equal(sun11, sat10)
+  assert.equal(r.futureSeries.at(-1).dayOfMonth, 31)
+})
