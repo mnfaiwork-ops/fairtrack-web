@@ -1,14 +1,15 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
-import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
+import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import {
   BarChart2, Upload, Users, ShieldAlert, PieChart, TrendingUp, MessageSquareMore, MessagesSquare,
-  FileText, Settings, Sun, Moon, ChevronLeft, ChevronRight, LogOut, Send, Contact,
+  FileText, Settings, Sun, Moon, LogOut, Send, Contact, Search, PanelLeftClose, PanelLeftOpen,
   Repeat, UserCog, CalendarCheck, AlertTriangle, Gauge, Repeat2, Filter, Map, Gem, Activity, LineChart, Package,
   GitCompareArrows, ListChecks,
 } from 'lucide-react'
 import { clearSession, getConfig, getCurrentUser } from '../lib/db'
 import { api, qs } from '../web/api'
-import { subscribeActiveBrand, getActiveBrand } from '../lib/brandStore'
+import { subscribeActiveBrand, getActiveBrand, setActiveBrand, type Brand } from '../lib/brandStore'
+import CommandPalette, { type PaletteItem } from './CommandPalette'
 import Dashboard from '../pages/Dashboard'
 import KpiWatch from '../pages/KpiWatch'
 import ImportData from '../pages/ImportData'
@@ -58,6 +59,12 @@ const WS_COLOR: Record<string, { solid: string, subtle: string }> = {
   reglow: { solid: 'var(--color-ws-reglow)', subtle: 'var(--color-ws-reglow-subtle)' },
 }
 
+const BRANDS: Brand[] = ['amura', 'reglow']
+const topIconBtn = {
+  width: 36, height: 36, borderRadius: 9, border: '1px solid var(--color-border)', background: 'transparent',
+  color: 'var(--color-text-secondary)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0,
+} as const
+
 interface NavItem {
   to: string
   label: string
@@ -102,6 +109,7 @@ export default function AppShell({ onLogout, onSwitchWorkspace }: { onLogout: ()
   const [unassignedCount, setUnassignedCount] = useState(0)
   const [returnAlertCount, setReturnAlertCount] = useState(0)
   const location = useLocation()
+  const navigate = useNavigate()
   const activeBrand = useSyncExternalStore(subscribeActiveBrand, getActiveBrand)
   const btyd = useSyncExternalStore(subscribeBtydStatus, getBtydStatus)
   const narrow = useSyncExternalStore(subscribeNarrow, isNarrow)
@@ -170,6 +178,33 @@ export default function AppShell({ onLogout, onSwitchWorkspace }: { onLogout: ()
     { label: null, items: [
       { to: '/pengaturan', label: 'Pengaturan', icon: Settings },
     ] },
+  ]
+
+  // Ctrl K / Cmd K membuka palette dari halaman mana pun (layar lebar saja).
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setPaletteOpen(o => !o)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+  const paletteItems: PaletteItem[] = [
+    ...navGroups.flatMap(g => g.items.map(i => ({
+      id: `page${i.to.replace(/\//g, '-')}`, label: i.label, group: 'Halaman',
+      hint: i.badge ? `${i.badge > 99 ? '99+' : i.badge} perlu dicek` : g.label ?? undefined,
+      run: () => navigate(i.to),
+    }))),
+    ...BRANDS.filter(b => b !== activeBrand).map(b => ({
+      id: `ws-${b}`, label: `Pindah ke workspace ${BRAND_LABELS[b]}`, group: 'Perintah', run: () => { void setActiveBrand(b) },
+    })),
+    { id: 'ws-select', label: 'Buka layar Pilih Workspace', group: 'Perintah', run: onSwitchWorkspace },
+    { id: 'theme', label: dark ? 'Pakai tema terang' : 'Pakai tema gelap', group: 'Perintah', run: () => setDark(d => !d) },
+    { id: 'sidebar', label: sidebarOpen ? 'Ciutkan sidebar' : 'Lebarkan sidebar', group: 'Perintah', run: () => setSidebarOpen(o => !o) },
+    { id: 'logout', label: 'Keluar', group: 'Perintah', run: () => { void handleLogout() } },
   ]
 
   const pageTitle = PAGE_TITLES[location.pathname] ?? 'FairTrack Lead'
@@ -253,143 +288,157 @@ export default function AppShell({ onLogout, onSwitchWorkspace }: { onLogout: ()
   )
 
   return (
-    <div style={{ display: 'flex', height: '100%', width: '100%' }}>
-      <aside style={{
-        width: sidebarOpen ? 240 : 60, flexShrink: 0, display: 'flex', flexDirection: 'column',
-        background: 'var(--color-surface)', borderRight: '1px solid var(--color-border)',
-        transition: 'width 0.15s ease', overflow: 'hidden',
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', width: '100%' }}>
+      {/* Top bar (desain shell v2): workspace, pencarian Ctrl K, dan akun ada di satu baris, jadi
+          sidebar hanya berisi menu. */}
+      <header style={{
+        height: 52, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 16, padding: '0 12px 0 16px',
+        background: 'var(--color-surface)', borderBottom: '1px solid var(--color-border)',
       }}>
-        <div style={{ display: 'flex', alignItems: 'center', padding: '18px 16px', height: 64, borderBottom: '1px solid var(--color-border)', flexShrink: 0 }}>
-          <FairTrackLogo size={34} showText={sidebarOpen} appLabel="Lead" />
+        <FairTrackLogo size={26} showText appLabel="Lead" />
+        <div role="group" aria-label="Workspace" style={{ display: 'flex', gap: 2, padding: 2, background: 'var(--color-surface-alt)', border: '1px solid var(--color-border)', borderRadius: 10, flexShrink: 0 }}>
+          {BRANDS.map(b => {
+            const on = activeBrand === b
+            return (
+              <button
+                key={b}
+                type="button"
+                aria-pressed={on}
+                onClick={() => { if (!on) void setActiveBrand(b) }}
+                title={on ? `Workspace aktif: ${BRAND_LABELS[b]}` : `Pindah ke ${BRAND_LABELS[b]}`}
+                style={{
+                  height: 32, padding: '0 14px', border: 'none', borderRadius: 8, cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, fontWeight: 600,
+                  background: on ? WS_COLOR[b].subtle : 'transparent',
+                  color: on ? 'var(--color-text-primary)' : 'var(--color-text-secondary)',
+                  boxShadow: on ? `0 0 0 1px ${WS_COLOR[b].solid}` : 'none',
+                }}
+              >{BRAND_LABELS[b]}</button>
+            )
+          })}
         </div>
-
         <button
-          onClick={onSwitchWorkspace}
-          title="Ganti workspace"
+          type="button"
+          onClick={() => setPaletteOpen(true)}
+          aria-label="Cari halaman atau perintah (Ctrl K)"
           style={{
-            display: 'flex', alignItems: 'center', gap: 8, margin: '10px 10px 0', height: 44, padding: '0 12px',
-            borderRadius: 11, border: `1px solid ${ws?.solid ?? 'var(--color-border)'}`, background: ws?.subtle ?? 'var(--color-primary-subtle)',
-            color: ws?.solid ?? 'var(--color-primary)', cursor: 'pointer', fontFamily: 'inherit', fontSize: 14, fontWeight: 700, flexShrink: 0,
+            flex: '1 1 auto', maxWidth: 460, margin: '0 auto', height: 34, display: 'flex', alignItems: 'center', gap: 8, padding: '0 10px',
+            border: '1px solid var(--color-border)', borderRadius: 10, background: 'var(--color-bg)', color: 'var(--color-text-secondary)',
+            cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, minWidth: 0,
           }}
         >
-          <Repeat size={15} />
-          {sidebarOpen && <span style={{ flex: 1, textAlign: 'left' }}>{BRAND_LABELS[activeBrand ?? ''] ?? 'Workspace'}</span>}
-          {sidebarOpen && <span style={{ fontSize: 12, fontWeight: 600 }}>Ganti</span>}
+          <Search size={14} aria-hidden="true" style={{ flexShrink: 0 }} />
+          <span style={{ flex: 1, textAlign: 'left', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Cari halaman atau perintah</span>
+          <kbd style={{ fontFamily: 'inherit', fontSize: 11, padding: '1px 6px', border: '1px solid var(--color-border)', borderRadius: 7, background: 'var(--color-surface)' }}>Ctrl K</kbd>
         </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+          <button type="button" onClick={() => setDark(d => !d)} aria-label={dark ? 'Pakai tema terang' : 'Pakai tema gelap'} title={dark ? 'Tema terang' : 'Tema gelap'} style={topIconBtn}>
+            {dark ? <Sun size={16} /> : <Moon size={16} />}
+          </button>
+          <span title={displayName} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0 6px', maxWidth: 200 }}>
+            <span aria-hidden="true" style={{ width: 30, height: 30, borderRadius: '50%', background: 'var(--color-primary-subtle)', color: 'var(--color-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700, flexShrink: 0 }}>{initials}</span>
+            <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{displayName}</span>
+          </span>
+          <button type="button" onClick={handleLogout} aria-label="Keluar" title="Keluar" style={topIconBtn}><LogOut size={16} /></button>
+        </div>
+      </header>
+      {/* Garis warna workspace: edit di Amura tidak pernah terlihat seperti edit di Reglow. */}
+      <div aria-hidden="true" style={{ height: 3, flexShrink: 0, background: ws?.solid ?? 'var(--color-primary)' }} />
 
-        <nav style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', padding: '12px 10px', display: 'flex', flexDirection: 'column', gap: 3 }}>
-          {navGroups.map((group, gi) => (
-            <div key={gi} style={{ display: 'flex', flexDirection: 'column', gap: 3, marginTop: gi > 0 ? 12 : 0 }}>
-              {group.label && sidebarOpen && (
-                <div style={{
-                  padding: '0 11px', margin: '4px 0 2px', fontSize: 11, fontWeight: 700,
-                  letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--color-text-muted)',
-                }}>{group.label}</div>
-              )}
-              {group.items.map(item => {
-                const Icon = item.icon
-                return (
-                  <NavLink
-                    key={item.to}
-                    to={item.to}
-                    title={sidebarOpen || !item.badge ? item.label : `${item.label} (${item.badge})`}
-                    style={({ isActive }) => ({
-                      display: 'flex', alignItems: 'center', gap: 11, height: 38, padding: '0 11px',
-                      borderRadius: 9, textDecoration: 'none', cursor: 'pointer', flexShrink: 0,
-                      background: isActive ? 'var(--color-primary-subtle)' : 'transparent',
-                      color: isActive ? 'var(--color-primary)' : 'var(--color-text-secondary)',
-                      fontWeight: isActive ? 600 : 500, fontSize: 13,
-                    })}
-                  >
-                    <span style={{ display: 'flex', flexShrink: 0, position: 'relative' }}>
-                      <Icon size={17} />
-                      {/* Collapsed rail has no inline space for the badge, so it overlaps the
-                          icon's top-right corner instead of spilling sideways — the nav's
-                          own scrollbar gutter was eating the side spill room and clipping it. */}
-                      {!sidebarOpen && !!item.badge && (
+      <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
+        <aside style={{
+          width: sidebarOpen ? 232 : 60, flexShrink: 0, display: 'flex', flexDirection: 'column',
+          background: 'var(--color-surface)', borderRight: '1px solid var(--color-border)',
+          transition: 'width 0.15s ease', overflow: 'hidden',
+        }}>
+          <nav aria-label="Navigasi utama" style={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', padding: '12px 10px', display: 'flex', flexDirection: 'column', gap: 2 }}>
+            {navGroups.map((group, gi) => (
+              <div key={gi} style={{ display: 'flex', flexDirection: 'column', gap: 2, marginTop: gi > 0 ? 12 : 0 }}>
+                {group.label && sidebarOpen && (
+                  <div style={{ padding: '0 10px 4px', fontSize: 11, fontWeight: 600, color: 'var(--color-text-secondary)' }}>{group.label}</div>
+                )}
+                {group.items.map(item => {
+                  const Icon = item.icon
+                  return (
+                    <NavLink
+                      key={item.to}
+                      to={item.to}
+                      title={sidebarOpen || !item.badge ? item.label : `${item.label} (${item.badge})`}
+                      style={({ isActive }) => ({
+                        display: 'flex', alignItems: 'center', gap: 10, height: 36, padding: '0 10px',
+                        borderRadius: 9, textDecoration: 'none', cursor: 'pointer', flexShrink: 0,
+                        background: isActive ? 'var(--color-primary-subtle)' : 'transparent',
+                        color: isActive ? 'var(--color-primary)' : 'var(--color-text-secondary)',
+                        fontWeight: isActive ? 600 : 500, fontSize: 13,
+                      })}
+                    >
+                      <span style={{ display: 'flex', flexShrink: 0, position: 'relative' }}>
+                        <Icon size={16} />
+                        {/* Collapsed rail has no inline space for the badge, so it overlaps the
+                            icon's top-right corner instead of spilling sideways. */}
+                        {!sidebarOpen && !!item.badge && (
+                          <span style={{
+                            position: 'absolute', top: -4, right: -4,
+                            minWidth: 16, height: 16, borderRadius: 8,
+                            padding: '0 4px', fontSize: 10, fontWeight: 700, lineHeight: '14px', textAlign: 'center',
+                            background: 'var(--color-danger-text)', color: '#fff', border: '2px solid var(--color-surface)',
+                          }}>{item.badge > 99 ? '99+' : item.badge}</span>
+                        )}
+                      </span>
+                      {sidebarOpen && <span style={{ flex: 1, textAlign: 'left', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{item.label}</span>}
+                      {sidebarOpen && !!item.badge && (
                         <span style={{
-                          position: 'absolute', top: -4, right: -4,
-                          minWidth: 16, height: 16, borderRadius: 8,
-                          padding: '0 4px', fontSize: 10, fontWeight: 700, lineHeight: '14px', textAlign: 'center',
-                          background: 'var(--color-danger)', color: '#fff', border: '2px solid var(--color-surface)',
-                          boxShadow: '0 1px 3px rgba(0,0,0,0.25)',
+                          minWidth: 18, height: 18, borderRadius: 9, padding: '0 5px', fontSize: 11, fontWeight: 700,
+                          display: 'flex', alignItems: 'center', justifyContent: 'center',
+                          background: 'var(--color-danger-text)', color: '#fff',
                         }}>{item.badge > 99 ? '99+' : item.badge}</span>
                       )}
-                    </span>
-                    {sidebarOpen && <span style={{ flex: 1, textAlign: 'left', whiteSpace: 'nowrap', overflow: 'hidden' }}>{item.label}</span>}
-                    {sidebarOpen && !!item.badge && (
-                      <span style={{
-                        minWidth: 18, height: 18, borderRadius: 9, padding: '0 5px', fontSize: 11, fontWeight: 700,
-                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        background: 'var(--color-danger)', color: '#fff',
-                      }}>{item.badge > 99 ? '99+' : item.badge}</span>
-                    )}
-                  </NavLink>
-                )
-              })}
-            </div>
-          ))}
-        </nav>
-
-        <div style={{ borderTop: '1px solid var(--color-border)', padding: '12px 10px', flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 4px' }}>
-            <div style={{ width: 34, height: 34, borderRadius: '50%', background: 'var(--color-primary-subtle)', color: 'var(--color-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 600, flexShrink: 0 }}>{initials}</div>
-            {sidebarOpen && (
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{displayName}</div>
+                    </NavLink>
+                  )
+                })}
               </div>
-            )}
-          </div>
-          <div style={{ display: 'flex', flexDirection: sidebarOpen ? 'row' : 'column', gap: 6 }}>
-            <button onClick={() => setDark(d => !d)} title="Tema terang/gelap" style={{
-              flex: sidebarOpen ? 1 : undefined, width: sidebarOpen ? undefined : 36, height: 36, borderRadius: 9,
-              border: '1px solid var(--color-border)', background: 'transparent', flexShrink: 0,
-              color: 'var(--color-text-secondary)', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 7, cursor: 'pointer', fontSize: 12, fontFamily: 'inherit',
-            }}>
-              {dark ? <Sun size={15} /> : <Moon size={15} />}
-              {sidebarOpen && <span>{dark ? 'Terang' : 'Gelap'}</span>}
+            ))}
+          </nav>
+          <div style={{ borderTop: '1px solid var(--color-border)', padding: 10, flexShrink: 0 }}>
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(o => !o)}
+              aria-label={sidebarOpen ? 'Ciutkan sidebar' : 'Lebarkan sidebar'}
+              title={sidebarOpen ? 'Ciutkan sidebar' : 'Lebarkan sidebar'}
+              style={{
+                width: '100%', height: 36, display: 'flex', alignItems: 'center', gap: 10, padding: '0 10px', border: 'none', borderRadius: 9,
+                background: 'transparent', color: 'var(--color-text-secondary)', cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, fontWeight: 500,
+              }}
+            >
+              {sidebarOpen ? <PanelLeftClose size={16} style={{ flexShrink: 0 }} /> : <PanelLeftOpen size={16} style={{ flexShrink: 0 }} />}
+              {sidebarOpen && <span style={{ whiteSpace: 'nowrap' }}>Ciutkan sidebar</span>}
             </button>
-            <button onClick={() => setSidebarOpen(o => !o)} title="Lebarkan/ciutkan" style={{
-              width: 36, height: 36, borderRadius: 9, border: '1px solid var(--color-border)', background: 'transparent',
-              color: 'var(--color-text-secondary)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0,
-            }}>{sidebarOpen ? <ChevronLeft size={15} /> : <ChevronRight size={15} />}</button>
           </div>
-        </div>
-      </aside>
+        </aside>
 
-      <main style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, background: 'var(--color-bg)' }}>
-        {/* Above the header, not inside a page: it is mounted once here so the launch check runs
-            once per session instead of on every navigation. */}
-        <UpdateBanner />
-        {btyd.running && (
-          <div style={{
-            position: 'fixed', right: 16, bottom: 16, zIndex: 50, padding: '8px 12px', borderRadius: 10,
-            background: 'var(--color-surface)', border: '1px solid var(--color-border)', fontSize: 12,
-            color: 'var(--color-text-secondary)', boxShadow: '0 4px 12px rgba(0,0,0,0.08)',
-          }}>Menghitung peluang beli lagi…</div>
-        )}
-        <header style={{
-          height: 64, flexShrink: 0, borderBottom: '1px solid var(--color-border)', background: 'var(--color-surface)',
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 24px', gap: 16,
-        }}>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontSize: 12, color: 'var(--color-text-muted)', marginBottom: 2 }}>
-              <span>FairTrack Lead</span><span>/</span><span style={{ color: 'var(--color-text-secondary)' }}>{pageTitle}</span>
+        <main style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, background: 'var(--color-bg)' }}>
+          {/* Above the page, not inside one: mounted once here so the launch check runs once
+              per session instead of on every navigation. */}
+          <UpdateBanner />
+          {btyd.running && (
+            <div role="status" style={{
+              position: 'fixed', right: 16, bottom: 16, zIndex: 50, padding: '8px 12px', borderRadius: 10,
+              background: 'var(--color-surface)', border: '1px solid var(--color-border)', fontSize: 12,
+              color: 'var(--color-text-secondary)', boxShadow: '0 4px 12px rgba(0,0,0,0.08)',
+            }}>Menghitung peluang beli lagi…</div>
+          )}
+          <div style={{ flex: 1, overflow: 'auto' }}>
+            <div style={{ maxWidth: 1400, margin: '0 auto', padding: '20px 24px 32px' }}>
+              {/* Dashboard menulis judulnya sendiri (brand + periode); halaman lain memakai judul ini. */}
+              {location.pathname !== '/dashboard' && location.pathname !== '/' && (
+                <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--color-text-primary)', margin: '0 0 20px', letterSpacing: '-0.01em', lineHeight: 1.1 }}>{pageTitle}</h1>
+              )}
+              {pageRoutes}
             </div>
-            <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--color-text-primary)', margin: 0, letterSpacing: '-0.01em', lineHeight: 1 }}>{pageTitle}</h1>
           </div>
-          <button onClick={handleLogout} title="Keluar" style={{
-            width: 38, height: 38, borderRadius: 10, border: '1px solid var(--color-border)', background: 'var(--color-surface)',
-            color: 'var(--color-text-secondary)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0,
-          }}><LogOut size={16} /></button>
-        </header>
+        </main>
+      </div>
 
-        <div style={{ flex: 1, overflow: 'auto' }}>
-          <div style={{ maxWidth: 1400, margin: '0 auto', padding: 24 }}>
-            {pageRoutes}
-          </div>
-        </div>
-      </main>
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} items={paletteItems} />
     </div>
   )
 }

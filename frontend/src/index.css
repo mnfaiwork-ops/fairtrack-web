@@ -34,6 +34,12 @@
   --color-info: #3B82F6;
   --color-info-subtle: #EFF6FF;
 
+  /* Status colours for TEXT. --color-danger/-warning/-success are fill tones and fall under 4.5:1
+     as small text on white; these darker steps pass AA on surface and bg. */
+  --color-danger-text: #B91C1C;
+  --color-warning-text: #B45309;
+  --color-success-text: #047857;
+
   /* RFM Segments */
   --color-seg-new: #8B5CF6;
   --color-seg-developing: #3B82F6;
@@ -126,6 +132,9 @@
   --color-warning-subtle: #451A03;
   --color-success-subtle: #022C22;
   --color-info-subtle: #172554;
+  --color-danger-text: #F87171;
+  --color-warning-text: #FBBF24;
+  --color-success-text: #34D399;
 
   /* RFM Segment tints (dark surface, >= 7:1 contrast) */
   --color-seg-new-bg: #2E1065;
