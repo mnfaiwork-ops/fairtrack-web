@@ -4,13 +4,13 @@ tags: [fairtrack-web, deploy, it, migrasi-data]
 date: 2026-12-02
 ---
 
-# FairTrack Web: brief deploy rilis 2 Des (HP v2, Dashboard v2, Repeat Health, Pengajuan), redirect `/app/`, dan pindah data PC kantor
+# FairTrack Web: brief deploy rilis 2 Des (HP v2, Revamp UI, Repeat Health, Pengajuan, Segmentasi, Fix CLTV), redirect `/app/`, dan pindah data PC kantor
 
 Untuk: agent IT yang bekerja di server produksi
 Dari: Fai (pemilik aplikasi)
 Tanggal: 2 Desember 2026
 Server: Sinergi-Perpack `202.74.74.95`, domain `https://ft.sinergisuperapp.com`, folder `/var/www/fairtrack-web`
-Repo: `mnfaiwork-ops/fairtrack-web`, branch `master`, target commit terbaru di `origin/master` (minimal `4257b74`)
+Repo: `mnfaiwork-ops/fairtrack-web`, branch `master`, target commit terbaru di `origin/master` (minimal `c9d5c14`)
 
 Brief ini menggantikan "2026-11-30 FairTrack Web - Brief deploy HP v2 dan pindah data untuk agent IT" dan "2026-11-27 FairTrack Web - Brief deploy tampilan HP v2 untuk agent IT", yang keduanya belum dijalankan. Per rilis sebelumnya, produksi masih di `872071d` (`index-BozQIdvg.js`).
 
@@ -47,11 +47,12 @@ D=https://ft.sinergisuperapp.com
 
 ## A. Deploy rilis 2 Desember 2026
 
-Perubahan dari `872071d` sampai `4257b74` mencakup:
+Perubahan dari `872071d` sampai `c9d5c14` mencakup:
 - **Tampilan HP v2 (Lead & CS)**: layout mobile di bawah 768 px, nav bar bawah akun CS, Daily Tracker HP, bar keranjang POS, warna segmen mode gelap, dan perbaikan 403 di `#/laporan` akun CS (`24bd825` – `39ce672`).
 - **Forecast & Runrate**: perhitungan Forecast, Runrate, dan runrate MCP/API memakai hari kerja Senin–Sabtu (`6559451`).
-- **Dashboard v2 & Login**: Dashboard v2 + shell layar lebar (`94f754c`), prisma 3D interaktif halaman login (`7cb4ac6`), dan pilihan periode tanggal custom di Dashboard (`ca92823`).
-- **Fix CLTV Pola Beli**: perbaikan `GROUP BY median_gap_days` pada query Postgres (`6e15e6d`).
+- **Login, Dashboard & Shell Clean Linear**: prisma 3D interaktif halaman login (`7cb4ac6`), revamp Top Bar & Workspace Switcher Clean Linear untuk Desktop & Mobile — menghapus garis hijau 3px & border kaku (`b227edc`), serta visual Dashboard v1 dengan filter periode persisten `Bulan Ini | Bulan Lalu | 30 Hari Terakhir | Custom` (`ca92823`, `d48afc3`).
+- **Redesign Halaman Segmentasi**: 4 KPI ringkasan eksekutif, bar komposisi Pelanggan vs Omzet (Pareto), 7 chip nilai penuh (Rp) per segmen, master tabel RFM + LTV + sub-tab Distribusi Frekuensi (`1x–6x+`), dan panel drilldown kontekstual (`d48afc3`).
+- **Fix PostgreSQL di CLTV & Kirimdev**: perbaikan `GROUP BY median_gap_days` pada CLTV Pola Beli (`6e15e6d`) serta perbaikan agregasi boolean `AVG(...)`/`SUM(...)` pada CLTV Kualitas Customer (seluruh tab) dan Kirimdev Blast (`c9d5c14`).
 - **Analisis Produk — Repeat Health (Lead/Admin)**: tab & grafik kesehatan repeat purchase per produk dengan batas Healthy ≥ 25% (`f0cd5fd`).
 - **Pengajuan (CS ↔ Lead/Admin)**: form & dashboard pengajuan diskon/gratis ongkir & produk terlink ke customer & tanggal/order pembelian, filter periode/tanggal, rekap nilai disetujui vs tidak disetujui per kategori, badge pending di sidebar Lead (`4257b74`).
 
@@ -65,7 +66,7 @@ PREV=$(run git rev-parse --short HEAD); echo "sebelum: $PREV"   # diharapkan 872
 run git fetch origin
 run git log --oneline HEAD..origin/master      # catat daftar commit yang masuk
 run git pull --ff-only origin master
-run git log --oneline -3                       # pastikan sudah mencakup 4257b74
+run git log --oneline -3                       # pastikan sudah mencakup c9d5c14
 ```
 
 ### A2. Build frontend
