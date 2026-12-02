@@ -341,13 +341,14 @@ body {
 /* Halaman masuk (web, 26 Nov 2026). Panel kiri selalu indigo tua (identitas FairTrack, tidak ikut mode gelap);
    form memakai token supaya terbaca di kedua mode. Di bawah 860 px panel jadi pita atas dengan art ringkas. */
 .login-root { display: flex; min-height: 100vh; width: 100%; background: var(--color-surface); color: var(--color-text-primary); }
-.login-aside { flex: 1 1 56%; min-width: 0; background: #1E1B4B; padding: 48px 0 36px 56px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; gap: 32px; overflow: hidden; }
+.login-aside { flex: 1 1 56%; min-width: 0; background: radial-gradient(640px 460px at 14% 8%, rgba(67, 56, 202, 0.45), transparent 68%), #141136; border-right: 1px solid rgba(99, 102, 241, 0.25); padding: 48px 0 36px 56px; box-sizing: border-box; display: flex; flex-direction: column; justify-content: space-between; gap: 32px; overflow: hidden; }
 .login-brand { display: flex; align-items: center; gap: 12px; color: #FFFFFF; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; }
-.login-brand img { display: block; background: #FFFFFF; border-radius: 10px; padding: 4px; box-sizing: border-box; }
-.login-story { display: flex; flex-direction: column; gap: 40px; }
+.login-brand img { display: block; background: #FFFFFF; border-radius: 10px; padding: 4px; box-sizing: border-box; box-shadow: 0 8px 20px rgba(7, 5, 28, 0.45); }
+.login-story { display: flex; flex-direction: column; gap: 28px; }
 .login-story h2 { margin: 0; padding-right: 56px; font-size: 44px; line-height: 1.12; font-weight: 700; color: #FFFFFF; letter-spacing: -0.025em; }
-.login-art { display: block; width: 100%; height: auto; }
-.login-art--compact { display: none; }
+.login-art { display: block; cursor: pointer; }
+.login-art--wide { width: calc(100% + 56px); margin-left: -56px; height: clamp(320px, 44vh, 430px); }
+.login-art--compact { display: none; width: calc(100% + 24px); margin-left: -24px; height: 186px; }
 .login-copy { margin: 0; font-size: 13px; }
 .login-copy--aside { color: #A5B4FC; }
 .login-copy--form { display: none; color: var(--color-text-secondary); }
@@ -374,7 +375,7 @@ body {
 .login-root :is(input, button):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
 @media (max-width: 860px) {
   .login-root { flex-direction: column; }
-  .login-aside { flex: none; padding: 24px 0 8px 24px; gap: 14px; }
+  .login-aside { flex: none; padding: 24px 0 0 24px; gap: 14px; border-right: 0; border-bottom: 1px solid rgba(99, 102, 241, 0.25); }
   .login-brand { font-size: 17px; }
   .login-brand img { width: 32px; height: 32px; padding: 3px; border-radius: 8px; }
   .login-story { gap: 14px; }
