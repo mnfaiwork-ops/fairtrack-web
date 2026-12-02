@@ -109,7 +109,7 @@ export const ORDER_STEP_SQL = `
   )
   SELECT e.n AS step, COUNT(*) AS reached, COUNT(e.next_at) AS converted, m.median_gap_days
   FROM eligible e LEFT JOIN medians m ON m.n = e.n
-  GROUP BY e.n ORDER BY e.n`
+  GROUP BY e.n, m.median_gap_days ORDER BY e.n`
 
 export const LADDER_MAX_STEP = 6
 
