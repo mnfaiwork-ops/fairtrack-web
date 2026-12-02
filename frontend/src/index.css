@@ -14,8 +14,10 @@
      the workspace ribbon passes 4.5:1; yellow, the other option given, would not. */
   --color-ws-amura: #15803D;
   --color-ws-amura-subtle: #F0FDF4;
+  --color-ws-amura-dot: #10B981;
   --color-ws-reglow: #C2410C;
   --color-ws-reglow-subtle: #FFF7ED;
+  --color-ws-reglow-dot: #F97316;
   --color-accent: #6366F1;
   --color-bg: #F8FAFC;
   --color-surface: #FFFFFF;
@@ -119,7 +121,9 @@
   --color-primary-hover: #818CF8;
   --color-primary-subtle: #1E1B4B;
   --color-ws-amura-subtle: #052E16;
+  --color-ws-amura-dot: #34D399;
   --color-ws-reglow-subtle: #431407;
+  --color-ws-reglow-dot: #FB923C;
   --color-bg: #0F172A;
   --color-surface: #1E293B;
   --color-surface-alt: #334155;
@@ -421,9 +425,18 @@ body {
  */
 .m-shell { --m-danger-fg: #B91C1C; --m-danger-line: #FECACA; --m-badge: #DC2626; display: flex; flex-direction: column; height: 100dvh; width: 100%; background: var(--color-bg); }
 html.dark .m-shell { --m-danger-fg: #FCA5A5; --m-danger-line: #7F1D1D; }
-.m-header { flex-shrink: 0; height: 56px; box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 0 12px 0 16px; padding-top: env(safe-area-inset-top); background: var(--color-surface); border-bottom: 1px solid var(--color-border); }
-.m-title { flex: 1; min-width: 0; margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; color: var(--color-text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.m-ws-chip { flex-shrink: 0; display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px; border: 1px solid var(--color-border); border-radius: 999px; background: var(--color-primary-subtle); color: var(--color-primary); font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.ft-ghost-btn { width: 34px; height: 34px; border-radius: 8px; border: none; background: transparent; color: var(--color-text-secondary); display: flex; align-items: center; justify-content: center; cursor: pointer; flex-shrink: 0; transition: background 0.12s ease, color 0.12s ease; }
+.ft-ghost-btn:hover { background: var(--color-surface-alt); color: var(--color-text-primary); }
+.ft-search-btn { transition: border-color 0.12s ease, background 0.12s ease; }
+.ft-search-btn:hover { border-color: var(--color-border-strong) !important; background: var(--color-surface) !important; }
+
+.m-header { flex-shrink: 0; height: 56px; box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 0 14px 0 16px; padding-top: env(safe-area-inset-top); background: var(--color-surface); border-bottom: 1px solid var(--color-border); }
+.m-title { flex: 1; min-width: 0; margin: 0; font-size: 17px; font-weight: 700; letter-spacing: -0.01em; color: var(--color-text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.m-ws-chip { flex-shrink: 0; display: flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 11px 0 10px; border: 1px solid var(--color-border); border-radius: 999px; background: var(--color-surface); color: var(--color-text-primary); font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06); }
+.m-ws-chip:active { background: var(--color-surface-alt); }
+.m-ws-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; background: var(--color-primary); }
+.m-ws-chip[data-ws="amura"] .m-ws-dot { background: var(--color-ws-amura-dot); }
+.m-ws-chip[data-ws="reglow"] .m-ws-dot { background: var(--color-ws-reglow-dot); }
 .m-ws-line { flex-shrink: 0; height: 3px; }
 .m-main { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 12px 12px 20px; }
 .m-toast { position: fixed; left: 12px; right: 12px; bottom: calc(80px + env(safe-area-inset-bottom)); z-index: 50; padding: 10px 12px; border-radius: 10px; background: var(--color-surface); border: 1px solid var(--color-border); font-size: 13px; color: var(--color-text-secondary); box-shadow: 0 4px 12px rgba(0,0,0,0.08); }
@@ -457,9 +470,9 @@ html.dark .m-tab.is-active { color: #A5B4FC; }
 .m-menu-icon { width: 32px; height: 32px; flex-shrink: 0; border-radius: 9px; display: flex; align-items: center; justify-content: center; background: var(--color-primary-subtle); color: var(--color-primary); }
 .m-menu-badge { min-width: 22px; height: 22px; padding: 0 6px; box-sizing: border-box; border-radius: 11px; display: flex; align-items: center; justify-content: center; background: var(--m-badge); color: #FFFFFF; font-size: 12px; font-weight: 700; }
 .m-menu-chevron { flex-shrink: 0; color: var(--color-text-muted); }
-.m-shell [data-ws="amura"] { border-color: var(--color-ws-amura); background: var(--color-ws-amura-subtle); color: var(--color-ws-amura); }
-.m-shell [data-ws="reglow"] { border-color: var(--color-ws-reglow); background: var(--color-ws-reglow-subtle); color: var(--color-ws-reglow); }
+.m-shell .m-menu-ws[data-ws="amura"] { border-color: var(--color-ws-amura); background: var(--color-ws-amura-subtle); color: var(--color-ws-amura); }
+.m-shell .m-menu-ws[data-ws="reglow"] { border-color: var(--color-ws-reglow); background: var(--color-ws-reglow-subtle); color: var(--color-ws-reglow); }
 /* Mode gelap: hijau dan oranye workspace di atas latar gelapnya hanya 3:1, jadi teksnya memakai versi muda (>= 9:1). */
-html.dark .m-shell [data-ws="amura"] { color: #86EFAC; }
-html.dark .m-shell [data-ws="reglow"] { color: #FDBA74; }
+html.dark .m-shell .m-menu-ws[data-ws="amura"] { color: #86EFAC; }
+html.dark .m-shell .m-menu-ws[data-ws="reglow"] { color: #FDBA74; }
 .m-shell :is(a, button, input, select, [tabindex]):focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }

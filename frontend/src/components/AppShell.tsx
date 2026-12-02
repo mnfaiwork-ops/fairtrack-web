@@ -3,8 +3,8 @@ import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'reac
 import {
   BarChart2, Upload, Users, ShieldAlert, PieChart, TrendingUp, MessageSquareMore, MessagesSquare,
   FileText, Settings, Sun, Moon, LogOut, Send, Contact, Search, PanelLeftClose, PanelLeftOpen,
-  Repeat, UserCog, CalendarCheck, AlertTriangle, Gauge, Repeat2, Filter, Map, Gem, Activity, LineChart, Package,
-  GitCompareArrows, ListChecks, FileCheck2,
+  UserCog, CalendarCheck, AlertTriangle, Gauge, Repeat2, Filter, Map, Gem, Activity, LineChart, Package,
+  GitCompareArrows, ListChecks, FileCheck2, ChevronDown,
 } from 'lucide-react'
 import { clearSession, getConfig, getCurrentUser } from '../lib/db'
 import { api, qs } from '../web/api'
@@ -55,16 +55,12 @@ const ROLE_LABELS: Record<string, string> = { owner: 'Owner', admin: 'Admin' }
 const BRAND_LABELS: Record<string, string> = { amura: 'Amura', reglow: 'Reglow' }
 // Each workspace wears its own colour on the ribbon and the switcher, so an edit made in Amura
 // never looks like one made in Reglow.
-const WS_COLOR: Record<string, { solid: string, subtle: string }> = {
-  amura: { solid: 'var(--color-ws-amura)', subtle: 'var(--color-ws-amura-subtle)' },
-  reglow: { solid: 'var(--color-ws-reglow)', subtle: 'var(--color-ws-reglow-subtle)' },
+const WS_COLOR: Record<string, { solid: string, subtle: string, dot: string }> = {
+  amura: { solid: 'var(--color-ws-amura)', subtle: 'var(--color-ws-amura-subtle)', dot: 'var(--color-ws-amura-dot)' },
+  reglow: { solid: 'var(--color-ws-reglow)', subtle: 'var(--color-ws-reglow-subtle)', dot: 'var(--color-ws-reglow-dot)' },
 }
 
 const BRANDS: Brand[] = ['amura', 'reglow']
-const topIconBtn = {
-  width: 36, height: 36, borderRadius: 9, border: '1px solid var(--color-border)', background: 'transparent',
-  color: 'var(--color-text-secondary)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0,
-} as const
 
 interface NavItem {
   to: string
@@ -213,7 +209,6 @@ export default function AppShell({ onLogout, onSwitchWorkspace }: { onLogout: ()
   ]
 
   const pageTitle = PAGE_TITLES[location.pathname] ?? 'FairTrack Lead'
-  const ws = activeBrand ? WS_COLOR[activeBrand] : undefined
   const initials = displayName.split(' ').map(p => p[0]).slice(0, 2).join('').toUpperCase() || 'L'
 
   const brandLabel = BRAND_LABELS[activeBrand ?? ''] ?? 'Workspace'
@@ -281,10 +276,11 @@ export default function AppShell({ onLogout, onSwitchWorkspace }: { onLogout: ()
           aria-label={`Workspace ${brandLabel}, ganti workspace`}
           data-ws={activeBrand ?? undefined}
         >
-          <Repeat size={14} />{brandLabel}
+          <span className="m-ws-dot" aria-hidden="true" />
+          <span>{brandLabel}</span>
+          <ChevronDown size={14} aria-hidden="true" style={{ color: 'var(--color-text-secondary)' }} />
         </button>
       </header>
-      <div aria-hidden="true" className="m-ws-line" style={{ background: ws?.solid ?? 'var(--color-primary)' }} />
       <main className="m-main">
         {pageRoutes}
       </main>
@@ -295,14 +291,16 @@ export default function AppShell({ onLogout, onSwitchWorkspace }: { onLogout: ()
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', height: '100%', width: '100%' }}>
-      {/* Top bar (desain shell v2): workspace, pencarian Ctrl K, dan akun ada di satu baris, jadi
-          sidebar hanya berisi menu. */}
+      {/* Top bar (Clean Linear): hairline 1px, elevated pill switcher + live dot brand, ghost icon buttons. */}
       <header style={{
-        height: 52, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 16, padding: '0 12px 0 16px',
+        height: 56, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 14, padding: '0 16px',
         background: 'var(--color-surface)', borderBottom: '1px solid var(--color-border)',
       }}>
         <FairTrackLogo size={26} showText appLabel="Lead" />
-        <div role="group" aria-label="Workspace" style={{ display: 'flex', gap: 2, padding: 2, background: 'var(--color-surface-alt)', border: '1px solid var(--color-border)', borderRadius: 10, flexShrink: 0 }}>
+        <div aria-hidden="true" style={{ width: 1, height: 20, background: 'var(--color-border)', flexShrink: 0 }} />
+        <div role="group" aria-label="Workspace" style={{
+          display: 'flex', gap: 2, padding: 3, background: 'var(--color-surface-alt)', borderRadius: 10, flexShrink: 0,
+        }}>
           {BRANDS.map(b => {
             const on = activeBrand === b
             return (
@@ -313,42 +311,53 @@ export default function AppShell({ onLogout, onSwitchWorkspace }: { onLogout: ()
                 onClick={() => { if (!on) void setActiveBrand(b) }}
                 title={on ? `Workspace aktif: ${BRAND_LABELS[b]}` : `Pindah ke ${BRAND_LABELS[b]}`}
                 style={{
-                  height: 32, padding: '0 14px', border: 'none', borderRadius: 8, cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, fontWeight: 600,
-                  background: on ? WS_COLOR[b].subtle : 'transparent',
+                  height: 30, padding: '0 12px', border: 'none', borderRadius: 7, cursor: 'pointer', fontFamily: 'inherit',
+                  fontSize: 13, fontWeight: on ? 600 : 500, display: 'flex', alignItems: 'center', gap: 6,
+                  background: on ? 'var(--color-surface)' : 'transparent',
                   color: on ? 'var(--color-text-primary)' : 'var(--color-text-secondary)',
-                  boxShadow: on ? `0 0 0 1px ${WS_COLOR[b].solid}` : 'none',
+                  boxShadow: on ? '0 1px 3px rgba(15, 23, 42, 0.08), 0 1px 1px rgba(15, 23, 42, 0.04)' : 'none',
+                  transition: 'background 0.12s ease, color 0.12s ease, box-shadow 0.12s ease',
                 }}
-              >{BRAND_LABELS[b]}</button>
+              >
+                <span aria-hidden="true" style={{
+                  width: on ? 7 : 6, height: on ? 7 : 6, borderRadius: '50%', flexShrink: 0,
+                  background: on ? WS_COLOR[b].dot : 'var(--color-border-strong)',
+                }} />
+                <span>{BRAND_LABELS[b]}</span>
+              </button>
             )
           })}
         </div>
         <button
           type="button"
+          className="ft-search-btn"
           onClick={() => setPaletteOpen(true)}
           aria-label="Cari halaman atau perintah (Ctrl K)"
           style={{
-            flex: '1 1 auto', maxWidth: 460, margin: '0 auto', height: 34, display: 'flex', alignItems: 'center', gap: 8, padding: '0 10px',
-            border: '1px solid var(--color-border)', borderRadius: 10, background: 'var(--color-bg)', color: 'var(--color-text-secondary)',
+            flex: '1 1 auto', maxWidth: 420, margin: '0 auto', height: 36, display: 'flex', alignItems: 'center', gap: 8, padding: '0 8px 0 12px',
+            border: '1px solid var(--color-border)', borderRadius: 10, background: 'var(--color-bg)', color: 'var(--color-text-muted)',
             cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, minWidth: 0,
           }}
         >
           <Search size={14} aria-hidden="true" style={{ flexShrink: 0 }} />
-          <span style={{ flex: 1, textAlign: 'left', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Cari halaman atau perintah</span>
-          <kbd style={{ fontFamily: 'inherit', fontSize: 11, padding: '1px 6px', border: '1px solid var(--color-border)', borderRadius: 7, background: 'var(--color-surface)' }}>Ctrl K</kbd>
+          <span style={{ flex: 1, textAlign: 'left', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Cari halaman atau perintah...</span>
+          <kbd style={{ fontFamily: 'inherit', fontSize: 11, fontWeight: 500, padding: '2px 7px', border: '1px solid var(--color-border)', borderRadius: 6, background: 'var(--color-surface)', color: 'var(--color-text-secondary)' }}>Ctrl K</kbd>
         </button>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-          <button type="button" onClick={() => setDark(d => !d)} aria-label={dark ? 'Pakai tema terang' : 'Pakai tema gelap'} title={dark ? 'Tema terang' : 'Tema gelap'} style={topIconBtn}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+          <button type="button" className="ft-ghost-btn" onClick={() => setDark(d => !d)} aria-label={dark ? 'Pakai tema terang' : 'Pakai tema gelap'} title={dark ? 'Tema terang' : 'Tema gelap'}>
             {dark ? <Sun size={16} /> : <Moon size={16} />}
           </button>
-          <span title={displayName} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '0 6px', maxWidth: 200 }}>
-            <span aria-hidden="true" style={{ width: 30, height: 30, borderRadius: '50%', background: 'var(--color-primary-subtle)', color: 'var(--color-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700, flexShrink: 0 }}>{initials}</span>
+          <div aria-hidden="true" style={{ width: 1, height: 20, background: 'var(--color-border)', flexShrink: 0 }} />
+          <span title={displayName} style={{
+            height: 34, display: 'flex', alignItems: 'center', gap: 8, padding: '0 12px 0 4px', maxWidth: 200,
+            borderRadius: 999, background: 'var(--color-bg)', border: '1px solid var(--color-border)',
+          }}>
+            <span aria-hidden="true" style={{ width: 26, height: 26, borderRadius: '50%', background: 'var(--color-primary-subtle)', color: 'var(--color-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, flexShrink: 0 }}>{initials}</span>
             <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{displayName}</span>
           </span>
-          <button type="button" onClick={handleLogout} aria-label="Keluar" title="Keluar" style={topIconBtn}><LogOut size={16} /></button>
+          <button type="button" className="ft-ghost-btn" onClick={handleLogout} aria-label="Keluar" title="Keluar"><LogOut size={16} /></button>
         </div>
       </header>
-      {/* Garis warna workspace: edit di Amura tidak pernah terlihat seperti edit di Reglow. */}
-      <div aria-hidden="true" style={{ height: 3, flexShrink: 0, background: ws?.solid ?? 'var(--color-primary)' }} />
 
       <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
         <aside style={{
@@ -434,10 +443,7 @@ export default function AppShell({ onLogout, onSwitchWorkspace }: { onLogout: ()
           )}
           <div style={{ flex: 1, overflow: 'auto' }}>
             <div style={{ maxWidth: 1400, margin: '0 auto', padding: '20px 24px 32px' }}>
-              {/* Dashboard menulis judulnya sendiri (brand + periode); halaman lain memakai judul ini. */}
-              {location.pathname !== '/dashboard' && location.pathname !== '/' && (
-                <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--color-text-primary)', margin: '0 0 20px', letterSpacing: '-0.01em', lineHeight: 1.1 }}>{pageTitle}</h1>
-              )}
+              <h1 style={{ fontSize: 22, fontWeight: 700, color: 'var(--color-text-primary)', margin: '0 0 20px', letterSpacing: '-0.01em', lineHeight: 1.1 }}>{pageTitle}</h1>
               {pageRoutes}
             </div>
           </div>

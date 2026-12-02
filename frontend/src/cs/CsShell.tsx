@@ -222,11 +222,11 @@ export default function CsShell({ onLogout }: { onLogout: () => void, onSwitchWo
         <h1 className="m-title">{pageTitle}</h1>
         {activeBrand && (
           <div className="m-ws-chip m-ws-chip--static" data-ws={activeBrand}>
-            {brandLabel}
+            <span className="m-ws-dot" aria-hidden="true" />
+            <span>{brandLabel}</span>
           </div>
         )}
       </header>
-      <div aria-hidden="true" className="m-ws-line" style={{ background: ws?.solid ?? 'var(--color-primary)' }} />
       <main className="m-main">
         {pageRoutes}
       </main>
