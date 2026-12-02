@@ -29,12 +29,13 @@ import { csTargetRows, remainingBusinessDays, type CsTargetRow } from '../lib/ta
 import RevenueTrendChart from '../components/RevenueTrendChart'
 import { Skeleton } from '../components/Skeleton'
 import CardTable from '../components/mobile/CardTable'
+import DatePicker from '../components/DatePicker'
 
 // The purchase must land within this many days after a blast to count as Everpro-attributed
 // revenue in ROAS — confirmed business rule, not a technical default.
 const ROAS_WINDOW_DAYS = 14
 
-type PeriodPreset = 'month' | 'last-month' | '30d'
+type PeriodPreset = 'month' | 'last-month' | '30d' | 'custom'
 
 // Local calendar date as YYYY-MM-DD. NOT `.toISOString().slice(0, 10)` — that serializes in UTC,
 // which silently shifts the date backward by a day in any positive-offset timezone (e.g. WIB,
@@ -54,9 +55,14 @@ function todayWithCutoff(cutoffHour: number): string {
   return toLocalDateString(d)
 }
 
-function resolvePeriod(preset: PeriodPreset): { from: string, to: string, label: string } {
+function resolvePeriod(preset: PeriodPreset, customFrom?: string, customTo?: string): { from: string, to: string, label: string } {
   const now = new Date()
   const today = toLocalDateString(now)
+  if (preset === 'custom' && customFrom && customTo) {
+    const from = customFrom <= customTo ? customFrom : customTo
+    const to = customFrom <= customTo ? customTo : customFrom
+    return { from, to, label: 'Custom' }
+  }
   if (preset === 'last-month') {
     const from = toLocalDateString(new Date(now.getFullYear(), now.getMonth() - 1, 1))
     const to = toLocalDateString(new Date(now.getFullYear(), now.getMonth(), 0))
@@ -103,10 +109,11 @@ function clampToClosedDays(period: { from: string, to: string, label: string }):
   return { ...period, to: to < period.from ? period.from : to }
 }
 
-const PERIOD_OPTIONS: { value: PeriodPreset, label: string }[] = [
+const PERIOD_OPTIONS: { value: PeriodPreset, label: string, shortLabel?: string }[] = [
   { value: 'month', label: 'Bulan Ini' },
   { value: 'last-month', label: 'Bulan Lalu' },
-  { value: '30d', label: '30 Hari Terakhir' },
+  { value: '30d', label: '30 Hari Terakhir', shortLabel: '30 Hari' },
+  { value: 'custom', label: 'Custom' },
 ]
 
 function formatRupiah(n: number): string {
@@ -179,6 +186,9 @@ export default function Dashboard() {
   const [segmentsByCs, setSegmentsByCs] = useState<Record<string, SegmentBreakdownRow[]>>({})
   const [loadingCs, setLoadingCs] = useState<string | null>(null)
   const [periodPreset, setPeriodPreset] = useState<PeriodPreset>('month')
+  const initialMonth = useMemo(() => resolvePeriod('month'), [])
+  const [customFrom, setCustomFrom] = useState(initialMonth.from)
+  const [customTo, setCustomTo] = useState(initialMonth.to)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
   // null until read from Pengaturan: the revenue queries wait for it rather than flash the other basis.
@@ -213,7 +223,26 @@ export default function Dashboard() {
     })()
     return () => { cancelled = true }
   }, [brand, cltvVersion])
-  const period = useMemo(() => resolvePeriod(periodPreset), [periodPreset])
+  const period = useMemo(
+    () => resolvePeriod(periodPreset, customFrom, customTo),
+    [periodPreset, customFrom, customTo],
+  )
+  function selectPreset(next: PeriodPreset) {
+    if (next === 'custom' && periodPreset !== 'custom') {
+      // Mulai dari rentang aktif saat ini supaya pemilihan tanggal langsung terisi wajar.
+      setCustomFrom(period.from)
+      setCustomTo(period.to)
+    }
+    setPeriodPreset(next)
+  }
+  function handleCustomFrom(next: string) {
+    setCustomFrom(next)
+    if (next > customTo) setCustomTo(next)
+  }
+  function handleCustomTo(next: string) {
+    setCustomTo(next)
+    if (next < customFrom) setCustomFrom(next)
+  }
   // Revenue, the CS bars and ROAS stop at the last closed day; Perlu Perhatian keeps today.
   const revenuePeriod = useMemo(() => clampToClosedDays(period), [period])
   const prevPeriod = useMemo(() => resolvePreviousPeriod(revenuePeriod.from, revenuePeriod.to), [revenuePeriod.from, revenuePeriod.to])
@@ -308,8 +337,8 @@ export default function Dashboard() {
   }, [brand, gmvBasis, period.from, period.to, revenuePeriod.from, revenuePeriod.to, prevPeriod.from, prevPeriod.to, reloadKey])
 
   // Targets are per calendar month, so only a period that IS one month gets one. "30 hari
-  // terakhir" straddles two months and has no target to read against.
-  const targetMonth = periodPreset === '30d' ? null : monthOf(revenuePeriod.from)
+  // terakhir" and custom ranges can straddle months and have no monthly target to read against.
+  const targetMonth = periodPreset === '30d' || periodPreset === 'custom' ? null : monthOf(revenuePeriod.from)
   useEffect(() => {
     if (!targetMonth) { setTarget(null); return }
     let cancelled = false
@@ -463,28 +492,47 @@ export default function Dashboard() {
           <div style={{ flex: '1 1 320px', minWidth: 0 }}>
             <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: '-0.01em', lineHeight: 1.1, color: 'var(--color-text-primary)' }}>Dashboard {brandName}</h1>
             <p style={{ margin: '6px 0 0', fontSize: 13, color: 'var(--color-text-secondary)' }}>
-              {period.label}, {rangeLabel(revenuePeriod.from, revenuePeriod.to)}.{periodPreset !== 'last-month' ? ' Hari ini baru masuk setelah jam 14:00.' : ''}
+              {period.label}, {rangeLabel(revenuePeriod.from, revenuePeriod.to)}.{period.to >= toLocalDateString(new Date()) ? ' Hari ini baru masuk setelah jam 14:00.' : ''}
               {updatedAt ? ` Diperbarui pukul ${formatTime(updatedAt)}.` : ''}
             </p>
           </div>
-          <div role="group" aria-label="Periode" style={{ display: 'flex', gap: 2, padding: 2, background: 'var(--color-surface-alt)', border: '1px solid var(--color-border)', borderRadius: 11 }}>
-            {PERIOD_OPTIONS.map(opt => {
-              const on = periodPreset === opt.value
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => setPeriodPreset(opt.value)}
-                  style={{
-                    height: 32, padding: '0 14px', border: 'none', borderRadius: 9, cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, fontWeight: 600,
-                    background: on ? 'var(--color-surface)' : 'transparent',
-                    color: on ? 'var(--color-text-primary)' : 'var(--color-text-secondary)',
-                    boxShadow: on ? '0 0 0 1px var(--color-border)' : 'none',
-                  }}
-                >{opt.label}</button>
-              )
-            })}
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+            <div role="group" aria-label="Periode" style={{ display: 'flex', gap: 2, padding: 2, background: 'var(--color-surface-alt)', border: '1px solid var(--color-border)', borderRadius: 11 }}>
+              {PERIOD_OPTIONS.map(opt => {
+                const on = periodPreset === opt.value
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => selectPreset(opt.value)}
+                    style={{
+                      height: 32, padding: '0 14px', border: 'none', borderRadius: 9, cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, fontWeight: 600,
+                      background: on ? 'var(--color-surface)' : 'transparent',
+                      color: on ? 'var(--color-text-primary)' : 'var(--color-text-secondary)',
+                      boxShadow: on ? '0 0 0 1px var(--color-border)' : 'none',
+                    }}
+                  >{opt.label}</button>
+                )
+              })}
+            </div>
+            {periodPreset === 'custom' && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <DatePicker
+                  value={customFrom}
+                  onChange={handleCustomFrom}
+                  placeholder="Dari"
+                  style={{ width: 138, height: 36, padding: '0 10px', fontSize: 13, borderRadius: 10 }}
+                />
+                <span style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>–</span>
+                <DatePicker
+                  value={customTo}
+                  onChange={handleCustomTo}
+                  placeholder="Sampai"
+                  style={{ width: 138, height: 36, padding: '0 10px', fontSize: 13, borderRadius: 10 }}
+                />
+              </div>
+            )}
           </div>
         </div>
 
@@ -739,24 +787,46 @@ export default function Dashboard() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexDirection: narrow ? 'column' : 'row', gap: narrow ? 8 : 0 }}>
-        <div style={narrow
-          ? { display: 'grid', gridTemplateColumns: `repeat(${PERIOD_OPTIONS.length}, minmax(0, 1fr))`, gap: 4, padding: 4, background: 'var(--color-surface-alt)', borderRadius: 12, width: '100%', boxSizing: 'border-box' }
-          : { display: 'flex', gap: 4, padding: 3, background: 'var(--color-surface-alt)', borderRadius: 9 }}>
-          {PERIOD_OPTIONS.map(opt => (
-            <button
-              key={opt.value}
-              onClick={() => setPeriodPreset(opt.value)}
-              style={{
-                border: 'none', borderRadius: narrow ? 9 : 7, padding: narrow ? '0 6px' : '5px 12px', minHeight: narrow ? 40 : undefined, fontSize: narrow ? 13 : 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap',
-                background: periodPreset === opt.value ? 'var(--color-surface)' : 'transparent',
-                color: periodPreset === opt.value ? 'var(--color-text-primary)' : 'var(--color-text-secondary)',
-                boxShadow: periodPreset === opt.value ? 'var(--shadow-sm)' : 'none',
-              }}
-            >{opt.label}</button>
-          ))}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: narrow ? 'stretch' : 'center', flexDirection: narrow ? 'column' : 'row', gap: narrow ? 8 : 12 }}>
+        <div style={{ display: 'flex', flexDirection: narrow ? 'column' : 'row', alignItems: narrow ? 'stretch' : 'center', gap: 8, flexWrap: 'wrap' }}>
+          <div style={narrow
+            ? { display: 'grid', gridTemplateColumns: `repeat(${PERIOD_OPTIONS.length}, minmax(0, 1fr))`, gap: 4, padding: 4, background: 'var(--color-surface-alt)', borderRadius: 12, width: '100%', boxSizing: 'border-box' }
+            : { display: 'flex', gap: 4, padding: 3, background: 'var(--color-surface-alt)', borderRadius: 9 }}>
+            {PERIOD_OPTIONS.map(opt => (
+              <button
+                key={opt.value}
+                onClick={() => selectPreset(opt.value)}
+                style={{
+                  border: 'none', borderRadius: narrow ? 9 : 7, padding: narrow ? '0 4px' : '5px 12px', minHeight: narrow ? 40 : undefined, fontSize: narrow ? 12 : 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap',
+                  background: periodPreset === opt.value ? 'var(--color-surface)' : 'transparent',
+                  color: periodPreset === opt.value ? 'var(--color-text-primary)' : 'var(--color-text-secondary)',
+                  boxShadow: periodPreset === opt.value ? 'var(--shadow-sm)' : 'none',
+                }}
+              >{narrow ? (opt.shortLabel ?? opt.label) : opt.label}</button>
+            ))}
+          </div>
+          {periodPreset === 'custom' && (
+            <div style={{
+              display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) auto minmax(0, 1fr)',
+              alignItems: 'center', gap: 8, width: narrow ? '100%' : 'auto',
+            }}>
+              <DatePicker
+                value={customFrom}
+                onChange={handleCustomFrom}
+                placeholder="Dari"
+                style={{ width: narrow ? '100%' : 138, height: narrow ? 40 : 32, padding: '0 10px', fontSize: 13, borderRadius: 9 }}
+              />
+              <span style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>–</span>
+              <DatePicker
+                value={customTo}
+                onChange={handleCustomTo}
+                placeholder="Sampai"
+                style={{ width: narrow ? '100%' : 138, height: narrow ? 40 : 32, padding: '0 10px', fontSize: 13, borderRadius: 9 }}
+              />
+            </div>
+          )}
         </div>
-        <span style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>
+        <span style={{ fontSize: 11, color: 'var(--color-text-muted)', textAlign: narrow ? 'center' : undefined }}>
           {updatedAt ? `Diperbarui pukul ${formatTime(updatedAt)}` : <Skeleton style={{ width: 110, height: 11, display: 'inline-block' }} />}
         </span>
       </div>
