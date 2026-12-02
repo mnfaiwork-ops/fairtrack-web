@@ -4,7 +4,7 @@ import {
   BarChart2, Upload, Users, ShieldAlert, PieChart, TrendingUp, MessageSquareMore, MessagesSquare,
   FileText, Settings, Sun, Moon, LogOut, Send, Contact, Search, PanelLeftClose, PanelLeftOpen,
   Repeat, UserCog, CalendarCheck, AlertTriangle, Gauge, Repeat2, Filter, Map, Gem, Activity, LineChart, Package,
-  GitCompareArrows, ListChecks,
+  GitCompareArrows, ListChecks, FileCheck2,
 } from 'lucide-react'
 import { clearSession, getConfig, getCurrentUser } from '../lib/db'
 import { api, qs } from '../web/api'
@@ -34,6 +34,7 @@ import FollowUpBulanan from '../pages/FollowUpBulanan'
 import BuyingPattern from '../pages/BuyingPattern'
 import KonversiRepeat from '../pages/KonversiRepeat'
 import Cltv from '../pages/Cltv'
+import Pengajuan from '../pages/Pengajuan'
 import Pengaturan from '../pages/Pengaturan'
 import Unassigned from '../pages/Unassigned'
 import { FairTrackLogo } from './FairTrackLogo'
@@ -95,6 +96,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/buying-pattern': 'Buying Pattern',
   '/konversi-repeat': 'Konversi Repeat',
   '/cltv': 'CLTV',
+  '/pengajuan': 'Pengajuan',
   '/pengaturan': 'Pengaturan',
   '/unassigned': 'Belum Ter-assign',
   '/kpi-watch': 'KPI Watch',
@@ -108,6 +110,7 @@ export default function AppShell({ onLogout, onSwitchWorkspace }: { onLogout: ()
   const [duplicateCount, setDuplicateCount] = useState(0)
   const [unassignedCount, setUnassignedCount] = useState(0)
   const [returnAlertCount, setReturnAlertCount] = useState(0)
+  const [pendingPengajuanCount, setPendingPengajuanCount] = useState(0)
   const location = useLocation()
   const navigate = useNavigate()
   const activeBrand = useSyncExternalStore(subscribeActiveBrand, getActiveBrand)
@@ -120,12 +123,13 @@ export default function AppShell({ onLogout, onSwitchWorkspace }: { onLogout: ()
       setDisplayName(session ?? 'Lead')
       // Web: tiga badge dihitung server dengan query yang sama (getActiveCount,
       // getReturnAlertCount, customer tanpa brand).
-      const counts = await api.get<{ duplicates: number, return_alerts: number, unassigned: number }>(
+      const counts = await api.get<{ duplicates: number, return_alerts: number, unassigned: number, pending_pengajuan?: number }>(
         `/lead/shell-counts${qs({ brand: activeBrand })}`
       )
       setDuplicateCount(counts.duplicates)
       setReturnAlertCount(counts.return_alerts)
       setUnassignedCount(counts.unassigned)
+      setPendingPengajuanCount(counts.pending_pengajuan ?? 0)
     })()
   }, [location.pathname, activeBrand])
 
@@ -156,6 +160,7 @@ export default function AppShell({ onLogout, onSwitchWorkspace }: { onLogout: ()
       { to: '/monitor-cs', label: 'Monitor CS', icon: Users },
       { to: '/follow-up-bulanan', label: 'Follow Up Bulanan', icon: CalendarCheck },
       { to: '/return-alert', label: 'Return Alert', icon: AlertTriangle, badge: returnAlertCount },
+      { to: '/pengajuan', label: 'Pengajuan', icon: FileCheck2, badge: pendingPengajuanCount },
       { to: '/buying-pattern', label: 'Buying Pattern', icon: Repeat2 },
       { to: '/konversi-repeat', label: 'Konversi Repeat', icon: Filter },
       { to: '/cltv', label: 'CLTV', icon: Gem },
@@ -241,6 +246,7 @@ export default function AppShell({ onLogout, onSwitchWorkspace }: { onLogout: ()
       <Route path="/buying-pattern" element={<BuyingPattern />} />
       <Route path="/konversi-repeat" element={<KonversiRepeat />} />
       <Route path="/cltv" element={<Cltv />} />
+      <Route path="/pengajuan" element={<Pengajuan />} />
       <Route path="/pelanggan" element={<Pelanggan />} />
       <Route path="/geo-location" element={<GeoLocation />} />
       <Route path="/blast-list-builder" element={<BlastListBuilder />} />

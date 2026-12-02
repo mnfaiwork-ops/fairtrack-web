@@ -18,6 +18,7 @@ use App\Http\Controllers\LeadSettingsController;
 use App\Http\Controllers\LeadShellController;
 use App\Http\Controllers\LeadWriteController;
 use App\Http\Controllers\OwnerTokenController;
+use App\Http\Controllers\PengajuanController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\PreferenceController;
 use App\Http\Controllers\ReturnAlertController;
@@ -46,6 +47,7 @@ Route::pattern('import', '[0-9]+');
 Route::pattern('segment', '[0-9]+');
 Route::pattern('todoCustomer', '[0-9]+');
 Route::pattern('token', '[0-9]+');
+Route::pattern('pengajuan', '[0-9]+');
 
 Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:login');
 
@@ -154,6 +156,12 @@ Route::middleware(['role:cs', 'password.changed', 'brand.scope'])->group(functio
     Route::get('/image-presets', [CsToolsController::class, 'presets']);
     Route::post('/image-presets', [CsToolsController::class, 'storePreset']);
     Route::delete('/image-presets/{preset}', [CsToolsController::class, 'destroyPreset'])->whereNumber('preset');
+
+    Route::get('/cs/pengajuan', [PengajuanController::class, 'csIndex']);
+    Route::get('/cs/pengajuan/customers', [PengajuanController::class, 'csCustomers']);
+    Route::get('/cs/pengajuan/customers/{customer}/orders', [PengajuanController::class, 'csCustomerOrders']);
+    Route::post('/cs/pengajuan', [PengajuanController::class, 'csStore']);
+    Route::delete('/cs/pengajuan/{pengajuan}', [PengajuanController::class, 'csDestroy']);
 });
 
 Route::middleware(['role:admin', 'password.changed'])->group(function () {
@@ -189,6 +197,8 @@ Route::middleware(['role:admin', 'password.changed'])->group(function () {
     Route::post('/lead/unassigned/backfill', [LeadSettingsController::class, 'unassignedBackfill']);
     Route::post('/lead/derived/run', [LeadSettingsController::class, 'derivedRun']);
     Route::get('/lead/derived/status', [LeadSettingsController::class, 'derivedStatus']);
+    Route::get('/lead/pengajuan', [PengajuanController::class, 'leadIndex']);
+    Route::post('/lead/pengajuan/{pengajuan}/review', [PengajuanController::class, 'leadReview']);
     Route::get('/config/{key}', [ConfigController::class, 'show']);
     Route::put('/config/{key}', [ConfigController::class, 'update']);
 });

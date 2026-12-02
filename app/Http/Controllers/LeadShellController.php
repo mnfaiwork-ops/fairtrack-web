@@ -46,10 +46,16 @@ class LeadShellController extends Controller
             ->when($brand, fn ($q) => $q->where('o.brand', $brand))
             ->count();
 
+        $pendingPengajuan = DB::table('pengajuans')
+            ->where('status', 'pending')
+            ->when($brand, fn ($q) => $q->where('brand', $brand))
+            ->count();
+
         return response()->json([
             'duplicates' => $duplicates,
             'return_alerts' => $returnAlerts,
             'unassigned' => DB::table('customers')->whereNull('brand')->count(),
+            'pending_pengajuan' => $pendingPengajuan,
         ]);
     }
 }
