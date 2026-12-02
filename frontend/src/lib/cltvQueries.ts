@@ -260,7 +260,7 @@ export function qualityByGroupSql(dim: QualityDimension): string {
     COUNT(cltv_3m) AS n3, AVG(cltv_3m) AS cltv_3m,
     COUNT(cltv_6m) AS n6, AVG(cltv_6m) AS cltv_6m,
     COUNT(cltv_12m) AS n12, AVG(cltv_12m) AS cltv_12m,
-    AVG(CASE WHEN cltv_3m IS NOT NULL THEN (purchases_3m >= 2) END) AS repeat_3m,
+    AVG(CASE WHEN cltv_3m IS NOT NULL THEN (CASE WHEN purchases_3m >= 2 THEN 1.0 ELSE 0.0 END) END) AS repeat_3m,
     SUM(cltv_to_date) / NULLIF(SUM(purchase_count), 0) AS aov
   FROM customer_cltv
   WHERE brand = $1 AND is_pre_data = 0

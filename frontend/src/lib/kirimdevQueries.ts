@@ -75,9 +75,9 @@ export async function getKirimdevSummary(f: KirimdevFilters): Promise<KirimdevSu
   const params: unknown[] = []
   const [row] = await getDB().select<KirimdevSummary[]>(
     `SELECT COUNT(*) AS total,
-       COALESCE(SUM(m.status IN ${DELIVERED_OR_BETTER}),0) AS terkirim,
-       COALESCE(SUM(m.status = 'failed'),0) AS gagal,
-       COALESCE(SUM(m.customer_id IS NOT NULL),0) AS cocok
+       COALESCE(SUM(CASE WHEN m.status IN ${DELIVERED_OR_BETTER} THEN 1 ELSE 0 END),0) AS terkirim,
+       COALESCE(SUM(CASE WHEN m.status = 'failed' THEN 1 ELSE 0 END),0) AS gagal,
+       COALESCE(SUM(CASE WHEN m.customer_id IS NOT NULL THEN 1 ELSE 0 END),0) AS cocok
      FROM kirimdev_blasts m ${blastWhere(f, params)}`,
     params
   )
@@ -107,9 +107,9 @@ export async function getKirimdevCampaigns(f: KirimdevFilters): Promise<Kirimdev
        (SELECT t.category FROM kirimdev_templates t WHERE t.phone_number_id = m.phone_number_id AND t.name = m.template_name LIMIT 1) AS category,
        MIN(date(${WIB()})) AS send_date,
        COUNT(*) AS total,
-       SUM(m.status = 'read') AS read, SUM(m.status = 'delivered') AS delivered,
-       SUM(m.status = 'sent') AS sent, SUM(m.status = 'failed') AS failed,
-       SUM(m.customer_id IS NOT NULL) AS matched
+       SUM(CASE WHEN m.status = 'read' THEN 1 ELSE 0 END) AS read, SUM(CASE WHEN m.status = 'delivered' THEN 1 ELSE 0 END) AS delivered,
+       SUM(CASE WHEN m.status = 'sent' THEN 1 ELSE 0 END) AS sent, SUM(CASE WHEN m.status = 'failed' THEN 1 ELSE 0 END) AS failed,
+       SUM(CASE WHEN m.customer_id IS NOT NULL THEN 1 ELSE 0 END) AS matched
      FROM kirimdev_blasts m JOIN kirimdev_accounts a ON a.phone_number_id = m.phone_number_id
      ${blastWhere(f, params)}
      GROUP BY m.campaign_key, m.source, m.campaign, a.cs_name, m.template_name, m.phone_number_id
@@ -124,8 +124,8 @@ export async function getKirimdevReadByCs(f: KirimdevFilters): Promise<KirimdevR
   const params: unknown[] = []
   return getDB().select<KirimdevReadByCsRow[]>(
     `SELECT a.cs_name AS cs, COUNT(*) AS total,
-       SUM(m.status = 'read') AS read, SUM(m.status = 'delivered') AS delivered,
-       SUM(m.status = 'sent') AS sent, SUM(m.status = 'failed') AS failed
+       SUM(CASE WHEN m.status = 'read' THEN 1 ELSE 0 END) AS read, SUM(CASE WHEN m.status = 'delivered' THEN 1 ELSE 0 END) AS delivered,
+       SUM(CASE WHEN m.status = 'sent' THEN 1 ELSE 0 END) AS sent, SUM(CASE WHEN m.status = 'failed' THEN 1 ELSE 0 END) AS failed
      FROM kirimdev_blasts m JOIN kirimdev_accounts a ON a.phone_number_id = m.phone_number_id
      ${blastWhere(f, params, false)}
      GROUP BY m.phone_number_id, a.cs_name
