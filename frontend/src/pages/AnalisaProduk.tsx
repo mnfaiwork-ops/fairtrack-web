@@ -1,9 +1,10 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
-import { AlertTriangle, Trophy } from 'lucide-react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { AlertTriangle, CheckCircle2, Trophy } from 'lucide-react'
 import {
   getTopPerforming, getFastMoving, getSlowMoving, getProductBySegment, getProductByCs,
+  getProductRepeatHealth, HEALTHY_REPEAT_THRESHOLD,
   type ProductRow, type FastMovingRow, type SlowMovingRow, type ProductSegmentMatrix,
-  type ProductFilters, type TeamScope, type OrderStatusScope,
+  type ProductRepeatHealthRow, type ProductFilters, type TeamScope, type OrderStatusScope,
 } from '../lib/analisisProdukQueries'
 import { cutoffMonthWindow, cutoffWindowLabel, type CutoffWindow } from '../lib/monthRange'
 import { getDB } from '../lib/db'
@@ -12,6 +13,7 @@ import Select from '../components/Select'
 import { SkeletonTableRows } from '../components/Skeleton'
 import { cardStyle } from '../lib/styles'
 import CardTable from '../components/mobile/CardTable'
+import ProductRepeatHealthChart from '../components/ProductRepeatHealthChart'
 
 const SEGMENT_META: Record<string, { label: string, color: string }> = {
   new_customer: { label: 'New', color: '#8B5CF6' },
@@ -28,7 +30,7 @@ function rupiah(n: number): string {
   return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n)
 }
 
-const TABS = ['Top Performing', 'Fast Moving', 'Slow Moving', 'Per Segmen', 'Per CS'] as const
+const TABS = ['Top Performing', 'Fast Moving', 'Slow Moving', 'Repeat Health', 'Per Segmen', 'Per CS'] as const
 
 const TEAM_OPTIONS: { value: TeamScope, label: string }[] = [
   { value: 'retention', label: 'Tim Retention' },
@@ -61,10 +63,14 @@ export default function AnalisaProduk() {
   const [team, setTeam] = useState<TeamScope>('retention')
   const [status, setStatus] = useState<OrderStatusScope>('valid')
   const [threshold, setThreshold] = useState(30)
+  const [minBuyers, setMinBuyers] = useState(5)
+  const [healthFilter, setHealthFilter] = useState<'all' | 'healthy' | 'unhealthy'>('all')
+  const [healthSort, setHealthSort] = useState<'repeat_rate' | 'unique_buyers'>('repeat_rate')
 
   const [topPerforming, setTopPerforming] = useState<ProductRow[]>([])
   const [fastMoving, setFastMoving] = useState<FastMovingRow[]>([])
   const [slowMoving, setSlowMoving] = useState<SlowMovingRow[]>([])
+  const [repeatHealth, setRepeatHealth] = useState<ProductRepeatHealthRow[]>([])
   const [matrix, setMatrix] = useState<ProductSegmentMatrix>({})
   const [csNames, setCsNames] = useState<string[]>([])
   const [loading, setLoading] = useState(true)
@@ -91,11 +97,32 @@ export default function AnalisaProduk() {
       if (tab === 'Top Performing') setTopPerforming(await getTopPerforming(f))
       else if (tab === 'Fast Moving') setFastMoving(await getFastMoving(f))
       else if (tab === 'Slow Moving') setSlowMoving(await getSlowMoving(f, threshold))
+      else if (tab === 'Repeat Health') setRepeatHealth(await getProductRepeatHealth(f, minBuyers))
       else if (tab === 'Per Segmen') setMatrix(await getProductBySegment(f))
       else { const r = await getProductByCs(f); setMatrix(r.matrix); setCsNames(r.csNames) }
       setLoading(false)
     })()
-  }, [tab, brand, team, status, cs, periodDays, threshold])
+  }, [tab, brand, team, status, cs, periodDays, threshold, minBuyers])
+
+  const filteredRepeatHealth = useMemo(() => {
+    const list = repeatHealth.filter(r =>
+      healthFilter === 'all' ? true : healthFilter === 'healthy' ? r.is_healthy : !r.is_healthy
+    )
+    return [...list].sort((a, b) =>
+      healthSort === 'unique_buyers'
+        ? b.unique_buyers - a.unique_buyers || b.repeat_rate - a.repeat_rate
+        : b.repeat_rate - a.repeat_rate || b.unique_buyers - a.unique_buyers
+    )
+  }, [repeatHealth, healthFilter, healthSort])
+
+  const healthSummary = useMemo(() => {
+    const total = repeatHealth.length
+    const healthy = repeatHealth.filter(r => r.is_healthy).length
+    const avgRate = total > 0
+      ? Math.round((repeatHealth.reduce((s, r) => s + r.repeat_rate, 0) / total) * 10) / 10
+      : 0
+    return { total, healthy, unhealthy: total - healthy, avgRate }
+  }, [repeatHealth])
 
   const matrixSkus = Object.keys(matrix).sort((a, b) => {
     const totalA = Object.values(matrix[a]).reduce((s, v) => s + v, 0)
@@ -143,6 +170,26 @@ export default function AnalisaProduk() {
             <option value="90">Tidak terjual 90+ hari</option>
           </Select>
         )}
+        {tab === 'Repeat Health' && (
+          <>
+            <Select value={String(minBuyers)} onChange={v => setMinBuyers(Number(v))} style={{ width: 155 }}>
+              <option value="1">Min. 1 pembeli</option>
+              <option value="5">Min. 5 pembeli</option>
+              <option value="10">Min. 10 pembeli</option>
+              <option value="25">Min. 25 pembeli</option>
+              <option value="50">Min. 50 pembeli</option>
+            </Select>
+            <Select value={healthFilter} onChange={v => setHealthFilter(v as 'all' | 'healthy' | 'unhealthy')} style={{ width: 175 }}>
+              <option value="all">Semua Status</option>
+              <option value="healthy">Healthy (≥ {HEALTHY_REPEAT_THRESHOLD}%)</option>
+              <option value="unhealthy">Perlu Perhatian (&lt; {HEALTHY_REPEAT_THRESHOLD}%)</option>
+            </Select>
+            <Select value={healthSort} onChange={v => setHealthSort(v as 'repeat_rate' | 'unique_buyers')} style={{ width: 175 }}>
+              <option value="repeat_rate">Urut: Repeat Rate</option>
+              <option value="unique_buyers">Urut: Pembeli Terbanyak</option>
+            </Select>
+          </>
+        )}
       </div>
 
       {/* The FT-vs-SineTrack mismatch that prompted this filter was entirely this line: 'Sudah
@@ -165,11 +212,50 @@ export default function AnalisaProduk() {
         ))}
       </div>
 
+      {tab === 'Repeat Health' && !loading && (
+        <>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12 }}>
+            <div style={{ ...cardStyle, padding: '14px 16px' }}>
+              <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>SKU Dianalisis</div>
+              <div style={{ fontSize: 22, fontWeight: 700, marginTop: 4 }}>{healthSummary.total}</div>
+              <div style={{ fontSize: 11, color: 'var(--color-text-muted)', marginTop: 2 }}>Min. {minBuyers} pembeli unik</div>
+            </div>
+            <div style={{ ...cardStyle, padding: '14px 16px' }}>
+              <div style={{ fontSize: 11, fontWeight: 600, color: '#059669', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Healthy (≥ {HEALTHY_REPEAT_THRESHOLD}%)</div>
+              <div style={{ fontSize: 22, fontWeight: 700, color: '#059669', marginTop: 4 }}>{healthSummary.healthy}</div>
+              <div style={{ fontSize: 11, color: 'var(--color-text-muted)', marginTop: 2 }}>
+                {healthSummary.total > 0 ? `${Math.round((healthSummary.healthy / healthSummary.total) * 100)}% dari SKU` : '—'}
+              </div>
+            </div>
+            <div style={{ ...cardStyle, padding: '14px 16px' }}>
+              <div style={{ fontSize: 11, fontWeight: 600, color: '#D97706', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Perlu Perhatian (&lt; {HEALTHY_REPEAT_THRESHOLD}%)</div>
+              <div style={{ fontSize: 22, fontWeight: 700, color: '#D97706', marginTop: 4 }}>{healthSummary.unhealthy}</div>
+              <div style={{ fontSize: 11, color: 'var(--color-text-muted)', marginTop: 2 }}>Cenderung sekali beli</div>
+            </div>
+            <div style={{ ...cardStyle, padding: '14px 16px' }}>
+              <div style={{ fontSize: 11, fontWeight: 600, color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: '0.04em' }}>Rata-rata Repeat Rate</div>
+              <div style={{ fontSize: 22, fontWeight: 700, marginTop: 4 }}>{healthSummary.avgRate}%</div>
+              <div style={{ fontSize: 11, color: 'var(--color-text-muted)', marginTop: 2 }}>Target healthy ≥ {HEALTHY_REPEAT_THRESHOLD}%</div>
+            </div>
+          </div>
+
+          <div style={{ ...cardStyle, padding: 16 }}>
+            <div style={{ marginBottom: 12 }}>
+              <div style={{ fontSize: 14, fontWeight: 700 }}>Grafik Repeat Health per Produk (Top 15)</div>
+              <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 2 }}>
+                Persentase customer yang kembali melakukan pembelian setelah membeli produk ini. Garis hijau menandai ambang sehat {HEALTHY_REPEAT_THRESHOLD}%.
+              </div>
+            </div>
+            <ProductRepeatHealthChart rows={filteredRepeatHealth} max={15} />
+          </div>
+        </>
+      )}
+
       <div style={{ ...cardStyle, padding: 4 }}>
         {loading ? (
           <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
             <tbody>
-              <SkeletonTableRows cols={tab === 'Slow Moving' ? 4 : tab === 'Top Performing' || tab === 'Fast Moving' ? 5 : 1 + matrixCols.length} />
+              <SkeletonTableRows cols={tab === 'Slow Moving' ? 4 : tab === 'Top Performing' || tab === 'Fast Moving' ? 5 : tab === 'Repeat Health' ? 8 : 1 + matrixCols.length} />
             </tbody>
           </table></CardTable>
         ) : tab === 'Top Performing' ? (
@@ -244,6 +330,70 @@ export default function AnalisaProduk() {
                         {(p.days_since_sold ?? 0) > 30 && <AlertTriangle size={12} />}
                         {p.days_since_sold} hari
                       </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table></CardTable>
+          )
+        ) : tab === 'Repeat Health' ? (
+          filteredRepeatHealth.length === 0 ? <Empty text="Belum ada produk yang memenuhi filter Repeat Health." /> : (
+            <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+              <thead>
+                <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
+                  <th style={{ padding: '8px 10px', fontWeight: 600 }}>SKU</th>
+                  <th style={{ padding: '8px 10px', fontWeight: 600 }}>Status</th>
+                  <th style={{ padding: '8px 10px', fontWeight: 600 }}>Pembeli Unik</th>
+                  <th style={{ padding: '8px 10px', fontWeight: 600 }}>Repeat Buyers</th>
+                  <th style={{ padding: '8px 10px', fontWeight: 600 }}>Repeat Rate</th>
+                  <th style={{ padding: '8px 10px', fontWeight: 600 }}>Beli SKU Sama</th>
+                  <th style={{ padding: '8px 10px', fontWeight: 600 }}>Rata-rata Jeda</th>
+                  <th style={{ padding: '8px 10px', fontWeight: 600 }}>Produk Selanjutnya</th>
+                </tr>
+              </thead>
+              <tbody>
+                {filteredRepeatHealth.map(r => (
+                  <tr key={r.sku} style={{ borderTop: '1px solid var(--color-border)' }}>
+                    <td className="font-mono" style={{ padding: '10px', fontWeight: 600 }}>{r.sku}</td>
+                    <td style={{ padding: '10px' }}>
+                      {r.is_healthy ? (
+                        <span style={{
+                          display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 8px',
+                          borderRadius: 999, fontSize: 11, fontWeight: 700,
+                          background: 'rgba(16, 185, 129, 0.14)', color: '#059669',
+                        }}>
+                          <CheckCircle2 size={12} /> Healthy
+                        </span>
+                      ) : (
+                        <span style={{
+                          display: 'inline-flex', alignItems: 'center', gap: 4, padding: '2px 8px',
+                          borderRadius: 999, fontSize: 11, fontWeight: 700,
+                          background: 'rgba(245, 158, 11, 0.16)', color: '#B45309',
+                        }}>
+                          <AlertTriangle size={12} /> &lt; {HEALTHY_REPEAT_THRESHOLD}%
+                        </span>
+                      )}
+                    </td>
+                    <td style={{ padding: '10px' }}>{r.unique_buyers.toLocaleString('id-ID')}</td>
+                    <td style={{ padding: '10px' }}>
+                      {r.repeat_buyers.toLocaleString('id-ID')}
+                      {r.avg_subsequent_orders > 0 && (
+                        <span style={{ fontSize: 11, color: 'var(--color-text-muted)', marginLeft: 4 }}>
+                          ({r.avg_subsequent_orders}× lanjutan)
+                        </span>
+                      )}
+                    </td>
+                    <td style={{ padding: '10px', fontWeight: 700, color: r.is_healthy ? '#059669' : '#B45309' }}>
+                      {r.repeat_rate}%
+                    </td>
+                    <td style={{ padding: '10px', color: 'var(--color-text-secondary)' }}>
+                      {r.same_sku_rate}% <span style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>({r.same_sku_repeat_buyers})</span>
+                    </td>
+                    <td style={{ padding: '10px', color: 'var(--color-text-secondary)' }}>
+                      {r.avg_days_to_repeat != null ? `${r.avg_days_to_repeat} hari` : '—'}
+                    </td>
+                    <td className="font-mono" style={{ padding: '10px', fontSize: 12, color: 'var(--color-text-secondary)' }}>
+                      {r.top_next_sku ? `${r.top_next_sku} (${r.top_next_sku_count})` : '—'}
                     </td>
                   </tr>
                 ))}
