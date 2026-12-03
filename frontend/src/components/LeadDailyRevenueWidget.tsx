@@ -15,25 +15,42 @@ interface CsContribution {
   cs: string
   gmv: number
   orders: number
+  shipping: number
 }
 
 interface HourlyBlock {
   label: string
   gmv: number
   orders: number
+  shipping: number
   muted?: boolean
+}
+
+interface DayStat {
+  gmv: number
+  orders: number
+  codOrders: number
+  shipping: number
+  discShipping: number
+  netProduct: number
+  codFee: number
+  otherFee: number
+  totalBill: number
+  pendingOrders: number
+  pendingTotal: number
 }
 
 interface DailyRevenueData {
   todayIso: string
   yesterdayIso: string
   todayLabel: string
-  todayGmv: number
-  todayOrders: number
-  yesterdayGmv: number
-  yesterdayOrders: number
-  avg7dGmv: number
-  avg7dOrders: number
+  todayWindowLabel: string
+  yesterdayWindowLabel: string
+  today: DayStat
+  yesterday: DayStat
+  avg7d: DayStat
+  pendingAfterCutoffCount: number
+  pendingAfterCutoffTotal: number
   dailyTarget: number
   topCs: CsContribution[]
   hourly: HourlyBlock[]
@@ -41,6 +58,14 @@ interface DailyRevenueData {
 
 function formatRupiah(n: number): string {
   return 'Rp ' + Math.round(n).toLocaleString('id-ID')
+}
+
+function formatCompactRupiah(n: number): string {
+  const abs = Math.abs(n)
+  if (abs >= 1_000_000_000) return `Rp ${(n / 1_000_000_000).toFixed(1).replace('.', ',')} M`
+  if (abs >= 1_000_000) return `Rp ${(n / 1_000_000).toFixed(1).replace('.', ',')} Jt`
+  if (abs >= 1_000) return `Rp ${Math.round(n / 1_000).toLocaleString('id-ID')} rb`
+  return formatRupiah(n)
 }
 
 function getWibTodayIso(): string {
@@ -69,6 +94,22 @@ function formatIndoDay(iso: string): string {
   })
 }
 
+function formatShortIndoDate(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number)
+  return new Date(y, m - 1, d).toLocaleDateString('id-ID', {
+    day: '2-digit', month: 'short',
+  })
+}
+
+function prevWorkdayIso(iso: string): string {
+  let prev = addDaysIso(iso, -1)
+  const [yy, ym, yd] = prev.split('-').map(Number)
+  if (new Date(yy, ym - 1, yd).getDay() === 0) {
+    prev = addDaysIso(prev, -1)
+  }
+  return prev
+}
+
 export default function LeadDailyRevenueWidget({ brand, gmvBasis }: { brand: TargetBrand, gmvBasis: GmvBasis | null }) {
   const navigate = useNavigate()
   const narrow = useNarrow()
@@ -83,28 +124,52 @@ export default function LeadDailyRevenueWidget({ brand, gmvBasis }: { brand: Tar
     try {
       const db = getDB()
       const todayIso = getWibTodayIso()
-      // Previous non-Sunday workday for "Kemarin"
-      let yestIso = addDaysIso(todayIso, -1)
-      const [yy, ym, yd] = yestIso.split('-').map(Number)
-      if (new Date(yy, ym - 1, yd).getDay() === 0) {
-        yestIso = addDaysIso(yestIso, -1)
-      }
+      const yestIso = prevWorkdayIso(todayIso)
+      const prevOfYestIso = prevWorkdayIso(yestIso)
       const from10 = addDaysIso(todayIso, -10)
       const bd = BUSINESS_DAY()
       const gmvExpr = GMV_VALUE(gmvBasis ?? 'omzet')
-      const validWhere = `brand = $1 AND cs_retention_name IS NOT NULL AND trim(cs_retention_name) != '' AND status_order NOT IN ('cancelled','returned') AND status_fulfillment NOT IN ('cancelled','request_cancel','request_return')`
+      const validWhere = `brand = $1 AND cs_retention_name IS NOT NULL AND trim(cs_retention_name) != '' AND COALESCE(status_order, '') NOT IN ('cancelled','returned') AND COALESCE(status_fulfillment, '') NOT IN ('cancelled','request_cancel','request_return')`
+      const pendingCond = `(LOWER(COALESCE(status_order, '')) = 'pending' OR COALESCE(trim(order_id), '') IN ('', '0'))`
 
-      const [dailyRows, csRows, hourRows, tgt] = await Promise.all([
-        db.select<{ bday: string, gmv: number, orders: number }[]>(
-          `SELECT ${bd} AS bday, COALESCE(SUM(${gmvExpr}), 0) AS gmv, COUNT(*) AS orders
+      const [dailyRows, csRows, hourRows, pendingAfterRows, tgt] = await Promise.all([
+        db.select<{
+          bday: string
+          gmv: number
+          orders: number
+          cod_orders: number
+          shipping: number
+          disc_shipping: number
+          net_product: number
+          cod_fee: number
+          other_fee: number
+          total_bill: number
+          pending_orders: number
+          pending_total: number
+        }[]>(
+          `SELECT ${bd} AS bday,
+                  COALESCE(SUM(${gmvExpr}), 0) AS gmv,
+                  COUNT(*) AS orders,
+                  SUM(CASE WHEN UPPER(COALESCE(payment_method, '')) LIKE '%COD%' THEN 1 ELSE 0 END) AS cod_orders,
+                  COALESCE(SUM(shipping_fee), 0) AS shipping,
+                  COALESCE(SUM(discount_shipping_fee), 0) AS disc_shipping,
+                  COALESCE(SUM(COALESCE(product_price, 0) - COALESCE(discount, 0)), 0) AS net_product,
+                  COALESCE(SUM(COALESCE(cod_fee, 0)), 0) AS cod_fee,
+                  COALESCE(SUM(COALESCE(other_fee, 0)), 0) AS other_fee,
+                  COALESCE(SUM(COALESCE(total, 0)), 0) AS total_bill,
+                  SUM(CASE WHEN ${pendingCond} THEN 1 ELSE 0 END) AS pending_orders,
+                  COALESCE(SUM(CASE WHEN ${pendingCond} THEN COALESCE(total, 0) ELSE 0 END), 0) AS pending_total
              FROM orders
             WHERE ${validWhere} AND ${bd} >= $2 AND ${bd} <= $3
             GROUP BY bday
             ORDER BY bday DESC`,
           [brand, from10, todayIso]
         ),
-        db.select<{ cs: string, gmv: number, orders: number }[]>(
-          `SELECT cs_retention_name AS cs, COALESCE(SUM(${gmvExpr}), 0) AS gmv, COUNT(*) AS orders
+        db.select<{ cs: string, gmv: number, orders: number, shipping: number }[]>(
+          `SELECT cs_retention_name AS cs,
+                  COALESCE(SUM(${gmvExpr}), 0) AS gmv,
+                  COUNT(*) AS orders,
+                  COALESCE(SUM(shipping_fee), 0) AS shipping
              FROM orders
             WHERE ${validWhere} AND ${bd} = $2
             GROUP BY cs
@@ -112,53 +177,99 @@ export default function LeadDailyRevenueWidget({ brand, gmvBasis }: { brand: Tar
             LIMIT 5`,
           [brand, todayIso]
         ),
-        db.select<{ hh: number, gmv: number, orders: number }[]>(
+        db.select<{ hh: number, gmv: number, orders: number, shipping: number }[]>(
           `SELECT CAST(substr(order_at, 12, 2) AS INTEGER) AS hh,
-                  COALESCE(SUM(${gmvExpr}), 0) AS gmv, COUNT(*) AS orders
+                  COALESCE(SUM(${gmvExpr}), 0) AS gmv,
+                  COUNT(*) AS orders,
+                  COALESCE(SUM(shipping_fee), 0) AS shipping
              FROM orders
             WHERE ${validWhere} AND substr(order_at, 1, 10) = $2
             GROUP BY hh`,
           [brand, todayIso]
         ),
+        db.select<{ cnt: number, tot: number }[]>(
+          `SELECT COUNT(*) AS cnt, COALESCE(SUM(COALESCE(total, 0)), 0) AS tot
+             FROM orders
+            WHERE ${validWhere}
+              AND substr(order_at, 1, 10) = $2
+              AND CAST(substr(order_at, 12, 2) AS INTEGER) >= 14
+              AND ${pendingCond}`,
+          [brand, todayIso]
+        ),
         getGmvTarget(brand, todayIso.slice(0, 7)),
       ])
 
-      const byDay = new Map(dailyRows.map(r => [r.bday, { gmv: Number(r.gmv), orders: Number(r.orders) }]))
-      const todayStat = byDay.get(todayIso) ?? { gmv: 0, orders: 0 }
-      const yestStat = byDay.get(yestIso) ?? { gmv: 0, orders: 0 }
+      const emptyStat: DayStat = {
+        gmv: 0, orders: 0, codOrders: 0, shipping: 0, discShipping: 0,
+        netProduct: 0, codFee: 0, otherFee: 0, totalBill: 0, pendingOrders: 0, pendingTotal: 0,
+      }
+      const byDay = new Map<string, DayStat>(dailyRows.map(r => [r.bday, {
+        gmv: Number(r.gmv),
+        orders: Number(r.orders),
+        codOrders: Number(r.cod_orders ?? 0),
+        shipping: Number(r.shipping ?? 0),
+        discShipping: Number(r.disc_shipping ?? 0),
+        netProduct: Number(r.net_product ?? 0),
+        codFee: Number(r.cod_fee ?? 0),
+        otherFee: Number(r.other_fee ?? 0),
+        totalBill: Number(r.total_bill ?? 0),
+        pendingOrders: Number(r.pending_orders ?? 0),
+        pendingTotal: Number(r.pending_total ?? 0),
+      }]))
+      const todayStat = byDay.get(todayIso) ?? emptyStat
+      const yestStat = byDay.get(yestIso) ?? emptyStat
 
       const past7 = dailyRows.filter(r => r.bday < todayIso).slice(0, 7)
-      const avg7dGmv = past7.length > 0 ? past7.reduce((s, r) => s + Number(r.gmv), 0) / past7.length : 0
-      const avg7dOrders = past7.length > 0 ? Math.round(past7.reduce((s, r) => s + Number(r.orders), 0) / past7.length) : 0
+      const p7Len = past7.length
+      const avg7d: DayStat = p7Len > 0 ? {
+        gmv: past7.reduce((s, r) => s + Number(r.gmv), 0) / p7Len,
+        orders: Math.round(past7.reduce((s, r) => s + Number(r.orders), 0) / p7Len),
+        codOrders: Math.round(past7.reduce((s, r) => s + Number(r.cod_orders ?? 0), 0) / p7Len),
+        shipping: past7.reduce((s, r) => s + Number(r.shipping ?? 0), 0) / p7Len,
+        discShipping: past7.reduce((s, r) => s + Number(r.disc_shipping ?? 0), 0) / p7Len,
+        netProduct: past7.reduce((s, r) => s + Number(r.net_product ?? 0), 0) / p7Len,
+        codFee: past7.reduce((s, r) => s + Number(r.cod_fee ?? 0), 0) / p7Len,
+        otherFee: past7.reduce((s, r) => s + Number(r.other_fee ?? 0), 0) / p7Len,
+        totalBill: past7.reduce((s, r) => s + Number(r.total_bill ?? 0), 0) / p7Len,
+        pendingOrders: Math.round(past7.reduce((s, r) => s + Number(r.pending_orders ?? 0), 0) / p7Len),
+        pendingTotal: past7.reduce((s, r) => s + Number(r.pending_total ?? 0), 0) / p7Len,
+      } : emptyStat
 
       const workdaysMonth = Math.max(1, businessDaysInMonth(todayIso.slice(0, 7)))
       const dailyTarget = tgt.amount && tgt.amount > 0 ? tgt.amount / workdaysMonth : 0
 
       const blocks: HourlyBlock[] = [
-        { label: '08:00 – 10:00 WIB', gmv: 0, orders: 0 },
-        { label: '10:00 – 12:00 WIB', gmv: 0, orders: 0 },
-        { label: '12:00 – 14:00 WIB', gmv: 0, orders: 0 },
-        { label: '> 14:00 (Masuk Besok)', gmv: 0, orders: 0, muted: true },
+        { label: '08:00 – 10:00 WIB', gmv: 0, orders: 0, shipping: 0 },
+        { label: '10:00 – 12:00 WIB', gmv: 0, orders: 0, shipping: 0 },
+        { label: '12:00 – 14:00 WIB', gmv: 0, orders: 0, shipping: 0 },
+        { label: '> 14:00 (Masuk Besok)', gmv: 0, orders: 0, shipping: 0, muted: true },
       ]
       for (const hr of hourRows) {
         const h = Number(hr.hh)
         const idx = h < 10 ? 0 : h < 12 ? 1 : h < 14 ? 2 : 3
         blocks[idx].gmv += Number(hr.gmv)
         blocks[idx].orders += Number(hr.orders)
+        blocks[idx].shipping += Number(hr.shipping ?? 0)
       }
 
       setData({
         todayIso,
         yesterdayIso: yestIso,
         todayLabel: formatIndoDay(todayIso),
-        todayGmv: todayStat.gmv,
-        todayOrders: todayStat.orders,
-        yesterdayGmv: yestStat.gmv,
-        yesterdayOrders: yestStat.orders,
-        avg7dGmv,
-        avg7dOrders,
+        todayWindowLabel: `${formatShortIndoDate(yestIso)} ≥14:00 – ${formatShortIndoDate(todayIso)} <14:00 WIB`,
+        yesterdayWindowLabel: `${formatShortIndoDate(prevOfYestIso)} ≥14:00 – ${formatShortIndoDate(yestIso)} <14:00 WIB`,
+        today: todayStat,
+        yesterday: yestStat,
+        avg7d,
+        pendingAfterCutoffCount: Number(pendingAfterRows[0]?.cnt ?? 0),
+        pendingAfterCutoffTotal: Number(pendingAfterRows[0]?.tot ?? 0),
         dailyTarget,
-        topCs: csRows.map(r => ({ cs: r.cs, gmv: Number(r.gmv), orders: Number(r.orders) })),
+        topCs: csRows.map(r => ({
+          cs: r.cs,
+          gmv: Number(r.gmv),
+          orders: Number(r.orders),
+          shipping: Number(r.shipping ?? 0),
+        })),
         hourly: blocks,
       })
     } catch {
@@ -200,10 +311,27 @@ export default function LeadDailyRevenueWidget({ brand, gmvBasis }: { brand: Tar
   }
   if (!data) return null
 
-  const activeGmv = mode === 'today' ? data.todayGmv : mode === 'yesterday' ? data.yesterdayGmv : data.avg7dGmv
-  const activeOrders = mode === 'today' ? data.todayOrders : mode === 'yesterday' ? data.yesterdayOrders : data.avg7dOrders
+  const activeStat = mode === 'today' ? data.today : mode === 'yesterday' ? data.yesterday : data.avg7d
+  const activeGmv = activeStat.gmv
+  const activeOrders = activeStat.orders
+  const activeCod = activeStat.codOrders
+  const activeNonCod = Math.max(0, activeOrders - activeCod)
+  const activeShipping = activeStat.shipping
+  const activeDiscShipping = activeStat.discShipping
+  const activeNetShipping = Math.max(0, activeShipping - activeDiscShipping)
+  const activeNetProduct = activeStat.netProduct
+  const activeCodFee = activeStat.codFee
+  const activeOtherFee = activeStat.otherFee
+  const activeTotalBill = activeStat.totalBill
+  const activePendingOrders = activeStat.pendingOrders
+  const activePendingTotal = activeStat.pendingTotal
+  const activeWindowLabel = mode === 'today' ? data.todayWindowLabel : mode === 'yesterday' ? data.yesterdayWindowLabel : '7 hari kerja terakhir (cutoff 14:00 WIB)'
+  const basisLabel = (gmvBasis ?? 'omzet') === 'finance' ? 'GMV Finance' : 'Total Tagihan'
   const activeAov = activeOrders > 0 ? activeGmv / activeOrders : 0
-  const vsYestPct = data.yesterdayGmv > 0 ? ((data.todayGmv - data.yesterdayGmv) / data.yesterdayGmv) * 100 : null
+  const activeAvgShipping = activeOrders > 0 ? activeShipping / activeOrders : 0
+  const activeShippingPct = activeGmv > 0 ? (activeShipping / activeGmv) * 100 : 0
+  const vsYestPct = data.yesterday.gmv > 0 ? ((data.today.gmv - data.yesterday.gmv) / data.yesterday.gmv) * 100 : null
+  const vsAvg7Pct = data.avg7d.gmv > 0 ? ((activeGmv - data.avg7d.gmv) / data.avg7d.gmv) * 100 : null
   const targetPct = data.dailyTarget > 0 ? (activeGmv / data.dailyTarget) * 100 : null
   const targetGap = data.dailyTarget > 0 ? data.dailyTarget - activeGmv : 0
   const maxCsGmv = Math.max(1, ...data.topCs.map(c => c.gmv))
@@ -221,8 +349,11 @@ export default function LeadDailyRevenueWidget({ brand, gmvBasis }: { brand: Tar
             }}>
               ● LIVE HARI INI · {data.todayLabel.toUpperCase()}
             </span>
-            <span style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>
-              Hari bisnis cutoff 14:00 WIB · Sinkron Soscom tiap 5 menit
+            <span
+              title="FairTrack mengelompokkan hari bisnis berdasarkan Order At (cut-off 14:00 WIB). UI Soccom memfilter berdasarkan Created dengan cut-off 14:01 WIB dan kartu Omsetnya mencakup order cancelled."
+              style={{ fontSize: 12, color: 'var(--color-text-muted)' }}
+            >
+              Rentang hari bisnis: <strong style={{ color: 'var(--color-text-secondary)' }}>{activeWindowLabel}</strong> (Order At) · Sync Soscom tiap 5 menit
             </span>
             {syncNote && (
               <span style={{
@@ -287,9 +418,9 @@ export default function LeadDailyRevenueWidget({ brand, gmvBasis }: { brand: Tar
           {/* Left: Hero Omzet + 3 mini cards + target bar */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.05em', color: 'var(--color-text-secondary)', textTransform: 'uppercase' }}>
-              {mode === 'today' ? 'Omzet Hari Ini' : mode === 'yesterday' ? `Omzet Kemarin (${data.yesterdayIso})` : 'Rata-rata 7 Hari Kerja'} · {brand.toUpperCase()} (Tim Repeat · Net)
+              {mode === 'today' ? 'Omzet Hari Ini' : mode === 'yesterday' ? `Omzet Kemarin (${data.yesterdayIso})` : 'Rata-rata 7 Hari Kerja'} · {brand.toUpperCase()} (Tim Repeat · {basisLabel})
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
               <span style={{ fontSize: narrow ? 28 : 34, fontWeight: 700, letterSpacing: '-0.02em', color: 'var(--color-text-primary)', lineHeight: 1.1 }}>
                 {formatRupiah(activeGmv)}
               </span>
@@ -302,21 +433,100 @@ export default function LeadDailyRevenueWidget({ brand, gmvBasis }: { brand: Tar
                   {vsYestPct >= 0 ? '▲ +' : '▼ '}{vsYestPct.toFixed(1).replace('.', ',')}% vs kemarin
                 </span>
               )}
+              {activePendingOrders > 0 && (
+                <span
+                  title="Order berstatus pending atau order_id = 0 (belum mendapat AWB) yang masuk dalam rentang hari bisnis ini"
+                  style={{
+                    fontSize: 11, fontWeight: 700, padding: '4px 10px', borderRadius: 999,
+                    background: 'rgba(217, 119, 6, 0.14)', color: '#B45309',
+                  }}
+                >
+                  ⏳ {activePendingOrders} order pending ({formatRupiah(activePendingTotal)})
+                </span>
+              )}
+              {mode === 'today' && data.pendingAfterCutoffCount > 0 && (
+                <span
+                  title="Order pending / order_id = 0 yang masuk hari ini setelah cutoff 14:00 WIB (akan masuk hari bisnis besok)"
+                  style={{
+                    fontSize: 11, fontWeight: 600, padding: '4px 10px', borderRadius: 999,
+                    background: 'var(--color-surface-alt)', border: '1px solid var(--color-border)', color: 'var(--color-text-secondary)',
+                  }}
+                >
+                  &gt;14:00 WIB: {data.pendingAfterCutoffCount} pending ({formatRupiah(data.pendingAfterCutoffTotal)})
+                </span>
+              )}
             </div>
 
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: narrow ? 'repeat(2, 1fr)' : 'repeat(auto-fit, minmax(145px, 1fr))', gap: 10 }}>
               <div style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--color-surface-alt)', border: '1px solid var(--color-border)' }}>
                 <div style={{ fontSize: 10, fontWeight: 600, color: 'var(--color-text-muted)', textTransform: 'uppercase' }}>Order Sah</div>
                 <div style={{ fontSize: 15, fontWeight: 700, marginTop: 3 }}>{activeOrders.toLocaleString('id-ID')} order</div>
+                <div style={{ fontSize: 10, color: 'var(--color-text-muted)', marginTop: 3 }}>
+                  COD {activeCod.toLocaleString('id-ID')} · Non-COD {activeNonCod.toLocaleString('id-ID')}
+                </div>
               </div>
               <div style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--color-surface-alt)', border: '1px solid var(--color-border)' }}>
                 <div style={{ fontSize: 10, fontWeight: 600, color: 'var(--color-text-muted)', textTransform: 'uppercase' }}>AOV</div>
                 <div style={{ fontSize: 15, fontWeight: 700, marginTop: 3 }}>{formatRupiah(activeAov)}</div>
+                <div style={{ fontSize: 10, color: 'var(--color-text-muted)', marginTop: 3 }}>Net per order sah</div>
               </div>
               <div style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--color-surface-alt)', border: '1px solid var(--color-border)' }}>
                 <div style={{ fontSize: 10, fontWeight: 600, color: 'var(--color-text-muted)', textTransform: 'uppercase' }}>Rata-rata 7 HK</div>
-                <div style={{ fontSize: 15, fontWeight: 700, marginTop: 3 }}>{formatRupiah(data.avg7dGmv)}</div>
+                <div style={{ fontSize: 15, fontWeight: 700, marginTop: 3 }}>{formatRupiah(data.avg7d.gmv)}</div>
+                <div style={{
+                  fontSize: 10, marginTop: 3, fontWeight: 600,
+                  color: mode !== 'avg7' && vsAvg7Pct !== null ? (vsAvg7Pct >= 0 ? '#15803D' : '#DC2626') : 'var(--color-text-muted)',
+                }}>
+                  {mode !== 'avg7' && vsAvg7Pct !== null
+                    ? `${vsAvg7Pct >= 0 ? '+' : ''}${vsAvg7Pct.toFixed(1).replace('.', ',')}% ${vsAvg7Pct >= 0 ? 'di atas' : 'di bawah'} avg 7 HK`
+                    : `Avg ongkir ${formatCompactRupiah(data.avg7d.shipping)}`}
+                </div>
               </div>
+              <div style={{
+                padding: '10px 12px', borderRadius: 10,
+                background: 'rgba(79, 70, 229, 0.06)',
+                border: '1px solid rgba(79, 70, 229, 0.25)',
+                gridColumn: narrow ? 'span 2' : undefined,
+              }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                  <span style={{ fontSize: 10, fontWeight: 700, color: 'var(--color-primary)', textTransform: 'uppercase' }}>
+                    {mode === 'today' ? 'Total Ongkir (Live)' : mode === 'yesterday' ? 'Total Ongkir' : 'Avg Ongkir 7 HK'}
+                  </span>
+                  <span style={{
+                    fontSize: 9, fontWeight: 700, padding: '1px 6px', borderRadius: 999,
+                    background: 'var(--color-primary)', color: '#fff', letterSpacing: '0.03em',
+                  }}>
+                    ONGKIR
+                  </span>
+                </div>
+                <div style={{ fontSize: 15, fontWeight: 700, marginTop: 3, color: 'var(--color-primary)' }}>
+                  {formatRupiah(activeShipping)}
+                </div>
+                <div style={{ fontSize: 10, color: 'var(--color-text-secondary)', marginTop: 3 }}>
+                  Avg {formatRupiah(activeAvgShipping)}/ord · {activeShippingPct.toFixed(1).replace('.', ',')}% omzet
+                  {activeDiscShipping > 0 ? ` · Disc ${formatCompactRupiah(activeDiscShipping)}` : ''}
+                </div>
+              </div>
+            </div>
+
+            {/* Breakdown komponen tagihan: Produk Bersih + Ongkir Neto + COD Fee + Other Fee (+) = Total Customer */}
+            <div style={{
+              display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px 12px',
+              padding: '8px 12px', borderRadius: 9,
+              background: 'var(--color-surface-alt)', border: '1px solid var(--color-border)',
+              fontSize: 11, color: 'var(--color-text-secondary)',
+            }}>
+              <span>Produk Bersih: <strong style={{ color: 'var(--color-text-primary)' }}>{formatRupiah(activeNetProduct)}</strong></span>
+              <span>·</span>
+              <span>Ongkir Neto: <strong style={{ color: 'var(--color-primary)' }}>{formatRupiah(activeNetShipping)}</strong></span>
+              <span>·</span>
+              <span>COD Fee: <strong style={{ color: 'var(--color-text-primary)' }}>{formatRupiah(activeCodFee)}</strong></span>
+              <span>·</span>
+              <span title="Pendapatan non-penjualan produk (diskon agregator Lincah yang tetap ditagihkan ke customer — bersifat penambahan pada Total Tagihan)">
+                Other Fee (+): <strong style={{ color: '#15803D' }}>+{formatRupiah(activeOtherFee)}</strong>
+              </span>
+              <span>·</span>
+              <span>Total Tagihan Customer: <strong style={{ color: 'var(--color-text-primary)' }}>{formatRupiah(activeTotalBill)}</strong></span>
             </div>
 
             {data.dailyTarget > 0 && targetPct !== null && (
@@ -369,10 +579,12 @@ export default function LeadDailyRevenueWidget({ brand, gmvBasis }: { brand: Tar
             ) : (
               data.topCs.map((c, idx) => (
                 <div key={c.cs} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, fontSize: 12, flexWrap: 'wrap' }}>
                     <span style={{ fontWeight: 600, color: 'var(--color-text-primary)' }}>{idx + 1}. {c.cs}</span>
                     <span style={{ fontWeight: 700, color: 'var(--color-text-primary)' }}>
-                      {formatRupiah(c.gmv)} <span style={{ fontWeight: 500, color: 'var(--color-text-muted)' }}>· {c.orders} ord</span>
+                      {formatRupiah(c.gmv)}{' '}
+                      <span style={{ fontWeight: 500, color: 'var(--color-text-muted)' }}>· {c.orders} ord</span>
+                      <span style={{ fontWeight: 600, color: 'var(--color-primary)' }}> · Ongkir {formatCompactRupiah(c.shipping)}</span>
                     </span>
                   </div>
                   <div style={{ height: 6, borderRadius: 999, background: 'var(--color-surface-alt)', overflow: 'hidden' }}>
@@ -392,26 +604,32 @@ export default function LeadDailyRevenueWidget({ brand, gmvBasis }: { brand: Tar
         {/* Hourly breakdown strip */}
         <div style={{ paddingTop: 12, borderTop: '1px solid var(--color-border)', display: 'flex', flexDirection: 'column', gap: 8 }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: 'var(--color-text-secondary)' }}>
-            <span style={{ fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase' }}>Aliran Omzet per Blok Jam (WIB)</span>
+            <span style={{ fontWeight: 700, letterSpacing: '0.04em', textTransform: 'uppercase' }}>Aliran Omzet & Ongkir per Blok Jam (WIB)</span>
             <span>Cutoff 14:00 WIB</span>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: narrow ? '1fr' : 'repeat(4, 1fr)', gap: 10 }}>
-            {data.hourly.map(h => (
-              <div key={h.label} style={{ padding: '8px 10px', borderRadius: 9, background: 'var(--color-surface-alt)', border: '1px solid var(--color-border)', display: 'flex', flexDirection: 'column', gap: 5 }}>
-                <div style={{ fontSize: 11, fontWeight: 600, color: h.muted ? 'var(--color-text-muted)' : 'var(--color-text-secondary)' }}>{h.label}</div>
-                <div style={{ fontSize: 13, fontWeight: 700, color: h.muted ? 'var(--color-text-muted)' : 'var(--color-text-primary)' }}>
-                  {formatRupiah(h.gmv)} <span style={{ fontSize: 11, fontWeight: 500, color: 'var(--color-text-muted)' }}>({h.orders})</span>
+            {data.hourly.map(h => {
+              const hPct = h.gmv > 0 ? (h.shipping / h.gmv) * 100 : 0
+              return (
+                <div key={h.label} style={{ padding: '8px 10px', borderRadius: 9, background: 'var(--color-surface-alt)', border: '1px solid var(--color-border)', display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <div style={{ fontSize: 11, fontWeight: 600, color: h.muted ? 'var(--color-text-muted)' : 'var(--color-text-secondary)' }}>{h.label}</div>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: h.muted ? 'var(--color-text-muted)' : 'var(--color-text-primary)' }}>
+                    {formatRupiah(h.gmv)} <span style={{ fontSize: 11, fontWeight: 500, color: 'var(--color-text-muted)' }}>({h.orders} ord)</span>
+                  </div>
+                  <div style={{ fontSize: 11, fontWeight: 600, color: h.muted ? 'var(--color-text-muted)' : 'var(--color-primary)' }}>
+                    Ongkir: {formatRupiah(h.shipping)}{h.gmv > 0 ? ` (${hPct.toFixed(1).replace('.', ',')}%)` : ''}
+                  </div>
+                  <div style={{ height: 5, borderRadius: 999, background: 'var(--color-border)', overflow: 'hidden', marginTop: 1 }}>
+                    <div style={{
+                      height: '100%',
+                      width: `${h.gmv > 0 ? Math.max(6, (h.gmv / maxHourGmv) * 100) : 0}%`,
+                      background: h.muted ? '#94A3B8' : 'var(--color-primary)',
+                      borderRadius: 999,
+                    }} />
+                  </div>
                 </div>
-                <div style={{ height: 5, borderRadius: 999, background: 'var(--color-border)', overflow: 'hidden' }}>
-                  <div style={{
-                    height: '100%',
-                    width: `${h.gmv > 0 ? Math.max(6, (h.gmv / maxHourGmv) * 100) : 0}%`,
-                    background: h.muted ? '#94A3B8' : 'var(--color-primary)',
-                    borderRadius: 999,
-                  }} />
-                </div>
-              </div>
-            ))}
+              )
+            })}
           </div>
         </div>
       </div>

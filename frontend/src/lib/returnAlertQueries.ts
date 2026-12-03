@@ -40,6 +40,7 @@ export interface ReturnAlertFilters {
   dateFrom?: string
   dateTo?: string
   cs?: string
+  courier?: string
   search?: string
 }
 
@@ -49,7 +50,11 @@ function buildConditions(filters: ReturnAlertFilters): { conditions: string[], p
 
   if (filters.cs) {
     params.push(filters.cs)
-    conditions.push(`COALESCE(o.cs_retention_name, (SELECT m.cs_retention_name FROM cs_new_mappings m WHERE m.cs_new_name=o.cs_new_name AND m.is_active=1))=$${params.length}`)
+    conditions.push(`COALESCE(o.cs_retention_name, (SELECT m.cs_retention_name FROM cs_new_mappings m WHERE m.cs_new_name=o.cs_new_name AND m.is_active=1 LIMIT 1))=$${params.length}`)
+  }
+  if (filters.courier) {
+    params.push(filters.courier)
+    conditions.push(`COALESCE(NULLIF(trim(o.courier), ''), 'Tidak diketahui') = $${params.length}`)
   }
   if (filters.category) { params.push(filters.category); conditions.push(`ra.category = $${params.length}`) }
   if (filters.isHandled !== undefined) { params.push(filters.isHandled ? 1 : 0); conditions.push(`ra.is_handled = $${params.length}`) }
