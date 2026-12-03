@@ -1,0 +1,311 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Cs\CsScope;
+use App\Cs\ScheduleGenerator;
+use App\Models\User;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+/**
+ * Pusat Notifikasi Real-Time untuk CS & Lead/Owner.
+ *
+ * Sisi CS:
+ * - return_alert (urgent): paket bermasalah di jalan yang belum ditangani.
+ * - cp_reminder (reminder): pengingat pukul >= 14.00 WIB hari kerja (Senin-Sabtu) untuk jadwal
+ *   CP1/CP2/CP4/CP5 yang masih belum selesai hari ini (CP3 dikecualikan).
+ * - reward (reward): achievement / badge yang baru tercapai hari ini.
+ *
+ * Sisi Lead/Owner:
+ * - kpi_drop (urgent): CS yang jumlah order MTD-nya turun >= 15% dibanding periode tanggal sama bulan lalu.
+ * - target_lag (reminder): CS atau brand yang realisasi GMV MTD-nya < 70% dari pro-rata target bulanan.
+ */
+class NotificationController extends Controller
+{
+    private const STAGE_LABELS = [
+        0 => 'CP1',
+        15 => 'CP2',
+        35 => 'CP4',
+        39 => 'CP5',
+    ];
+
+    public function index(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $scope = $request->query('scope');
+        if ($user->role === 'cs') {
+            $scope = 'cs';
+        } elseif (! in_array($scope, ['cs', 'lead'], true)) {
+            $scope = 'lead';
+        }
+
+        $brand = $request->query('brand');
+        if (! in_array($brand, ['amura', 'reglow'], true)) {
+            $brand = null;
+        }
+
+        $items = $scope === 'cs'
+            ? $this->csNotifications($user)
+            : $this->leadNotifications($brand);
+
+        return response()->json([
+            'scope' => $scope,
+            'server_time_wib' => now('Asia/Jakarta')->format('Y-m-d H:i:s'),
+            'items' => $items,
+        ]);
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function csNotifications(User $user): array
+    {
+        $items = [];
+        $now = now('Asia/Jakarta');
+        $today = $now->toDateString();
+        [$scopeSql, $scopeBindings] = CsScope::orders($user);
+
+        // 1. Paket bermasalah di jalan (Return Alert belum ditangani)
+        $returns = DB::select(
+            "SELECT ra.id, ra.category, ra.reason_return, ra.note,
+                    to_char(ra.detected_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI') AS detected_wib,
+                    o.awb, o.courier, o.customer_name, o.customer_phone, o.brand
+             FROM return_alerts ra
+             JOIN orders o ON o.id = ra.order_id
+             WHERE NOT ra.is_handled AND {$scopeSql}
+             ORDER BY ra.detected_at DESC NULLS LAST, ra.id DESC
+             LIMIT 15",
+            $scopeBindings
+        );
+
+        foreach ($returns as $ra) {
+            $courier = $ra->courier ?: 'Kurir';
+            $awb = $ra->awb ?: ('#'.$ra->id);
+            $reason = $ra->reason_return ?: ($ra->note ?: 'Kendala pengiriman di jalan');
+            $cust = trim(($ra->customer_name ?: 'Pelanggan').($ra->customer_phone ? " ({$ra->customer_phone})" : ''));
+            $items[] = [
+                'key' => "return:{$ra->id}",
+                'kind' => 'return_alert',
+                'severity' => 'danger',
+                'sound' => 'urgent',
+                'badge' => 'PAKET BERMASALAH · URGENT',
+                'title' => "Paket {$courier} {$awb} bermasalah di jalan",
+                'body' => "{$cust} · {$reason}. Segera hubungi sebelum retur.",
+                'action_label' => 'Tangani di Return Alert',
+                'action_path' => '/return-alert',
+                'timestamp' => $ra->detected_wib ?: $now->format('Y-m-d H:i'),
+            ];
+        }
+
+        // 2. Reminder CP hari kerja (Senin=1..Sabtu=6) pukul >= 14.00 WIB, KECUALI CP3 (stage 30)
+        $isWorkday = $now->dayOfWeekIso >= 1 && $now->dayOfWeekIso <= 6;
+        if ($isWorkday && $now->hour >= 14) {
+            $cpCounts = [];
+            $onboardingPending = 0;
+            $followUpPending = 0;
+
+            foreach (['onboarding', 'follow_ups'] as $table) {
+                $rows = DB::select(
+                    "SELECT t.stage, count(DISTINCT t.order_id) AS n
+                     FROM {$table} t
+                     JOIN orders o ON o.id = t.order_id
+                     WHERE t.status = 'belum'
+                       AND t.stage <> ?
+                       AND substr(t.scheduled_date, 1, 10) <= ?
+                       AND {$scopeSql}
+                     GROUP BY t.stage",
+                    [ScheduleGenerator::CP3_STAGE, $today, ...$scopeBindings]
+                );
+                foreach ($rows as $r) {
+                    $stage = (int) $r->stage;
+                    $n = (int) $r->n;
+                    if ($n <= 0) {
+                        continue;
+                    }
+                    $label = self::STAGE_LABELS[$stage] ?? "CP(H+{$stage})";
+                    $cpCounts[$label] = ($cpCounts[$label] ?? 0) + $n;
+                    if ($table === 'onboarding') {
+                        $onboardingPending += $n;
+                    } else {
+                        $followUpPending += $n;
+                    }
+                }
+            }
+
+            $totalPending = array_sum($cpCounts);
+            if ($totalPending > 0) {
+                ksort($cpCounts);
+                $breakdown = collect($cpCounts)->map(fn ($n, $lbl) => "{$n} {$lbl}")->implode(', ');
+                $items[] = [
+                    'key' => "cp_reminder:{$today}:{$totalPending}",
+                    'kind' => 'cp_reminder',
+                    'severity' => 'warning',
+                    'sound' => 'reminder',
+                    'badge' => 'REMINDER CP · 14.00 WIB (SEN–SAB)',
+                    'title' => "{$totalPending} jadwal CP hari ini belum diselesaikan",
+                    'body' => "{$breakdown} masih menunggu (CP3 dikecualikan dari pengingat). Selesaikan sebelum akhir hari kerja.",
+                    'action_label' => $onboardingPending > 0 ? 'Buka Onboarding' : 'Buka Follow Up',
+                    'action_path' => $onboardingPending > 0 ? '/onboarding' : '/follow-up',
+                    'timestamp' => $today.' 14:00',
+                ];
+            }
+        }
+
+        // 3. Reward / Achievement yang terbuka hari ini
+        $csNames = array_values(array_filter(array_unique([
+            mb_strtolower(trim((string) $user->display_name)),
+            mb_strtolower(trim((string) $user->username)),
+        ])));
+        if ($csNames !== []) {
+            $ph = implode(',', array_fill(0, count($csNames), '?'));
+            $achievements = DB::select(
+                "SELECT code, count, day, reached_at
+                 FROM cs_achievements
+                 WHERE lower(trim(cs_name)) IN ({$ph}) AND day = ?
+                 ORDER BY reached_at DESC NULLS LAST",
+                [...$csNames, $today]
+            );
+            foreach ($achievements as $ach) {
+                $label = ucwords(str_replace(['_', '-'], ' ', (string) $ach->code));
+                $items[] = [
+                    'key' => "reward:{$ach->day}:{$ach->code}",
+                    'kind' => 'reward',
+                    'severity' => 'success',
+                    'sound' => 'reward',
+                    'badge' => 'REWARD & ACHIEVEMENT',
+                    'title' => "Achievement Terbuka: {$label}!",
+                    'body' => "Tercapai {$ach->count} aktivitas/closing hari ini. Pertahankan performa dan streak harianmu!",
+                    'action_label' => 'Lihat Dashboard',
+                    'action_path' => '/',
+                    'timestamp' => $ach->reached_at ?: $now->format('Y-m-d H:i'),
+                ];
+            }
+        }
+
+        return $items;
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function leadNotifications(?string $brand): array
+    {
+        $items = [];
+        $now = now('Asia/Jakarta');
+        $curMonth = $now->format('Y-m');
+        $curStart = $now->copy()->startOfMonth()->toDateString();
+        $curEnd = $now->toDateString();
+
+        $prevBase = $now->copy()->subMonthNoOverflow();
+        $prevStart = $prevBase->copy()->startOfMonth()->toDateString();
+        $prevEnd = $prevBase->copy()->day(min($now->day, $prevBase->daysInMonth))->toDateString();
+
+        $brandFilter = $brand ? ' AND lower(o.brand) = ?' : '';
+        $brandBindings = $brand ? [$brand] : [];
+
+        // 1. Alert CS yang order MTD-nya turun >= 15% dibanding periode sama bulan lalu
+        $csCompare = DB::select(
+            "WITH base AS (
+                SELECT lower(o.brand) AS brand, trim(o.cs_retention_name) AS cs_name,
+                       (o.order_at AT TIME ZONE 'Asia/Jakarta')::date AS d
+                FROM orders o
+                WHERE o.cs_retention_name IS NOT NULL AND trim(o.cs_retention_name) <> ''
+                  AND COALESCE(o.status_order, '') NOT IN ('cancelled', 'canceled', 'batal')
+                  AND COALESCE(o.status_fulfillment, '') NOT IN ('cancelled', 'request_cancel', 'cancelled_return', 'return', 'returned')
+                  AND ((o.order_at AT TIME ZONE 'Asia/Jakarta')::date BETWEEN ?::date AND ?::date
+                       OR (o.order_at AT TIME ZONE 'Asia/Jakarta')::date BETWEEN ?::date AND ?::date)
+                  {$brandFilter}
+            )
+            SELECT brand, cs_name,
+                   count(*) FILTER (WHERE d BETWEEN ?::date AND ?::date) AS cur_orders,
+                   count(*) FILTER (WHERE d BETWEEN ?::date AND ?::date) AS prev_orders
+            FROM base
+            GROUP BY brand, cs_name
+            HAVING count(*) FILTER (WHERE d BETWEEN ?::date AND ?::date) >= 5",
+            [
+                $curStart, $curEnd, $prevStart, $prevEnd, ...$brandBindings,
+                $curStart, $curEnd, $prevStart, $prevEnd, $prevStart, $prevEnd,
+            ]
+        );
+
+        foreach ($csCompare as $row) {
+            $cur = (int) $row->cur_orders;
+            $prev = (int) $row->prev_orders;
+            if ($prev <= 0 || $cur >= $prev) {
+                continue;
+            }
+            $dropPct = round((($prev - $cur) / $prev) * 100, 1);
+            if ($dropPct < 15.0) {
+                continue;
+            }
+            $brandLabel = ucfirst((string) $row->brand);
+            $items[] = [
+                'key' => "kpi_drop:{$curMonth}:{$row->brand}:".mb_strtolower($row->cs_name),
+                'kind' => 'kpi_drop',
+                'severity' => 'danger',
+                'sound' => 'urgent',
+                'badge' => 'KPI TURUN VS BULAN LALU',
+                'title' => "Order CS {$row->cs_name} turun {$dropPct}% vs bulan lalu (MTD)",
+                'body' => "Brand {$brandLabel} · MTD {$cur} order dibanding {$prev} order pada periode sama bulan lalu.",
+                'action_label' => 'Buka Monitor CS',
+                'action_path' => '/monitor-cs',
+                'timestamp' => $now->format('Y-m-d H:i'),
+            ];
+        }
+
+        // 2. Alert CS / Brand yang masih di bawah 70% runrate target bulanan (cs_targets / gmv_targets)
+        $dayRatio = max(0.05, $now->day / max(1, $now->daysInMonth));
+        $targets = DB::table('cs_targets')
+            ->where('month', $curMonth)
+            ->when($brand, fn ($q) => $q->where('brand', $brand))
+            ->where('amount', '>', 0)
+            ->get();
+
+        if ($targets->isNotEmpty()) {
+            $actualRows = DB::select(
+                "SELECT lower(o.brand) AS brand, lower(trim(o.cs_retention_name)) AS cs_norm,
+                        SUM(COALESCE(o.finance_value, GREATEST(0, COALESCE(o.total, 0) - COALESCE(o.shipping_fee, 0) - COALESCE(o.cod_fee, 0)))) AS gmv
+                 FROM orders o
+                 WHERE o.cs_retention_name IS NOT NULL
+                   AND COALESCE(o.status_order, '') NOT IN ('cancelled', 'canceled', 'batal')
+                   AND (o.order_at AT TIME ZONE 'Asia/Jakarta')::date BETWEEN ?::date AND ?::date
+                   {$brandFilter}
+                 GROUP BY 1, 2",
+                [$curStart, $curEnd, ...$brandBindings]
+            );
+            $actualMap = [];
+            foreach ($actualRows as $ar) {
+                $actualMap[$ar->brand.'|'.$ar->cs_norm] = (float) $ar->gmv;
+            }
+
+            $lagging = [];
+            foreach ($targets as $t) {
+                $expectedNow = (float) $t->amount * $dayRatio;
+                $actual = $actualMap[strtolower($t->brand).'|'.mb_strtolower(trim($t->cs_name))] ?? 0.0;
+                $pct = $expectedNow > 0 ? round(($actual / $expectedNow) * 100) : 100;
+                if ($pct < 70) {
+                    $lagging[] = "{$t->cs_name} ({$pct}%)";
+                }
+            }
+            if ($lagging !== []) {
+                $countLag = count($lagging);
+                $items[] = [
+                    'key' => "target_lag:{$curMonth}:".($brand ?? 'all').":{$countLag}",
+                    'kind' => 'target_lag',
+                    'severity' => 'warning',
+                    'sound' => 'reminder',
+                    'badge' => 'TARGET BELUM HIT · RUNRATE',
+                    'title' => "{$countLag} CS masih di bawah 70% runrate target bulanan",
+                    'body' => implode(', ', array_slice($lagging, 0, 5)).($countLag > 5 ? ' dan lainnya' : '').' · Perlu review percepatan target.',
+                    'action_label' => 'Buka MoM Runrate',
+                    'action_path' => '/mom-runrate',
+                    'timestamp' => $now->format('Y-m-d H:i'),
+                ];
+            }
+        }
+
+        return $items;
+    }
+}

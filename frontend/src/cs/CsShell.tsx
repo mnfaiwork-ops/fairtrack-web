@@ -4,6 +4,7 @@ import { AlertTriangle, BarChart2, ChevronLeft, ChevronRight, ClipboardList, Fil
 import { clearSession, getCurrentUser } from '../lib/db'
 import { getActiveBrand, subscribeActiveBrand } from '../lib/brandStore'
 import { FairTrackLogo } from '../components/FairTrackLogo'
+import NotificationCenter from '../components/NotificationCenter'
 import PageErrorBoundary from '../components/PageErrorBoundary'
 import { LeadBottomNav, LeadMobileMenu, MOBILE_MENU_PATH, type MobileNavItem } from '../components/LeadMobileNav'
 import Dashboard from './pages/Dashboard'
@@ -340,10 +341,13 @@ export default function CsShell({ onLogout }: { onLogout: () => void, onSwitchWo
             </div>
             <h1 style={{ fontSize: 22, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', fontWeight: 700, color: 'var(--color-text-primary)', margin: 0, letterSpacing: '-0.01em', lineHeight: 1 }}>{pageTitle}</h1>
           </div>
-          <button onClick={handleLogout} title="Keluar" aria-label="Keluar" style={{
-            width: 38, height: 38, borderRadius: 10, border: '1px solid var(--color-border)', background: 'var(--color-surface)',
-            color: 'var(--color-text-secondary)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0,
-          }}><LogOut size={16} /></button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
+            <NotificationCenter scope="cs" brand={activeBrand} />
+            <button onClick={handleLogout} title="Keluar" aria-label="Keluar" style={{
+              width: 38, height: 38, borderRadius: 10, border: '1px solid var(--color-border)', background: 'var(--color-surface)',
+              color: 'var(--color-text-secondary)', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', flexShrink: 0,
+            }}><LogOut size={16} /></button>
+          </div>
         </header>
 
         <div style={{ flex: 1, overflow: 'auto' }}>

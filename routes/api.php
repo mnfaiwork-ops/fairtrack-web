@@ -17,6 +17,7 @@ use App\Http\Controllers\LeadQueryController;
 use App\Http\Controllers\LeadSettingsController;
 use App\Http\Controllers\LeadShellController;
 use App\Http\Controllers\LeadWriteController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OwnerTokenController;
 use App\Http\Controllers\PengajuanController;
 use App\Http\Controllers\PosController;
@@ -56,6 +57,7 @@ Route::middleware('role:cs')->group(function () {
     Route::post('/auth/logout', [AuthController::class, 'logout']);
     Route::get('/auth/me', [AuthController::class, 'me']);
     Route::post('/auth/password', [AuthController::class, 'changePassword']);
+    Route::get('/notifications', [NotificationController::class, 'index'])->middleware('password.changed');
 });
 
 Route::middleware(['role:admin', 'password.changed'])->group(function () {
@@ -143,9 +145,12 @@ Route::middleware(['role:cs', 'password.changed', 'brand.scope'])->group(functio
 
     Route::get('/pos/catalog', [PosController::class, 'catalog']);
     Route::post('/pos/catalog/import', [PosController::class, 'import']);
+    Route::post('/pos/upload-image', [PosController::class, 'uploadImage']);
     Route::post('/pos/products', [PosController::class, 'storeProduct']);
+    Route::put('/pos/products/{product}', [PosController::class, 'updateProduct'])->whereNumber('product');
     Route::delete('/pos/products/{product}', [PosController::class, 'destroyProduct'])->whereNumber('product');
     Route::post('/pos/bundles', [PosController::class, 'storeBundle']);
+    Route::put('/pos/bundles/{bundle}', [PosController::class, 'updateBundle'])->whereNumber('bundle');
     Route::delete('/pos/bundles/{bundle}', [PosController::class, 'destroyBundle'])->whereNumber('bundle');
 
     Route::get('/message-templates', [CsToolsController::class, 'templates']);

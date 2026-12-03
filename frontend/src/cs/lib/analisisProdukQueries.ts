@@ -138,3 +138,92 @@ export async function getProductBySegment(brand?: string, periodDays?: number): 
   }
   return matrix
 }
+
+export interface RepeatProbabilityRow {
+  sku: string
+  unique_buyers: number
+  repeat_buyers: number
+  repeat_rate: number
+  avg_repeat_days: number | null
+  top_next_skus: { sku: string, pct: number }[]
+  ready_followup_count: number
+}
+
+export function computeRepeatProbability(orders: CompletedOrder[], nowMs = Date.now()): RepeatProbabilityRow[] {
+  const byCustomer = new Map<number, { ts: number, skus: string[] }[]>()
+  for (const o of orders) {
+    if (o.customer_id == null) continue
+    const ts = new Date(o.order_at).getTime()
+    if (!Number.isFinite(ts)) continue
+    const skus = [...new Set(parseProductSummary(o.product_summary).map(i => i.sku))]
+    if (skus.length === 0) continue
+    const list = byCustomer.get(o.customer_id) ?? []
+    list.push({ ts, skus })
+    byCustomer.set(o.customer_id, list)
+  }
+
+  const stats = new Map<string, {
+    unique: number
+    repeat: number
+    daysSum: number
+    daysCount: number
+    readyFollowup: number
+    nextSkus: Map<string, number>
+  }>()
+
+  for (const custOrders of byCustomer.values()) {
+    custOrders.sort((a, b) => a.ts - b.ts)
+    const seenSku = new Set<string>()
+    for (let i = 0; i < custOrders.length; i++) {
+      const cur = custOrders[i]
+      const next = custOrders[i + 1] ?? null
+      for (const sku of cur.skus) {
+        if (seenSku.has(sku)) continue
+        seenSku.add(sku)
+        const s = stats.get(sku) ?? { unique: 0, repeat: 0, daysSum: 0, daysCount: 0, readyFollowup: 0, nextSkus: new Map() }
+        s.unique += 1
+        if (next) {
+          s.repeat += 1
+          const diffDays = Math.max(0, Math.round((next.ts - cur.ts) / 86400000))
+          s.daysSum += diffDays
+          s.daysCount += 1
+          for (const nSku of next.skus) {
+            s.nextSkus.set(nSku, (s.nextSkus.get(nSku) ?? 0) + 1)
+          }
+        } else {
+          const daysAgo = (nowMs - cur.ts) / 86400000
+          if (daysAgo >= 25 && daysAgo <= 45) {
+            s.readyFollowup += 1
+          }
+        }
+        stats.set(sku, s)
+      }
+    }
+  }
+
+  return Array.from(stats.entries())
+    .map(([sku, s]) => {
+      const topNext = Array.from(s.nextSkus.entries())
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 2)
+        .map(([nextSku, cnt]) => ({
+          sku: nextSku,
+          pct: s.repeat > 0 ? Math.round((cnt / s.repeat) * 100) : 0,
+        }))
+      return {
+        sku,
+        unique_buyers: s.unique,
+        repeat_buyers: s.repeat,
+        repeat_rate: s.unique > 0 ? Math.round((s.repeat / s.unique) * 1000) / 10 : 0,
+        avg_repeat_days: s.daysCount > 0 ? Math.round(s.daysSum / s.daysCount) : null,
+        top_next_skus: topNext,
+        ready_followup_count: s.readyFollowup,
+      }
+    })
+    .sort((a, b) => b.repeat_rate - a.repeat_rate || b.unique_buyers - a.unique_buyers)
+}
+
+export async function getRepeatProbability(brand?: string, periodDays?: number): Promise<RepeatProbabilityRow[]> {
+  const orders = await getCompletedOrders(brand, periodDays)
+  return computeRepeatProbability(orders)
+}

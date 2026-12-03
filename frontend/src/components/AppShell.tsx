@@ -38,6 +38,7 @@ import Pengajuan from '../pages/Pengajuan'
 import Pengaturan from '../pages/Pengaturan'
 import Unassigned from '../pages/Unassigned'
 import { FairTrackLogo } from './FairTrackLogo'
+import NotificationCenter from './NotificationCenter'
 import UpdateBanner from './UpdateBanner'
 import { subscribeBtydStatus, getBtydStatus } from '../lib/btyd/btydEngine'
 import { LeadBottomNav, LeadMobileMenu, MOBILE_MENU_PATH, MOBILE_TAB_PATHS } from './LeadMobileNav'
@@ -344,6 +345,7 @@ export default function AppShell({ onLogout, onSwitchWorkspace }: { onLogout: ()
           <kbd style={{ fontFamily: 'inherit', fontSize: 11, fontWeight: 500, padding: '2px 7px', border: '1px solid var(--color-border)', borderRadius: 6, background: 'var(--color-surface)', color: 'var(--color-text-secondary)' }}>Ctrl K</kbd>
         </button>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexShrink: 0 }}>
+          <NotificationCenter scope="lead" brand={activeBrand} />
           <button type="button" className="ft-ghost-btn" onClick={() => setDark(d => !d)} aria-label={dark ? 'Pakai tema terang' : 'Pakai tema gelap'} title={dark ? 'Tema terang' : 'Tema gelap'}>
             {dark ? <Sun size={16} /> : <Moon size={16} />}
           </button>

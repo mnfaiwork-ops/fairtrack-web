@@ -339,33 +339,136 @@ export default function Segmentasi() {
   }
 
   const selectedMeta = selectedSegment ? SEGMENT_META[selectedSegment] : null
+  const totalSegmentedCount = segmentCounts.reduce((s, r) => s + r.count, 0)
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 14 }}>
-        {SEGMENT_ORDER.map(seg => {
-          const data = segmentCounts.find(s => s.segment === seg)
-          const meta = SEGMENT_META[seg]
-          const count = data?.count ?? 0
-          const pct = data?.percentage ?? 0
-          return (
-            <div key={seg} onClick={() => handleCardClick(seg)} style={{
-              ...cardStyle, padding: 18, cursor: 'pointer', borderLeft: `4px solid ${meta.color}`,
-              outline: selectedSegment === seg ? `2px solid ${meta.color}` : 'none',
-            }}>
-              <div style={{ fontSize: 16, fontWeight: 600, color: 'var(--color-text-primary)' }}>{meta.label}</div>
-              <div style={{ fontSize: 32, fontWeight: 700, color: 'var(--color-text-primary)', lineHeight: 1.1 }}>{count}</div>
-              <div style={{ fontSize: 14, color: 'var(--color-text-secondary)', marginBottom: 6 }}>{pct}%</div>
-              <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginBottom: 8 }}>{getSegmentCriteriaLabel(seg)}</div>
-              <div style={{ height: 5, borderRadius: 3, background: 'var(--color-surface-alt)', marginBottom: 10, overflow: 'hidden' }}>
-                <div style={{ height: '100%', width: `${pct}%`, background: meta.color }} />
-              </div>
-              <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
-                Avg: {rupiah(data?.avg_spend ?? 0)} · {(data?.avg_orders ?? 0).toFixed(1)} order
-              </div>
-            </div>
-          )
-        })}
+      {/* Unified Minimalist Segment Strip */}
+      <div style={{ ...cardStyle, padding: 0, overflow: 'hidden' }}>
+        <div style={{
+          padding: '12px 16px',
+          borderBottom: '1px solid var(--color-border)',
+          display: 'flex', flexDirection: 'column', gap: 8,
+        }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+            <span style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.04em', color: 'var(--color-text-secondary)', textTransform: 'uppercase' }}>
+              Komposisi Segmen RFM · {totalSegmentedCount.toLocaleString('id-ID')} Pelanggan
+            </span>
+            {selectedSegment && selectedMeta ? (
+              <button
+                type="button"
+                onClick={() => { setSelectedSegment(null); setDrilldownRows([]) }}
+                style={{
+                  border: 'none', background: 'transparent', cursor: 'pointer', padding: 0,
+                  fontSize: 11, fontWeight: 600, color: 'var(--color-primary)', fontFamily: 'inherit',
+                }}
+              >
+                Filter aktif: {selectedMeta.label} · Reset filter
+              </button>
+            ) : (
+              <span style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>
+                Klik segmen di bawah untuk melihat daftar pelanggan
+              </span>
+            )}
+          </div>
+          <div style={{
+            height: 7, borderRadius: 99, background: 'var(--color-surface-alt)',
+            overflow: 'hidden', display: 'flex', gap: 2,
+          }}>
+            {SEGMENT_ORDER.map(seg => {
+              const pct = segmentCounts.find(s => s.segment === seg)?.percentage ?? 0
+              if (pct <= 0) return null
+              return (
+                <div
+                  key={seg}
+                  title={`${SEGMENT_META[seg].label}: ${pct}%`}
+                  style={{
+                    width: `${pct}%`, minWidth: 4, height: '100%',
+                    borderRadius: 99, background: SEGMENT_META[seg].color,
+                    opacity: selectedSegment && selectedSegment !== seg ? 0.35 : 1,
+                    transition: 'opacity 0.15s',
+                  }}
+                />
+              )
+            })}
+          </div>
+        </div>
+
+        <div style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(148px, 1fr))',
+          gap: 1,
+          background: 'var(--color-border)',
+        }}>
+          {SEGMENT_ORDER.map(seg => {
+            const data = segmentCounts.find(s => s.segment === seg)
+            const meta = SEGMENT_META[seg]
+            const count = data?.count ?? 0
+            const pct = data?.percentage ?? 0
+            const isActive = selectedSegment === seg
+            const isEmpty = count === 0
+            return (
+              <button
+                key={seg}
+                type="button"
+                onClick={() => handleCardClick(seg)}
+                style={{
+                  border: 'none', textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit',
+                  padding: '15px 14px', display: 'flex', flexDirection: 'column', gap: 6,
+                  background: isActive ? `${meta.color}12` : 'var(--color-surface)',
+                  boxShadow: isActive ? `inset 0 0 0 1.5px ${meta.color}66` : 'none',
+                  transition: 'background 0.15s',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span style={{
+                    width: 7, height: 7, borderRadius: 99, flexShrink: 0,
+                    background: meta.color, opacity: isEmpty ? 0.5 : 1,
+                  }} />
+                  <span style={{
+                    fontSize: 11, fontWeight: 600,
+                    color: isActive ? meta.color : isEmpty ? 'var(--color-text-muted)' : 'var(--color-text-secondary)',
+                    overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+                  }}>
+                    {meta.label}
+                  </span>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, flexWrap: 'wrap' }}>
+                  <span style={{
+                    fontSize: 22, fontWeight: 700, lineHeight: 1.1,
+                    fontFamily: "'JetBrains Mono', monospace",
+                    color: isEmpty ? 'var(--color-text-muted)' : 'var(--color-text-primary)',
+                    opacity: isEmpty ? 0.55 : 1,
+                  }}>
+                    {count.toLocaleString('id-ID')}
+                  </span>
+                  {!isEmpty && (
+                    <span style={{
+                      fontSize: 10, fontWeight: 700, padding: '2px 5px', borderRadius: 4,
+                      fontFamily: "'JetBrains Mono', monospace",
+                      background: `${meta.color}18`, color: meta.color,
+                    }}>
+                      {pct}%
+                    </span>
+                  )}
+                </div>
+
+                <div style={{ fontSize: 10, color: 'var(--color-text-muted)', lineHeight: 1.3 }}>
+                  {getSegmentCriteriaLabel(seg)}
+                </div>
+
+                <div style={{
+                  fontSize: 10, fontFamily: "'JetBrains Mono', monospace",
+                  color: isEmpty ? 'var(--color-text-muted)' : 'var(--color-text-secondary)',
+                  opacity: isEmpty ? 0.65 : 1,
+                }}>
+                  {isEmpty ? 'Belum ada data' : `Avg ${rupiah(data?.avg_spend ?? 0)}`}
+                </div>
+              </button>
+            )
+          })}
+        </div>
       </div>
 
       {selectedSegment && selectedMeta && (
