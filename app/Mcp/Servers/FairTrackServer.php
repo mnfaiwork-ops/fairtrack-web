@@ -4,6 +4,7 @@ namespace App\Mcp\Servers;
 
 use App\Mcp\Tools\Read\GetCsMonitorTool;
 use App\Mcp\Tools\Read\GetDashboardKpiTool;
+use App\Mcp\Tools\Read\GetForecastTool;
 use App\Mcp\Tools\Read\GetMomRunrateTool;
 use App\Mcp\Tools\Read\GetReturnAlertsTool;
 use App\Mcp\Tools\Read\GetRfmCltvSummaryTool;
@@ -60,6 +61,7 @@ class FairTrackServer extends Server
         GetUnassignedOrdersTool::class,
         GetStockSnapshotTool::class,
         GetMomRunrateTool::class,
+        GetForecastTool::class,
         GetSyncAndBroadcastStatusTool::class,
         QueryLeadReadonlyTool::class,
         ListAccountsTool::class,

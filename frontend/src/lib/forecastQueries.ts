@@ -31,9 +31,16 @@ export interface ForecastPoint {
 
 export type ConfidenceLabel = 'Akurasi Tinggi' | 'Akurasi Sedang' | 'Akurasi Rendah'
 export type ConfidenceColor = 'green' | 'orange' | 'red'
+export type ForecastMethod = 'hybrid' | 'linear'
+
+export interface HistoricalMonthDaily {
+  yearMonth: string
+  daily: { day: number, gmv: number }[]
+}
 
 export interface ForecastResult {
   ok: true
+  method: ForecastMethod
   currentGmv: number
   projectedEomGmv: number
   targetGmv: number
@@ -59,6 +66,14 @@ export interface ForecastResult {
   lowerSeries: ForecastPoint[]
   /** Flat target line, empty when no target is set. */
   targetLine: ForecastPoint[]
+  /** Bulan historis yang dipakai oleh model hybrid (maks 3 bulan sebelum bulan target). */
+  historyMonthsUsed?: string[]
+  /** Rentang estimasi empiris (mis. 0.12 = ±12%) untuk model hybrid. */
+  errorMarginPct?: number
+  /** Bobot relatif hari kerja Senin (1) sampai Sabtu (6) dari data historis. */
+  dowWeights?: Record<number, number>
+  /** Catatan jika hybrid otomatis fallback ke linear karena belum ada data historis. */
+  fallbackNote?: string
 }
 
 export interface ForecastError { ok: false, error: string }
@@ -186,6 +201,7 @@ export function buildForecast(
 
   return {
     ok: true,
+    method: 'linear',
     currentGmv,
     projectedEomGmv,
     targetGmv,
@@ -212,6 +228,246 @@ function daysInMonthOf(yearMonth: string): number {
   return new Date(y, m, 0).getDate()
 }
 
+/** 0 = Minggu, 1 = Senin .. 6 = Sabtu. */
+function dayOfWeekOf(yearMonth: string, day: number): number {
+  const [y, m] = yearMonth.split('-').map(Number)
+  return new Date(y, m - 1, day).getDay()
+}
+
+function workdaysOf(yearMonth: string): number[] {
+  const dim = daysInMonthOf(yearMonth)
+  const res: number[] = []
+  for (let d = 1; d <= dim; d++) {
+    if (dayOfWeekOf(yearMonth, d) !== 0) res.push(d)
+  }
+  return res
+}
+
+function prevYearMonths(yearMonth: string, count: number): string[] {
+  const [y0, m0] = yearMonth.split('-').map(Number)
+  const out: string[] = []
+  for (let i = count; i >= 1; i--) {
+    const dt = new Date(y0, m0 - 1 - i, 1)
+    out.push(`${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}`)
+  }
+  return out
+}
+
+function clamp(v: number, lo: number, hi: number): number {
+  return Math.max(lo, Math.min(hi, v))
+}
+
+/**
+ * Forecast Hybrid Historis + Bobot Hari Kerja (Senin–Sabtu):
+ * - Memakai pola kumulatif 3 bulan sebelumnya pada posisi hari kerja yang sama + bobot hari
+ *   (Senin menampung order Minggu+Senin sehingga bobotnya lebih tinggi dari Sabtu).
+ * - Di awal bulan, menyusut halus (shrinkage) ke prior 3 bulan supaya 1 hari ramai/sepi tidak
+ *   membuat proyeksi melompat liar, dan bisa jalan sejak hari kerja ke-1.
+ * - Rentang atas/bawah & label keyakinan memakai estimasi margin error empiris (bukan R² kumulatif).
+ * - Jika belum ada bulan historis sama sekali, fallback otomatis ke `buildForecast` (linear).
+ */
+export function buildHybridForecast(
+  yearMonth: string,
+  daily: { day: number, gmv: number }[],
+  historyMonths: HistoricalMonthDaily[],
+  daysElapsed: number,
+  targetGmv: number,
+): ForecastOutcome {
+  const dim = daysInMonthOf(yearMonth)
+  const validHist = historyMonths
+    .map(h => {
+      const map = new Map<number, number>()
+      let total = 0
+      for (const r of h.daily) {
+        const prev = map.get(r.day) ?? 0
+        map.set(r.day, prev + r.gmv)
+        total += r.gmv
+      }
+      return { yearMonth: h.yearMonth, map, total, workdays: workdaysOf(h.yearMonth) }
+    })
+    .filter(h => h.total > 0 && h.workdays.length > 0)
+
+  if (validHist.length === 0) {
+    const lin = buildForecast(daily, dim, daysElapsed, targetGmv, d => businessDayIndex(yearMonth, d))
+    if (!lin.ok) return lin
+    return { ...lin, fallbackNote: 'Belum ada data bulan sebelumnya — memakai regresi linear.' }
+  }
+
+  if (daily.length === 0) {
+    return { ok: false, error: 'Belum ada transaksi untuk bulan ini. Coba pilih bulan lain dari daftar di atas.' }
+  }
+
+  // 1. Bobot relatif hari kerja (Senin=1..Sabtu=6) dari bulan-bulan historis.
+  const dowSums: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 }
+  const dowCounts: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 }
+  for (const h of validHist) {
+    for (const d of h.workdays) {
+      const dow = dayOfWeekOf(h.yearMonth, d)
+      if (dow >= 1 && dow <= 6) {
+        dowSums[dow] += h.map.get(d) ?? 0
+        dowCounts[dow] += 1
+      }
+    }
+  }
+  const dowAvgs: number[] = []
+  const rawDowAvg: Record<number, number> = {}
+  for (let dw = 1; dw <= 6; dw++) {
+    if (dowCounts[dw] > 0) {
+      rawDowAvg[dw] = dowSums[dw] / dowCounts[dw]
+      dowAvgs.push(rawDowAvg[dw])
+    }
+  }
+  const meanDow = dowAvgs.length > 0 ? dowAvgs.reduce((a, b) => a + b, 0) / dowAvgs.length : 1
+  const dowWeights: Record<number, number> = {}
+  for (let dw = 1; dw <= 6; dw++) {
+    const ratio = (meanDow > 0 && rawDowAvg[dw] !== undefined) ? rawDowAvg[dw] / meanDow : 1
+    dowWeights[dw] = clamp(ratio, 0.65, 1.50)
+  }
+
+  // 2. Kurva porsi kumulatif historis pada posisi hari kerja ke-k (1..totalWorkdays).
+  const wdsTarget = workdaysOf(yearMonth)
+  const totalWorkdays = wdsTarget.length
+  const cumShares: number[] = [0]
+  const histSharesAtK: number[][] = [[]]
+  for (let k = 1; k <= totalWorkdays; k++) {
+    const frac = k / totalWorkdays
+    const perMonthShares: number[] = []
+    for (const h of validHist) {
+      const kp = clamp(Math.round(frac * h.workdays.length), 1, h.workdays.length)
+      let c = 0
+      for (let i = 0; i < kp; i++) c += h.map.get(h.workdays[i]) ?? 0
+      perMonthShares.push(c / h.total)
+    }
+    const avg = perMonthShares.reduce((a, b) => a + b, 0) / perMonthShares.length
+    cumShares.push(Math.max(cumShares[cumShares.length - 1], avg))
+    histSharesAtK.push(perMonthShares)
+  }
+  cumShares[totalWorkdays] = 1
+
+  // 3. Porsi harian bulan target: gabungkan kurva intra-bulan & bobot hari kerja, Minggu = 0.
+  const rawDayWeight = new Map<number, number>()
+  let sumWeight = 0
+  let wdCursor = 0
+  for (let d = 1; d <= dim; d++) {
+    const dow = dayOfWeekOf(yearMonth, d)
+    if (dow === 0) {
+      rawDayWeight.set(d, 0)
+    } else {
+      wdCursor++
+      const inc = Math.max(0.002, cumShares[wdCursor] - cumShares[wdCursor - 1])
+      const w = inc * dowWeights[dow]
+      rawDayWeight.set(d, w)
+      sumWeight += w
+    }
+  }
+  const dayShare = new Map<number, number>()
+  for (let d = 1; d <= dim; d++) {
+    dayShare.set(d, sumWeight > 0 ? (rawDayWeight.get(d) ?? 0) / sumWeight : 0)
+  }
+
+  // 4. Seri aktual kumulatif bulan berjalan.
+  const sorted = [...daily].sort((a, b) => a.day - b.day)
+  const actualSeries: ForecastPoint[] = []
+  let cum = 0
+  for (const r of sorted) {
+    cum += r.gmv
+    actualSeries.push({ dayOfMonth: r.day, value: cum })
+  }
+  const lastDayNum = sorted[sorted.length - 1].day
+  const lastWorkdayIdx = Math.max(1, businessDayIndex(yearMonth, lastDayNum))
+  const currentGmv = cum
+
+  let elapsedShare = 0
+  for (let d = 1; d <= lastDayNum; d++) elapsedShare += dayShare.get(d) ?? 0
+  const remainingShare = Math.max(0, 1 - elapsedShare)
+
+  const priorEom = validHist.reduce((a, h) => a + h.total, 0) / validHist.length
+  const curveEom = elapsedShare > 0 ? currentGmv / elapsedShare : priorEom
+  // Shrinkage ringan (kekuatan prior = 3 hari kerja): stabil di awal bulan, cepat ikut aktual.
+  const blendWeight = lastWorkdayIdx / (lastWorkdayIdx + 3)
+  const curveRemaining = Math.max(0, curveEom - currentGmv)
+  const priorRemaining = priorEom * remainingShare
+  const projectedRemaining = remainingShare > 0
+    ? blendWeight * curveRemaining + (1 - blendWeight) * priorRemaining
+    : 0
+  const projectedEomGmv = Math.max(currentGmv, currentGmv + projectedRemaining)
+
+  // 5. Estimasi margin error empiris (bukan hardcode ±10% & bukan R² kumulatif).
+  const sharesHere = histSharesAtK[clamp(lastWorkdayIdx, 1, totalWorkdays)] ?? []
+  let dispersion = 0
+  if (sharesHere.length >= 2) {
+    const meanS = sharesHere.reduce((a, b) => a + b, 0) / sharesHere.length
+    const mad = sharesHere.reduce((a, s) => a + Math.abs(s - meanS), 0) / sharesHere.length
+    dispersion = meanS > 0 ? mad / meanS : 0
+  }
+  const errorMarginPct = remainingShare <= 0
+    ? 0
+    : clamp(0.05 + 0.14 * remainingShare + 0.35 * dispersion, 0.06, 0.25)
+
+  const confidenceLabel: ConfidenceLabel = (errorMarginPct <= 0.10 || daysElapsed >= 15)
+    ? 'Akurasi Tinggi'
+    : (errorMarginPct <= 0.16 || daysElapsed >= 7)
+      ? 'Akurasi Sedang'
+      : 'Akurasi Rendah'
+  const confidenceColor: ConfidenceColor = confidenceLabel === 'Akurasi Tinggi'
+    ? 'green'
+    : confidenceLabel === 'Akurasi Sedang'
+      ? 'orange'
+      : 'red'
+
+  // 6. Seri proyeksi harian: datar di hari Minggu (dayShare = 0), mendarat tepat di projectedEomGmv.
+  const futureSeries: ForecastPoint[] = []
+  const upperSeries: ForecastPoint[] = []
+  const lowerSeries: ForecastPoint[] = []
+  let futureCum = currentGmv
+  for (let d = lastDayNum + 1; d <= dim; d++) {
+    const s = dayShare.get(d) ?? 0
+    const add = remainingShare > 0 ? projectedRemaining * (s / remainingShare) : 0
+    futureCum += add
+    const deltaFromNow = futureCum - currentGmv
+    futureSeries.push({ dayOfMonth: d, value: futureCum })
+    upperSeries.push({ dayOfMonth: d, value: currentGmv + deltaFromNow * (1 + errorMarginPct) })
+    lowerSeries.push({ dayOfMonth: d, value: currentGmv + deltaFromNow * Math.max(0, 1 - errorMarginPct) })
+  }
+
+  const daysRemaining = Math.max(0, totalWorkdays - daysElapsed)
+  const requiredDailyRate = (daysRemaining > 0 && targetGmv > 0)
+    ? (targetGmv - currentGmv) / daysRemaining
+    : 0
+  const pctOfTarget = targetGmv > 0 ? (projectedEomGmv / targetGmv) * 100 : 0
+  const targetLine: ForecastPoint[] = targetGmv > 0
+    ? [{ dayOfMonth: 1, value: targetGmv }, { dayOfMonth: dim, value: targetGmv }]
+    : []
+
+  const avgDailySlope = totalWorkdays > 0 ? projectedEomGmv / totalWorkdays : 0
+
+  return {
+    ok: true,
+    method: 'hybrid',
+    currentGmv,
+    projectedEomGmv,
+    targetGmv,
+    daysElapsed,
+    daysRemaining,
+    daysInMonth: totalWorkdays,
+    requiredDailyRate,
+    pctOfTarget,
+    rSquared: Math.max(0, 1 - errorMarginPct),
+    confidenceLabel,
+    confidenceColor,
+    slope: avgDailySlope,
+    intercept: currentGmv - avgDailySlope * lastWorkdayIdx,
+    actualSeries,
+    futureSeries,
+    upperSeries,
+    lowerSeries,
+    targetLine,
+    historyMonthsUsed: validHist.map(h => h.yearMonth),
+    errorMarginPct,
+    dowWeights,
+  }
+}
+
 /** GMV harian satu bulan, di-key nomor hari (1..N), dibucket pada hari operasional 14:00 WIB. */
 async function monthlyDailyGmv(
   brand: string,
@@ -232,6 +488,33 @@ async function monthlyDailyGmv(
   return rows.map(r => ({ day: Number(r.day), gmv: Number(r.gmv) }))
 }
 
+/** Tarik GMV harian untuk bulan target + 3 bulan sebelumnya sekaligus dalam satu query. */
+async function multiMonthDailyGmv(
+  brand: string,
+  startMonth: string,
+  endMonth: string,
+  value: GmvBasis,
+  basis: RevenueBasis,
+  scope: ScopeBasis,
+): Promise<Map<string, { day: number, gmv: number }[]>> {
+  const d = getDB()
+  const bd = BUSINESS_DAY()
+  const where = [`${bd} >= $1`, `${bd} <= $2`, `brand = $3`, ...momScopeClauses(basis, scope)].join(' AND ')
+  const endDim = daysInMonthOf(endMonth)
+  const rows = await d.select<{ ym: string, day: number, gmv: number }[]>(
+    `SELECT substr(${bd}, 1, 7) as ym, CAST(strftime('%d', ${bd}) AS INTEGER) as day, COALESCE(SUM(${GMV_VALUE(value)}),0) as gmv
+     FROM orders WHERE ${where} GROUP BY ym, day ORDER BY ym, day`,
+    [`${startMonth}-01`, `${endMonth}-${String(endDim).padStart(2, '0')}`, brand]
+  )
+  const grouped = new Map<string, { day: number, gmv: number }[]>()
+  for (const r of rows) {
+    const list = grouped.get(r.ym) ?? []
+    list.push({ day: Number(r.day), gmv: Number(r.gmv) })
+    grouped.set(r.ym, list)
+  }
+  return grouped
+}
+
 export async function getForecast(
   brand: string,
   yearMonth: string,
@@ -239,12 +522,22 @@ export async function getForecast(
   value: GmvBasis = 'omzet',
   basis: RevenueBasis = 'net',
   scope: ScopeBasis = 'retention',
+  method: ForecastMethod = 'hybrid',
 ): Promise<ForecastOutcome> {
   const dim = daysInMonthOf(yearMonth)
-  const daily = await monthlyDailyGmv(brand, yearMonth, value, basis, scope)
   // Hari kerja Senin-Sabtu (Fai 30 Nov 2026): bulan berjalan sampai hari ini, lampau penuh, depan 0.
   const daysElapsed = businessDaysElapsed(yearMonth)
-  return buildForecast(daily, dim, daysElapsed, targetGmv, d => businessDayIndex(yearMonth, d))
+  if (method === 'linear') {
+    const daily = await monthlyDailyGmv(brand, yearMonth, value, basis, scope)
+    return buildForecast(daily, dim, daysElapsed, targetGmv, d => businessDayIndex(yearMonth, d))
+  }
+  const prevMonths = prevYearMonths(yearMonth, 3)
+  const grouped = await multiMonthDailyGmv(brand, prevMonths[0], yearMonth, value, basis, scope)
+  const currentDaily = grouped.get(yearMonth) ?? []
+  const historyMonths: HistoricalMonthDaily[] = prevMonths
+    .map(ym => ({ yearMonth: ym, daily: grouped.get(ym) ?? [] }))
+    .filter(h => h.daily.length > 0)
+  return buildHybridForecast(yearMonth, currentDaily, historyMonths, daysElapsed, targetGmv)
 }
 
 /**

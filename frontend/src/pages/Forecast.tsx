@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { subscribeActiveBrand, getActiveBrand } from '../lib/brandStore'
 import {
   getForecast, getCsForecast,
-  type ForecastOutcome, type ForecastResult, type CsForecastRow,
+  type ForecastMethod, type ForecastOutcome, type ForecastResult, type CsForecastRow,
 } from '../lib/forecastQueries'
 import { getAvailableMonths, getDefaultMonth, type ScopeBasis } from '../lib/momRunrateQueries'
 import { getGmvTarget } from '../lib/gmvTargets'
@@ -78,6 +78,7 @@ export default function Forecast() {
 
   const [basis, setBasis] = useState<RevenueBasis>('net')
   const [scope, setScope] = useState<ScopeBasis>('retention')
+  const [method, setMethod] = useState<ForecastMethod>('hybrid')
   const [value] = useState<GmvBasis>('omzet')
 
   const [months, setMonths] = useState<string[]>([])
@@ -127,7 +128,7 @@ export default function Forecast() {
     let alive = true
     setLoading(true)
     const tgt = Number(target.replace(/[^\d]/g, '')) || 0
-    getForecast(brand, month, tgt, value, basis, scope).then(async f => {
+    getForecast(brand, month, tgt, value, basis, scope, method).then(async f => {
       if (!alive) return
       setForecast(f)
       if (f.ok) {
@@ -138,7 +139,7 @@ export default function Forecast() {
       }
     }).catch(() => { if (alive) { setForecast({ ok: false, error: 'Gagal memuat forecast' }); setCsRows([]); setLoading(false) } })
     return () => { alive = false }
-  }, [brand, month, target, value, basis, scope])
+  }, [brand, month, target, value, basis, scope, method])
 
   const scopeNote = scope === 'retention'
     ? 'Order yang dipegang CS retention (seperti Dashboard)'
@@ -173,7 +174,11 @@ export default function Forecast() {
             }}
           />
         </div>
-        <div style={{ marginLeft: 'auto', display: 'flex', gap: 10, alignItems: 'center' }}>
+        <div style={{ marginLeft: 'auto', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+          <PillToggle value={method} onChange={setMethod} options={[
+            { value: 'hybrid', label: 'Hybrid Historis' },
+            { value: 'linear', label: 'Regresi Linear' },
+          ]} />
           <PillToggle value={basis} onChange={setBasis} options={[{ value: 'net', label: 'Net' }, { value: 'gross', label: 'Gross' }]} />
           <PillToggle value={scope} onChange={setScope} options={[
             { value: 'retention', label: 'Tim Repeat' },
@@ -184,7 +189,9 @@ export default function Forecast() {
       </div>
 
       <p style={{ fontSize: 11, color: 'var(--color-text-muted)', margin: '-6px 0 0' }}>
-        Proyeksi = regresi linear GMV kumulatif → ditambatkan ke titik terakhir · {scopeNote} · {basisNote}
+        {method === 'hybrid'
+          ? 'Proyeksi = pola kumulatif 3 bulan terakhir + bobot hari kerja (Senin–Sabtu, Minggu libur)'
+          : 'Proyeksi = regresi linear GMV kumulatif → ditambatkan ke titik terakhir'} · {scopeNote} · {basisNote}
       </p>
 
       {monthError ? (
@@ -208,11 +215,17 @@ export default function Forecast() {
   )
 }
 
+const DOW_LABELS: [number, string][] = [
+  [1, 'Sen'], [2, 'Sel'], [3, 'Rab'], [4, 'Kam'], [5, 'Jum'], [6, 'Sab'],
+]
+
 function ForecastBody({ forecast, csRows }: { forecast: ForecastResult, csRows: CsForecastRow[] }) {
   const confColor = CONFIDENCE_COLOR[forecast.confidenceColor]
   const onTrack = forecast.targetGmv > 0 && forecast.pctOfTarget >= 100
 
   const csTable = useMemo(() => csRows.filter(r => r.currentGmv > 0 || r.targetGmv > 0), [csRows])
+  const isHybrid = forecast.method === 'hybrid'
+  const marginText = forecast.errorMarginPct != null ? `±${Math.round(forecast.errorMarginPct * 100)}%` : ''
 
   return (
     <>
@@ -220,7 +233,9 @@ function ForecastBody({ forecast, csRows }: { forecast: ForecastResult, csRows: 
         <SummaryCard
           title="Proyeksi EOM"
           value={formatRupiah(forecast.projectedEomGmv)}
-          delta={`${forecast.confidenceLabel} · R²=${forecast.rSquared.toFixed(2)}`}
+          delta={isHybrid
+            ? `${forecast.confidenceLabel} · rentang ${marginText || '—'}`
+            : `${forecast.confidenceLabel} · R²=${forecast.rSquared.toFixed(2)}`}
         />
         <SummaryCard title="Hari Kerja Berjalan" value={`${forecast.daysElapsed} / ${forecast.daysInMonth}`} delta={`${forecast.daysRemaining} hari kerja tersisa`} />
         <SummaryCard
@@ -250,13 +265,37 @@ function ForecastBody({ forecast, csRows }: { forecast: ForecastResult, csRows: 
 
       <div style={{ ...cardStyle, padding: '12px 16px' }}>
         <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6 }}>Akurasi Model</div>
-        <div style={{ fontSize: 13 }}>
-          R² score: <b>{forecast.rSquared.toFixed(4)}</b> →{' '}
-          <span style={{ color: confColor, fontWeight: 700 }}>{forecast.confidenceLabel}</span>
-        </div>
-        <div style={{ fontSize: 11, color: 'var(--color-text-muted)', marginTop: 4 }}>
-          Berdasarkan {forecast.daysElapsed} hari kerja
-        </div>
+        {isHybrid ? (
+          <>
+            <div style={{ fontSize: 13 }}>
+              Rentang estimasi: <b>{marginText || '±0%'}</b> →{' '}
+              <span style={{ color: confColor, fontWeight: 700 }}>{forecast.confidenceLabel}</span>
+            </div>
+            <div style={{ fontSize: 11, color: 'var(--color-text-muted)', marginTop: 4 }}>
+              Berdasarkan {forecast.daysElapsed} hari kerja & pola {forecast.historyMonthsUsed?.length ?? 0} bulan sebelumnya
+              {forecast.historyMonthsUsed && forecast.historyMonthsUsed.length > 0
+                ? ` (${forecast.historyMonthsUsed.map(monthLabel).join(', ')})`
+                : ''}
+            </div>
+            {forecast.dowWeights && (
+              <div style={{ fontSize: 11, color: 'var(--color-text-muted)', marginTop: 4 }}>
+                Bobot hari kerja:{' '}
+                {DOW_LABELS.map(([k, lbl]) => `${lbl} ${(forecast.dowWeights?.[k] ?? 1).toFixed(2).replace('.', ',')}×`).join(' · ')}
+              </div>
+            )}
+          </>
+        ) : (
+          <>
+            <div style={{ fontSize: 13 }}>
+              R² score: <b>{forecast.rSquared.toFixed(4)}</b> →{' '}
+              <span style={{ color: confColor, fontWeight: 700 }}>{forecast.confidenceLabel}</span>
+            </div>
+            <div style={{ fontSize: 11, color: 'var(--color-text-muted)', marginTop: 4 }}>
+              Berdasarkan {forecast.daysElapsed} hari kerja
+              {forecast.fallbackNote ? ` · ${forecast.fallbackNote}` : ''}
+            </div>
+          </>
+        )}
       </div>
 
       <div style={cardStyle}>

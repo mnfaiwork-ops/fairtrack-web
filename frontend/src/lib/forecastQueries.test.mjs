@@ -11,7 +11,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { linearRegression, buildForecast } from './forecastQueries.ts'
+import { linearRegression, buildForecast, buildHybridForecast } from './forecastQueries.ts'
 
 // ── linearRegression ─────────────────────────────────────────────────────────────────────────
 
@@ -178,4 +178,76 @@ test('business-day axis: the projected curve is flat on a Sunday', () => {
   const sun11 = r.futureSeries.find(p => p.dayOfMonth === 11).value
   assert.equal(sun11, sat10)
   assert.equal(r.futureSeries.at(-1).dayOfMonth, 31)
+})
+
+// ── buildHybridForecast (pola historis 3 bulan + bobot hari kerja) ──────────────────────────
+
+function makeUniformMonth(ym, perWorkday, mondayBoost = 1) {
+  const [y, m] = ym.split('-').map(Number)
+  const dim = new Date(y, m, 0).getDate()
+  const rows = []
+  for (let d = 1; d <= dim; d++) {
+    const dow = new Date(y, m - 1, d).getDay()
+    if (dow === 0) continue
+    rows.push({ day: d, gmv: dow === 1 ? perWorkday * mondayBoost : perWorkday })
+  }
+  return { yearMonth: ym, daily: rows }
+}
+
+test('hybrid forecast works on workday 1 and stays flat on Sundays', () => {
+  const hist = [
+    makeUniformMonth('2026-07', 100),
+    makeUniformMonth('2026-08', 100),
+    makeUniformMonth('2026-09', 100),
+  ]
+  // Oct 2026: 27 workdays, Sundays = 4, 11, 18, 25. Only day 1 booked (100).
+  const r = buildHybridForecast('2026-10', daily([[1, 100]]), hist, 1, 2700)
+  assert.equal(r.ok, true)
+  assert.equal(r.method, 'hybrid')
+  assert.equal(r.daysInMonth, 27)
+  assert.equal(r.historyMonthsUsed.length, 3)
+  assert.ok(Math.abs(r.projectedEomGmv - 2700) < 100)
+  // Flat on Sunday Oct 4 vs Saturday Oct 3
+  const sat3 = r.futureSeries.find(p => p.dayOfMonth === 3).value
+  const sun4 = r.futureSeries.find(p => p.dayOfMonth === 4).value
+  assert.equal(sun4, sat3)
+  // Final future point equals projectedEomGmv
+  assert.ok(Math.abs(r.futureSeries.at(-1).value - r.projectedEomGmv) < 1e-6)
+})
+
+test('hybrid forecast captures Monday surge via day-of-week weights', () => {
+  const hist = [
+    makeUniformMonth('2026-07', 100, 1.5),
+    makeUniformMonth('2026-08', 100, 1.5),
+    makeUniformMonth('2026-09', 100, 1.5),
+  ]
+  const r = buildHybridForecast('2026-10', daily([[1, 100], [2, 100]]), hist, 2, 0)
+  assert.equal(r.ok, true)
+  assert.ok(r.dowWeights[1] > r.dowWeights[2], 'Monday weight must exceed Tuesday weight')
+  // Monday Oct 5 increment should be bigger than Tuesday Oct 6 increment
+  const sun4 = r.futureSeries.find(p => p.dayOfMonth === 4).value
+  const mon5 = r.futureSeries.find(p => p.dayOfMonth === 5).value
+  const tue6 = r.futureSeries.find(p => p.dayOfMonth === 6).value
+  assert.ok((mon5 - sun4) > (tue6 - mon5))
+})
+
+test('hybrid forecast falls back to linear when no history exists', () => {
+  const r = buildHybridForecast('2026-10', daily([[1, 100], [2, 100], [3, 100]]), [], 3, 2700)
+  assert.equal(r.ok, true)
+  assert.equal(r.method, 'linear')
+  assert.match(r.fallbackNote, /Belum ada data bulan sebelumnya/)
+})
+
+test('hybrid error margin narrows as month progresses', () => {
+  const hist = [
+    makeUniformMonth('2026-07', 100),
+    makeUniformMonth('2026-08', 120),
+    makeUniformMonth('2026-09', 110),
+  ]
+  const early = buildHybridForecast('2026-10', daily([[1, 100], [2, 100]]), hist, 2, 0)
+  const lateRows = makeUniformMonth('2026-10', 110).daily.filter(d => d.day <= 24)
+  const late = buildHybridForecast('2026-10', lateRows, hist, 20, 0)
+  assert.equal(early.ok, true)
+  assert.equal(late.ok, true)
+  assert.ok(early.errorMarginPct > late.errorMarginPct)
 })

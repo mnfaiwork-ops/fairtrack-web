@@ -26,3 +26,4 @@ Homestead.yaml
 Thumbs.db
 /frontend/node_modules
 /public/app
+/public/images/pos/*/uploads/

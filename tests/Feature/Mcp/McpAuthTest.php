@@ -114,6 +114,7 @@ class McpAuthTest extends TestCase
             'get_unassigned_orders',
             'get_stock_snapshot',
             'get_mom_runrate',
+            'get_forecast',
             'get_sync_and_broadcast_status',
             'query_lead_readonly',
         ] as $expected) {
