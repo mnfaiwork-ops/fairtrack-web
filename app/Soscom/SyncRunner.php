@@ -21,7 +21,7 @@ use Illuminate\Support\Facades\Log;
  */
 class SyncRunner
 {
-    public const LAYERS = ['hourly', 'daily', 'weekly'];
+    public const LAYERS = ['realtime', 'hourly', 'daily', 'weekly'];
 
     /** Batas lock; run terlama (daily/weekly per brand) selesai < 30 detik pada data Okt 2026. */
     private const LOCK_SECONDS = 600;
@@ -35,6 +35,7 @@ class SyncRunner
     {
         $today = now('Asia/Jakarta')->startOfDay();
         [$from, $to] = match ($layer) {
+            'realtime' => [14, 0],
             'hourly', 'manual' => [3, 0],
             'daily' => [30, 0],
             'weekly' => [61, 31],

@@ -50,18 +50,43 @@ export interface BundleInput extends TierPrices {
 
 export interface Catalog { products: Product[], bundles: Bundle[] }
 
-export const getCatalog = (brand: string) => api.get<Catalog>(`/pos/catalog${qs({ brand })}`)
+const catalogCache = new Map<string, Catalog>()
 
-export const addProduct = (brand: string, input: ProductInput) =>
-  api.post<{ id: number }>('/pos/products', { ...input, brand })
+export function getCachedCatalog(brand: string): Catalog | null {
+  return catalogCache.get(brand) ?? null
+}
 
-export const updateProduct = (id: number, input: ProductInput) =>
-  api.put<Product>(`/pos/products/${id}`, input)
+export function invalidateCatalogCache(brand?: string): void {
+  if (brand) catalogCache.delete(brand)
+  else catalogCache.clear()
+}
 
-export const deactivateProduct = (id: number) => api.delete(`/pos/products/${id}`)
+export async function getCatalog(brand: string): Promise<Catalog> {
+  const res = await api.get<Catalog>(`/pos/catalog${qs({ brand })}`)
+  catalogCache.set(brand, res)
+  return res
+}
 
-export const addBundle = (brand: string, input: BundleInput) =>
-  api.post<{ id: number }>('/pos/bundles', {
+export const addProduct = async (brand: string, input: ProductInput) => {
+  const res = await api.post<{ id: number }>('/pos/products', { ...input, brand })
+  invalidateCatalogCache(brand)
+  return res
+}
+
+export const updateProduct = async (id: number, input: ProductInput) => {
+  const res = await api.put<Product>(`/pos/products/${id}`, input)
+  invalidateCatalogCache()
+  return res
+}
+
+export const deactivateProduct = async (id: number) => {
+  const res = await api.delete(`/pos/products/${id}`)
+  invalidateCatalogCache()
+  return res
+}
+
+export const addBundle = async (brand: string, input: BundleInput) => {
+  const res = await api.post<{ id: number }>('/pos/bundles', {
     brand,
     name: input.name,
     sku: input.sku,
@@ -77,9 +102,12 @@ export const addBundle = (brand: string, input: BundleInput) =>
     level_5: input.level_5,
     items: input.items.map(i => ({ product_id: i.productId, qty: i.qty })),
   })
+  invalidateCatalogCache(brand)
+  return res
+}
 
-export const updateBundle = (id: number, input: BundleInput) =>
-  api.put<Bundle>(`/pos/bundles/${id}`, {
+export const updateBundle = async (id: number, input: BundleInput) => {
+  const res = await api.put<Bundle>(`/pos/bundles/${id}`, {
     name: input.name,
     sku: input.sku,
     category: input.category,
@@ -94,8 +122,15 @@ export const updateBundle = (id: number, input: BundleInput) =>
     level_5: input.level_5,
     items: input.items.map(i => ({ product_id: i.productId, qty: i.qty })),
   })
+  invalidateCatalogCache()
+  return res
+}
 
-export const deactivateBundle = (id: number) => api.delete(`/pos/bundles/${id}`)
+export const deactivateBundle = async (id: number) => {
+  const res = await api.delete(`/pos/bundles/${id}`)
+  invalidateCatalogCache()
+  return res
+}
 
 export async function uploadPosImage(brand: string, file: File, slug?: string): Promise<{ image_path: string, bytes: number }> {
   const form = new FormData()
@@ -155,5 +190,8 @@ export interface CatalogImportResult {
   bundles: { brand: string, inserted: number, updated: number, skipped: string[] }[]
 }
 
-export const importCatalog = (products: CatalogProductGroup[], bundles: CatalogBundleGroup[]) =>
-  api.post<CatalogImportResult>('/pos/catalog/import', { products, bundles })
+export const importCatalog = async (products: CatalogProductGroup[], bundles: CatalogBundleGroup[]) => {
+  const res = await api.post<CatalogImportResult>('/pos/catalog/import', { products, bundles })
+  invalidateCatalogCache()
+  return res
+}

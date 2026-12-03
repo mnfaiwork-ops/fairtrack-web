@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -16,27 +17,41 @@ class PosController extends Controller
 {
     public const PRICE_FIELDS = ['display_price', 'end_user_price', 'level_1', 'level_2', 'level_3', 'level_4', 'level_5'];
 
+    public static function forgetCatalogCache(?string $brand = null): void
+    {
+        foreach ($brand ? [$brand] : ['amura', 'reglow'] as $b) {
+            Cache::forget("pos:catalog:{$b}");
+        }
+    }
+
     public function catalog(Request $request): JsonResponse
     {
         $brand = $request->validate(['brand' => ['required', 'in:amura,reglow']])['brand'];
+        $this->assertBrand($request, $brand);
 
-        $products = DB::table('products')->where('brand', $brand)->where('is_active', true)
-            ->orderBy('name')->get()->map(fn ($p) => $this->productRow($p));
+        $payload = Cache::remember("pos:catalog:{$brand}", 300, function () use ($brand) {
+            $products = DB::table('products')->where('brand', $brand)->where('is_active', true)
+                ->orderBy('name')->get()->map(fn ($p) => $this->productRow($p))->values()->all();
 
-        $bundles = DB::table('bundles')->where('brand', $brand)->where('is_active', true)->orderBy('name')->get();
-        $items = DB::table('bundle_items as bi')->join('products as p', 'p.id', '=', 'bi.product_id')
-            ->whereIn('bi.bundle_id', $bundles->pluck('id'))->orderBy('bi.id')
-            ->get([
-                'bi.id', 'bi.bundle_id', 'bi.product_id',
-                'p.name as product_name', 'p.sku as product_sku', 'p.image_path as product_image_path',
-                'bi.qty', 'p.display_price',
-            ])
-            ->groupBy('bundle_id');
+            $bundles = DB::table('bundles')->where('brand', $brand)->where('is_active', true)->orderBy('name')->get();
+            $items = $bundles->isEmpty()
+                ? collect()
+                : DB::table('bundle_items as bi')->join('products as p', 'p.id', '=', 'bi.product_id')
+                    ->whereIn('bi.bundle_id', $bundles->pluck('id'))->orderBy('bi.id')
+                    ->get([
+                        'bi.id', 'bi.bundle_id', 'bi.product_id',
+                        'p.name as product_name', 'p.sku as product_sku', 'p.image_path as product_image_path',
+                        'bi.qty', 'p.display_price',
+                    ])
+                    ->groupBy('bundle_id');
 
-        return response()->json([
-            'products' => $products,
-            'bundles' => $bundles->map(fn ($b) => $this->bundleRow($b, $items[$b->id] ?? collect()))->values(),
-        ]);
+            return [
+                'products' => $products,
+                'bundles' => $bundles->map(fn ($b) => $this->bundleRow($b, $items[$b->id] ?? collect()))->values()->all(),
+            ];
+        });
+
+        return response()->json($payload);
     }
 
     public function storeProduct(Request $request): JsonResponse
@@ -67,11 +82,15 @@ class PosController extends Controller
         if ($existing) {
             // Produk yang pernah dihapus dihidupkan lagi; baris lama masih dirujuk isi bundle.
             DB::table('products')->where('id', $existing->id)->update([...$payload, 'is_active' => true]);
+            self::forgetCatalogCache($data['brand']);
 
             return response()->json(['id' => (int) $existing->id], 201);
         }
 
-        return response()->json(['id' => DB::table('products')->insertGetId([...$payload, 'brand' => $data['brand']])], 201);
+        $id = DB::table('products')->insertGetId([...$payload, 'brand' => $data['brand']]);
+        self::forgetCatalogCache($data['brand']);
+
+        return response()->json(['id' => $id], 201);
     }
 
     public function updateProduct(Request $request, int $product): JsonResponse
@@ -105,6 +124,7 @@ class PosController extends Controller
             $updates['image_path'] = $this->cleanImagePath($data['image_path']);
         }
         DB::table('products')->where('id', $product)->update($updates);
+        self::forgetCatalogCache((string) $row->brand);
 
         $fresh = DB::table('products')->where('id', $product)->first();
 
@@ -121,6 +141,7 @@ class PosController extends Controller
             'updated_at' => now(),
             'updated_by' => $this->actorName($request),
         ]);
+        self::forgetCatalogCache((string) $row->brand);
 
         return response()->json(['ok' => true]);
     }
@@ -172,6 +193,7 @@ class PosController extends Controller
 
             return $id;
         });
+        self::forgetCatalogCache($data['brand']);
 
         return response()->json(['id' => $id], 201);
     }
@@ -226,6 +248,7 @@ class PosController extends Controller
             DB::table('bundle_items')->where('bundle_id', $bundle)->delete();
             $this->insertItems($bundle, $data['items']);
         });
+        self::forgetCatalogCache((string) $row->brand);
 
         $fresh = DB::table('bundles')->where('id', $bundle)->first();
         $items = DB::table('bundle_items as bi')->join('products as p', 'p.id', '=', 'bi.product_id')
@@ -249,6 +272,7 @@ class PosController extends Controller
             'updated_at' => now(),
             'updated_by' => $this->actorName($request),
         ]);
+        self::forgetCatalogCache((string) $row->brand);
 
         return response()->json(['ok' => true]);
     }
@@ -266,6 +290,13 @@ class PosController extends Controller
         $this->assertBrand($request, $data['brand']);
 
         $file = $request->file('image');
+        $info = @getimagesize($file->getRealPath());
+        if (! is_array($info) || ($info[0] ?? 0) < 1 || ($info[1] ?? 0) < 1) {
+            return response()->json(['error' => 'File bukan gambar yang valid'], 422);
+        }
+        if ($info[0] > 8000 || $info[1] > 8000 || ($info[0] * $info[1]) > 25_000_000) {
+            return response()->json(['error' => 'Dimensi gambar terlalu besar (maks 25 megapiksel)'], 422);
+        }
         $raw = @file_get_contents($file->getRealPath());
         if ($raw === false) {
             return response()->json(['error' => 'Gagal membaca file gambar'], 422);
@@ -353,12 +384,22 @@ class PosController extends Controller
             'bundles.*.rows.*.items.*.qty' => ['required', 'integer', 'min:1'],
         ]);
 
+        foreach ($data['products'] as $group) {
+            $this->assertBrand($request, $group['brand']);
+        }
+        foreach ($data['bundles'] as $group) {
+            $this->assertBrand($request, $group['brand']);
+        }
+
         $actor = $this->actorName($request);
 
-        return response()->json(DB::transaction(fn () => [
+        $result = DB::transaction(fn () => [
             'products' => array_map(fn ($group) => ['brand' => $group['brand'], ...$this->upsertProducts($group['brand'], $group['rows'], $actor)], $data['products']),
             'bundles' => array_map(fn ($group) => ['brand' => $group['brand'], ...$this->upsertBundles($group['brand'], $group['rows'], $actor)], $data['bundles']),
-        ]));
+        ]);
+        self::forgetCatalogCache();
+
+        return response()->json($result);
     }
 
     private function upsertProducts(string $brand, array $rows, ?string $actor): array

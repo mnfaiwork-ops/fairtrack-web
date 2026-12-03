@@ -12,6 +12,7 @@ use App\Http\Controllers\CsProductController;
 use App\Http\Controllers\CsSegmentController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DeadCustomerController;
+use App\Http\Controllers\EverproExportController;
 use App\Http\Controllers\FollowUpBulananController;
 use App\Http\Controllers\LeadQueryController;
 use App\Http\Controllers\LeadSettingsController;
@@ -173,6 +174,7 @@ Route::middleware(['role:admin', 'password.changed'])->group(function () {
     Route::get('/lead/login-stats', [LeadShellController::class, 'loginStats']);
     Route::get('/lead/shell-counts', [LeadShellController::class, 'shellCounts']);
     Route::post('/lead/query', [LeadQueryController::class, 'select'])->middleware('throttle:1200,1');
+    Route::get('/lead/everpro/export-csv', [EverproExportController::class, 'exportCsv']);
     Route::post('/lead/everpro/batches', [LeadWriteController::class, 'everproStart']);
     Route::post('/lead/everpro/batches/{batch}/rows', [LeadWriteController::class, 'everproRows']);
     Route::post('/lead/everpro/batches/{batch}/finish', [LeadWriteController::class, 'everproFinish']);

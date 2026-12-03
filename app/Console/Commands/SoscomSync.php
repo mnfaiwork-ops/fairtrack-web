@@ -9,7 +9,7 @@ use Illuminate\Console\Command;
 class SoscomSync extends Command
 {
     protected $signature = 'fairtrack:soscom-sync
-        {layer : hourly | daily | weekly}
+        {layer : realtime | hourly | daily | weekly}
         {--brand=* : Batasi ke brand tertentu (default amura dan reglow)}';
 
     protected $description = 'Tarik order Soscom per lapis jadwal dan catat ke sync_runs';

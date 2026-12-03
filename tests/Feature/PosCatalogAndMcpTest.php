@@ -209,4 +209,31 @@ class PosCatalogAndMcpTest extends TestCase
         $this->assertEquals(168000.0, (float) $updated->level_5);
         $this->assertSame(1, DB::table('bundle_items')->where('bundle_id', $bundle->id)->count());
     }
+
+    public function test_cs_cannot_read_or_import_other_brand_pos_catalog(): void
+    {
+        $csReglow = User::create([
+            'username' => 'cs_reglow_sec',
+            'display_name' => 'CS Reglow',
+            'role' => 'cs',
+            'brand_scope' => 'reglow',
+            'password_hash' => bcrypt('Secret123!'),
+            'must_change_password' => false,
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($csReglow)
+            ->getJson('/api/pos/catalog?brand=amura')
+            ->assertStatus(403);
+
+        $this->actingAs($csReglow)
+            ->postJson('/api/pos/catalog/import', [
+                'products' => [[
+                    'brand' => 'amura',
+                    'rows' => [['name' => 'Amura Hijacked', 'end_user_price' => 1]],
+                ]],
+                'bundles' => [],
+            ])
+            ->assertStatus(403);
+    }
 }

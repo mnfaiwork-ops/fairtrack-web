@@ -5,7 +5,7 @@ import {
 } from 'lucide-react'
 import { getActiveBrand, subscribeActiveBrand } from '../../lib/brandStore'
 import {
-  getCatalog, addProduct, updateProduct, deactivateProduct, readCatalogFile, importCatalog,
+  getCatalog, getCachedCatalog, addProduct, updateProduct, deactivateProduct, readCatalogFile, importCatalog,
   addBundle, updateBundle, deactivateBundle, uploadPosImage,
   type Product, type ProductInput, type Bundle, type BundleInput,
 } from '../lib/posQueries'
@@ -85,9 +85,10 @@ export default function POS() {
   const tab = draft.tab
   const setTab = (next: Tab) => posDraftStore.update(prev => ({ ...prev, tab: next }))
   const brand = useSyncExternalStore(subscribeActiveBrand, getActiveBrand) ?? ''
-  const [products, setProducts] = useState<Product[]>([])
-  const [bundles, setBundles] = useState<Bundle[]>([])
-  const [loading, setLoading] = useState(true)
+  const initialCache = brand ? getCachedCatalog(brand) : null
+  const [products, setProducts] = useState<Product[]>(initialCache?.products ?? [])
+  const [bundles, setBundles] = useState<Bundle[]>(initialCache?.bundles ?? [])
+  const [loading, setLoading] = useState(!initialCache)
   const [uploading, setUploading] = useState(false)
   const [notice, setNotice] = useState<Notice | null>(null)
   const [catalogVersion, setCatalogVersion] = useState(0)
@@ -99,7 +100,14 @@ export default function POS() {
   useEffect(() => {
     if (!brand) return
     let alive = true
-    setLoading(true)
+    const cached = getCachedCatalog(brand)
+    if (cached) {
+      setProducts(cached.products)
+      setBundles(cached.bundles)
+      setLoading(false)
+    } else {
+      setLoading(true)
+    }
     getCatalog(brand)
       .then(res => {
         if (!alive) return

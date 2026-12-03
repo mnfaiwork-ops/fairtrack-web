@@ -2,7 +2,8 @@ import { useEffect, useState, useSyncExternalStore } from 'react'
 import * as XLSX from 'xlsx'
 import { save } from '@tauri-apps/plugin-dialog'
 import { writeFile } from '@tauri-apps/plugin-fs'
-import { ChevronLeft, ChevronRight, Phone } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Download, Phone } from 'lucide-react'
+import { qs } from '../web/api'
 import {
   getEverproBlasts, getEverproSummary, getBlastedNotClosing, getBlastCsPrefixes,
   type EverproBlastRow, type EverproSummary, type CrossReferenceRow, type EverproFilters,
@@ -12,7 +13,7 @@ import Select from '../components/Select'
 import DatePicker from '../components/DatePicker'
 import EverproReadStatusPanel from '../components/EverproReadStatusPanel'
 import { Skeleton, SkeletonTableRows } from '../components/Skeleton'
-import { cardStyle, inputStyle } from '../lib/styles'
+import { cardStyle, ghostBtnStyle, inputStyle } from '../lib/styles'
 import ExportXlsxButton from '../components/ExportXlsxButton'
 import CardTable from '../components/mobile/CardTable'
 
@@ -141,8 +142,9 @@ export default function EverproBlast() {
 
       {mode === 'semua' && <>
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-        <DatePicker value={dateFrom} onChange={setDateFrom} style={{ height: 38, width: 150 }} />
-        <DatePicker value={dateTo} onChange={setDateTo} style={{ height: 38, width: 150 }} />
+        <DatePicker value={dateFrom} onChange={setDateFrom} placeholder="Dari tanggal" style={{ height: 38, width: 155 }} />
+        <span style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>s/d</span>
+        <DatePicker value={dateTo} onChange={setDateTo} placeholder="Sampai tanggal" style={{ height: 38, width: 155 }} />
         <input value={broadcastName} onChange={e => setBroadcastName(e.target.value)} placeholder="Cari broadcast name..." style={{ ...inputStyle, height: 38, width: 220, fontSize: 14 }} />
         <Select value={status} onChange={setStatus} style={{ height: 38, width: 150 }}>
           <option value="">Semua Status</option>
@@ -151,7 +153,35 @@ export default function EverproBlast() {
           <option value="read">Read</option>
           <option value="failed">Failed</option>
         </Select>
-        <ExportXlsxButton onExport={handleExportList} disabled={rows.length === 0} label={`Export (${rows.length})`} style={{ height: 38, marginLeft: 'auto', cursor: rows.length === 0 ? 'not-allowed' : 'pointer' }} />
+        <div style={{ display: 'flex', gap: 8, marginLeft: 'auto', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            disabled={!activeBrand}
+            onClick={() => {
+              if (!activeBrand) return
+              const url = `/api/lead/everpro/export-csv${qs({
+                brand: activeBrand,
+                start_date: dateFrom || undefined,
+                end_date: dateTo || undefined,
+                broadcast_name: broadcastName || undefined,
+                status: status || undefined,
+              })}`
+              window.location.href = url
+            }}
+            title="Unduh .csv dalam format persis Everpro sesuai filter tanggal di sebelah kiri"
+            style={{
+              ...ghostBtnStyle, height: 38,
+              opacity: !activeBrand ? 0.5 : 1,
+              cursor: !activeBrand ? 'not-allowed' : 'pointer',
+            }}
+          >
+            <Download size={14} />{' '}
+            {dateFrom || dateTo
+              ? `Export CSV (${dateFrom || 'awal'} s/d ${dateTo || 'akhir'})`
+              : 'Export CSV Everpro'}
+          </button>
+          <ExportXlsxButton onExport={handleExportList} disabled={rows.length === 0} label={`Export .xlsx (${rows.length})`} style={{ height: 38, cursor: rows.length === 0 ? 'not-allowed' : 'pointer' }} />
+        </div>
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 14 }}>

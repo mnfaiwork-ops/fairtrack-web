@@ -193,6 +193,7 @@ class ManagePosBundlesTool extends WriteTool
                     }
                 }
             });
+            PosController::forgetCatalogCache();
         }
 
         return McpWrite::result($apply, array_values($changes), $warnings);

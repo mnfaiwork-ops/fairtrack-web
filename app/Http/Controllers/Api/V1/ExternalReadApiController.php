@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\Everpro\EverproCsvExporter;
 use App\Http\Controllers\Controller;
 use App\Mcp\Support\ReadOnlyDb;
 use App\Models\ApiToken;
@@ -859,6 +860,59 @@ class ExternalReadApiController extends Controller
             'recent_sync_runs' => $syncRuns,
             'recent_kirimdev_broadcasts' => $kirimdev,
             'everpro_blast_summary' => $everpro,
+        ]);
+    }
+
+    /**
+     * GET /api/v1/everpro/blasts
+     * Menarik data Everpro Blast untuk sinkronisasi ke FT Lead Offline (JSON) atau langsung unduh
+     * file .csv format persis Everpro (format=csv).
+     */
+    public function everproBlasts(Request $request)
+    {
+        $data = $request->validate([
+            'brand' => ['required', 'in:amura,reglow'],
+            'start_date' => ['nullable', 'date_format:Y-m-d'],
+            'end_date' => ['nullable', 'date_format:Y-m-d'],
+            'broadcast_name' => ['nullable', 'string', 'max:200'],
+            'status' => ['nullable', 'string', 'max:40'],
+            'format' => ['nullable', 'in:json,csv'],
+            'limit' => ['nullable', 'integer', 'min:1', 'max:100000'],
+            'offset' => ['nullable', 'integer', 'min:0'],
+        ]);
+
+        /** @var ApiToken|null $token */
+        $token = $request->attributes->get('api_token');
+        if ($token && $token->brand_scope !== null && $data['brand'] !== $token->brand_scope) {
+            return response()->json(['error' => 'Token hanya memiliki akses ke brand '.$token->brand_scope], 403);
+        }
+
+        $rows = EverproCsvExporter::fetchRows($data, useReadOnly: true);
+
+        if (($data['format'] ?? 'json') === 'csv') {
+            return EverproCsvExporter::streamCsv(
+                $rows,
+                $data['brand'],
+                $data['start_date'] ?? null,
+                $data['end_date'] ?? null,
+            );
+        }
+
+        return response()->json([
+            'brand' => $data['brand'],
+            'start_date' => $data['start_date'] ?? null,
+            'end_date' => $data['end_date'] ?? null,
+            'count' => count($rows),
+            'rows' => array_map(fn ($r) => [
+                'id' => (int) $r['id'],
+                'broadcast' => $r['broadcast_name'],
+                'from' => $r['from_number'],
+                'to' => $r['to_number'],
+                'status' => $r['blast_status'],
+                'reason' => ($r['reason'] === null || trim((string) $r['reason']) === '') ? 'NULL' : $r['reason'],
+                'msg' => '',
+                'created_at_wib' => EverproCsvExporter::formatCreatedAtWib($r['created_at_wib'] ?? null),
+            ], $rows),
         ]);
     }
 

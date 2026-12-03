@@ -31,5 +31,7 @@ Route::middleware([AuthenticateApiToken::class.':'.ApiToken::SCOPE_ORDERS_READ, 
 Route::middleware([AuthenticateApiToken::class.':'.ApiToken::SCOPE_STOCK_READ, 'throttle:ext-api'])
     ->get('/stock/snapshot', [ExternalReadApiController::class, 'stockSnapshot']);
 
-Route::middleware([AuthenticateApiToken::class.':'.ApiToken::SCOPE_SYNC_READ, 'throttle:ext-api'])
-    ->get('/sync-broadcast/status', [ExternalReadApiController::class, 'syncBroadcastStatus']);
+Route::middleware([AuthenticateApiToken::class.':'.ApiToken::SCOPE_SYNC_READ, 'throttle:ext-api'])->group(function () {
+    Route::get('/sync-broadcast/status', [ExternalReadApiController::class, 'syncBroadcastStatus']);
+    Route::get('/everpro/blasts', [ExternalReadApiController::class, 'everproBlasts']);
+});

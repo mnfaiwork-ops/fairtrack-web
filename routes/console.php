@@ -8,8 +8,10 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-// Pull Soscom 3 lapis (Spec 4.1; jadwal disetujui Fai 21 Okt). Butuh cron server:
+// Pull Soscom (near real-time 5 menit di jam kerja untuk deteksi cepat paket bermasalah 14 hari terakhir,
+// plus 3 lapis standar). Butuh cron server:
 // * * * * * cd <repo> && php artisan schedule:run >> /dev/null 2>&1
+Schedule::command('fairtrack:soscom-sync realtime')->everyFiveMinutes()->timezone('Asia/Jakarta')->between('07:00', '21:00')->withoutOverlapping(4);
 Schedule::command('fairtrack:soscom-sync hourly')->everyThirtyMinutes()->withoutOverlapping(25);
 Schedule::command('fairtrack:soscom-sync daily')->dailyAt('08:00')->withoutOverlapping(60);
 Schedule::command('fairtrack:soscom-sync weekly')->weeklyOn(1, '08:15')->withoutOverlapping(60);
