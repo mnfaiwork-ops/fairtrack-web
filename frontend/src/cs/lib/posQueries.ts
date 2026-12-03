@@ -3,20 +3,16 @@ import * as XLSX from 'xlsx'
 import { api, qs } from '../../web/api'
 import {
   parseProductTemplateRows, parseBundleTemplateRows, parseCatalogSheetName,
-  type BulkProductRow, type BulkBundleRow,
+  type BulkProductRow, type BulkBundleRow, type TierPrices,
 } from './posPure'
 
-export interface Product {
+export interface Product extends TierPrices {
   id: number
   brand: string
   name: string
-  display_price: number | null
-  end_user_price: number | null
-  level_1: number | null
-  level_2: number | null
-  level_3: number | null
-  level_4: number | null
-  level_5: number | null
+  sku: string | null
+  category: string | null
+  image_path: string | null
 }
 
 export type ProductInput = Omit<Product, 'id' | 'brand'>
@@ -26,16 +22,30 @@ export interface BundleItem {
   bundle_id: number
   product_id: number
   product_name: string
+  product_sku: string | null
+  product_image_path: string | null
   qty: number
   display_price: number | null
 }
 
-export interface Bundle {
+export interface Bundle extends TierPrices {
   id: number
   brand: string
   name: string
+  sku: string | null
+  category: string | null
+  image_path: string | null
   total_price: number
   items: BundleItem[]
+}
+
+export interface BundleInput extends TierPrices {
+  name: string
+  sku: string | null
+  category: string | null
+  image_path: string | null
+  total_price?: number | null
+  items: { productId: number, qty: number }[]
 }
 
 export interface Catalog { products: Product[], bundles: Bundle[] }
@@ -45,15 +55,55 @@ export const getCatalog = (brand: string) => api.get<Catalog>(`/pos/catalog${qs(
 export const addProduct = (brand: string, input: ProductInput) =>
   api.post<{ id: number }>('/pos/products', { ...input, brand })
 
+export const updateProduct = (id: number, input: ProductInput) =>
+  api.put<Product>(`/pos/products/${id}`, input)
+
 export const deactivateProduct = (id: number) => api.delete(`/pos/products/${id}`)
 
-export const addBundle = (brand: string, name: string, totalPrice: number, items: { productId: number, qty: number }[]) =>
+export const addBundle = (brand: string, input: BundleInput) =>
   api.post<{ id: number }>('/pos/bundles', {
-    brand, name, total_price: totalPrice,
-    items: items.map(i => ({ product_id: i.productId, qty: i.qty })),
+    brand,
+    name: input.name,
+    sku: input.sku,
+    category: input.category,
+    image_path: input.image_path,
+    total_price: input.total_price ?? input.end_user_price ?? input.level_1 ?? input.display_price ?? 0,
+    display_price: input.display_price,
+    end_user_price: input.end_user_price,
+    level_1: input.level_1,
+    level_2: input.level_2,
+    level_3: input.level_3,
+    level_4: input.level_4,
+    level_5: input.level_5,
+    items: input.items.map(i => ({ product_id: i.productId, qty: i.qty })),
+  })
+
+export const updateBundle = (id: number, input: BundleInput) =>
+  api.put<Bundle>(`/pos/bundles/${id}`, {
+    name: input.name,
+    sku: input.sku,
+    category: input.category,
+    image_path: input.image_path,
+    total_price: input.total_price ?? input.end_user_price ?? input.level_1 ?? input.display_price ?? 0,
+    display_price: input.display_price,
+    end_user_price: input.end_user_price,
+    level_1: input.level_1,
+    level_2: input.level_2,
+    level_3: input.level_3,
+    level_4: input.level_4,
+    level_5: input.level_5,
+    items: input.items.map(i => ({ product_id: i.productId, qty: i.qty })),
   })
 
 export const deactivateBundle = (id: number) => api.delete(`/pos/bundles/${id}`)
+
+export async function uploadPosImage(brand: string, file: File, slug?: string): Promise<{ image_path: string, bytes: number }> {
+  const form = new FormData()
+  form.append('brand', brand)
+  form.append('image', file)
+  if (slug) form.append('slug', slug)
+  return api.postForm<{ image_path: string, bytes: number }>('/pos/upload-image', form)
+}
 
 export interface CatalogProductGroup { brand: 'amura' | 'reglow', rows: BulkProductRow[] }
 export interface CatalogBundleGroup { brand: 'amura' | 'reglow', rows: BulkBundleRow[] }
@@ -61,11 +111,8 @@ export interface CatalogBundleGroup { brand: 'amura' | 'reglow', rows: BulkBundl
 export interface CatalogFile {
   products: CatalogProductGroup[]
   bundles: CatalogBundleGroup[]
-  /** Bundle yang tertulis di sheet tapi tidak terbaca: dilaporkan, tidak dibuang diam-diam. */
   bundleErrors: string[]
-  /** Sheet yang namanya bukan "<Produk|Bundle> <Brand>", mis. README. */
   skippedSheets: string[]
-  /** File format lama tanpa nama sheet yang dikenali: sheet pertama dianggap produk brand aktif. */
   legacy: boolean
   legacyProductRows: BulkProductRow[]
 }

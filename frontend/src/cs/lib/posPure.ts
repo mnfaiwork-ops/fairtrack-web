@@ -6,8 +6,19 @@ export function normalizeProductName(name: string): string {
   return name.trim().toLowerCase()
 }
 
-export interface BulkProductRow {
-  name: string
+/**
+ * Rumus COD Fee aktual dari data FT Lead (99,8% order COD lintas semua kurir & brand):
+ * 3% biaya COD + PPN 11% = 3,33% dihitung gross-up terhadap total tagihan COD.
+ * cod_fee = floor(base * 0.0333 / (1 - 0.0333)).
+ */
+export const COD_FEE_RATE = 0.0333
+
+export function calculateAutoCodFee(base: number): number {
+  if (!Number.isFinite(base) || base <= 0) return 0
+  return Math.floor((base * COD_FEE_RATE) / (1 - COD_FEE_RATE))
+}
+
+export interface TierPrices {
   display_price: number | null
   end_user_price: number | null
   level_1: number | null
@@ -17,12 +28,12 @@ export interface BulkProductRow {
   level_5: number | null
 }
 
-// Handles both real numbers (from XLSX raw:true reads) and formatted text (CSV sources,
-// text-typed cells, or "Rp 99.000" style strings). For strings we strip everything but
-// digits/-/./ , then resolve the Indonesian convention — '.' as thousands separator,
-// ',' as decimal separator — with one carve-out: a lone comma followed by exactly 3
-// digits (grouped in 3s, e.g. "150,000" or "1,234,567") reads as a US-formatted thousands
-// separator instead, since a genuine Indonesian decimal comma is never grouped that way.
+export interface BulkProductRow extends TierPrices {
+  name: string
+  sku?: string | null
+  category?: string | null
+}
+
 function parseNumericCell(value: unknown): number | null {
   if (value === null || value === undefined || value === '') return null
   if (typeof value === 'number') return Number.isFinite(value) ? value : null
@@ -36,18 +47,22 @@ function parseNumericCell(value: unknown): number | null {
   const hasComma = cleaned.includes(',')
 
   if (hasDot && hasComma) {
-    // "99.500,50" -> strip dot thousands separators, comma becomes the decimal point.
     cleaned = cleaned.replace(/\./g, '').replace(',', '.')
   } else if (hasComma) {
     const isThousandsGroupedComma = /^-?\d{1,3}(,\d{3})+$/.test(cleaned)
     cleaned = isThousandsGroupedComma ? cleaned.replace(/,/g, '') : cleaned.replace(',', '.')
   } else if (hasDot) {
-    // "150.000" -> Indonesian thousands separator.
     cleaned = cleaned.replace(/\./g, '')
   }
 
   const n = Number(cleaned)
   return Number.isFinite(n) ? n : null
+}
+
+function parseTextCell(value: unknown): string | null {
+  if (value === null || value === undefined) return null
+  const s = String(value).trim()
+  return s === '' ? null : s
 }
 
 export function parseNonNegative(value: string | number | null | undefined, fallback: number): number {
@@ -64,18 +79,14 @@ export function parsePositiveInt(value: string | number | null | undefined, fall
   return Number.isFinite(n) && n > 0 && Number.isInteger(n) ? n : fallback
 }
 
-// Rows come from XLSX.utils.sheet_to_json({ raw: true, defval: null }) so numeric-looking
-// cells arrive as real numbers; parseNumericCell also tolerates formatted text (CSV sources,
-// text-typed cells) as a fallback. Rows with a blank "Nama Produk" are skipped (blank
-// trailing rows are common in hand-edited spreadsheets).
 export function parseProductTemplateRows(raw: Record<string, unknown>[]): BulkProductRow[] {
   return raw
     .filter(r => r['Nama Produk'] && String(r['Nama Produk']).trim())
     .map(r => ({
       name: String(r['Nama Produk']).trim(),
+      sku: parseTextCell(r['SKU']),
+      category: parseTextCell(r['Kategori']),
       display_price: parseNumericCell(r['Display Price']),
-      // Older catalog files have no such column; the cell reads undefined and lands as null,
-      // which is exactly what a product with no end-user price should store.
       end_user_price: parseNumericCell(r['End User Price']),
       level_1: parseNumericCell(r['Level 1']),
       level_2: parseNumericCell(r['Level 2']),
@@ -85,13 +96,6 @@ export function parseProductTemplateRows(raw: Record<string, unknown>[]): BulkPr
     }))
 }
 
-/**
- * The price columns a product carries, in the order CS picks them in the Pesanan tab.
- *
- * "End User" leads because it is the everyday case — a walk-in customer — and the reseller
- * tiers follow. Shared with the catalog template builder so the workbook's column headers and
- * the dropdown can never drift apart.
- */
 export type PriceTier = 'end_user_price' | 'level_1' | 'level_2' | 'level_3' | 'level_4' | 'level_5'
 
 export const PRICE_TIERS: { id: PriceTier, label: string, column: string }[] = [
@@ -102,6 +106,20 @@ export const PRICE_TIERS: { id: PriceTier, label: string, column: string }[] = [
   { id: 'level_4', label: 'Level 4', column: 'Level 4' },
   { id: 'level_5', label: 'Level 5', column: 'Level 5' },
 ]
+
+export function resolveTierPrice(
+  prices: Partial<Record<PriceTier, number | null>>,
+  tier: PriceTier,
+  fallback?: number | null,
+): number | null {
+  const direct = prices[tier]
+  if (direct != null && direct > 0) return direct
+  if (tier !== 'end_user_price' && prices.end_user_price != null && prices.end_user_price > 0) {
+    return prices.end_user_price
+  }
+  if (fallback != null && fallback > 0) return fallback
+  return direct ?? null
+}
 
 export function sumBundleOriginalPrice(items: { display_price: number | null, qty: number }[]): number {
   return items.reduce((sum, item) => sum + (item.display_price ?? 0) * item.qty, 0)
@@ -117,16 +135,8 @@ export interface OrderRecapInput {
   brand: string
   paymentMethod: 'Transfer' | 'COD'
   items: OrderLineItem[]
-  /** Discount on the goods. */
   diskon: number
   ongkir: number
-  /**
-   * Discount on shipping, kept apart from `diskon` rather than folded into it or netted off
-   * `ongkir`. Free-shipping promos are budgeted and reported separately from product discounts,
-   * and a customer who sees "Ongkir: Rp 25.000 / Diskon Ongkir: -Rp 25.000" reads it as a perk;
-   * a silent "Ongkir: Rp 0" reads as if shipping were never charged at all.
-   * Capped against `ongkir` at render time so a stale value can never make the total negative.
-   */
   diskonOngkir: number
   biayaPenanganan: number
   now: Date
@@ -134,8 +144,6 @@ export interface OrderRecapInput {
 
 const BRAND_LABEL: Record<string, string> = { amura: 'Amura', reglow: 'Reglow' }
 
-// Falls back to title-casing an unrecognized brand string instead of returning undefined —
-// the recap header must never read "*undefined Official Whatsapp*".
 function brandLabel(brand: string): string {
   const known = BRAND_LABEL[brand]
   if (known) return known
@@ -159,14 +167,14 @@ export function formatRecapTimestamp(d: Date): string {
 
 export function buildOrderRecapText(order: OrderRecapInput): string {
   const subtotal = order.items.reduce((sum, item) => sum + item.lineTotal, 0)
-  // A shipping discount can only ever cancel the shipping fee, never pay toward the goods: CS
-  // typing 50.000 against a 25.000 ongkir means "gratis ongkir", not "and 25.000 off the order".
   const diskonOngkir = Math.min(order.diskonOngkir, order.ongkir)
   const total = subtotal - order.diskon + order.ongkir - diskonOngkir + order.biayaPenanganan
 
   const itemBlocks = order.items.map((item, i) =>
     `${i + 1}. ${item.name} (x${item.qty})\n   = Total Paket: ${formatRupiah(item.lineTotal)}`
   )
+
+  const feeLabel = order.paymentMethod === 'COD' ? 'Biaya COD' : 'Biaya Penanganan'
 
   return [
     `*${brandLabel(order.brand)} Official Whatsapp*`,
@@ -181,7 +189,7 @@ export function buildOrderRecapText(order: OrderRecapInput): string {
     `Diskon: -${formatRupiah(order.diskon)}`,
     `Ongkir: ${formatRupiah(order.ongkir)}`,
     `Diskon Ongkir: -${formatRupiah(diskonOngkir)}`,
-    `Biaya Penanganan: ${formatRupiah(order.biayaPenanganan)}`,
+    `${feeLabel}: ${formatRupiah(order.biayaPenanganan)}`,
     `*TOTAL: ${formatRupiah(total)}*`,
   ].join('\n')
 }
@@ -193,10 +201,6 @@ export interface CatalogSheetTarget {
   brand: 'amura' | 'reglow'
 }
 
-// A catalog workbook says which brand and which kind of rows a sheet holds through its own
-// name — "Produk Amura", "Bundle Reglow". Anything else (a README, a scratch tab) returns
-// null so the caller can report it as skipped rather than guess at its contents.
-// Matching is case- and whitespace-insensitive because these names get retyped by hand.
 export function parseCatalogSheetName(sheetName: string): CatalogSheetTarget | null {
   const normalized = sheetName.trim().toLowerCase().replace(/\s+/g, ' ')
   const match = /^(produk|bundle) (amura|reglow)$/.exec(normalized)
@@ -209,8 +213,10 @@ export interface BulkBundleItem {
   qty: number
 }
 
-export interface BulkBundleRow {
+export interface BulkBundleRow extends Partial<TierPrices> {
   name: string
+  sku?: string | null
+  category?: string | null
   totalPrice: number
   items: BulkBundleItem[]
 }
@@ -220,13 +226,15 @@ export interface BundleTemplateParse {
   errors: string[]
 }
 
-// The bundle sheet is flat — one row per contained product, with the bundle's name and total
-// price repeated on every one of its rows. That shape is far easier to hand-edit than a pair
-// of linked sheets, but it means the same bundle's price is stated several times, so a typo in
-// any one of them has to be caught here rather than silently resolved to whichever row won.
-// Rows are grouped by trimmed bundle name, keeping first-appearance order.
 export function parseBundleTemplateRows(raw: Record<string, unknown>[]): BundleTemplateParse {
-  const groups = new Map<string, { name: string, prices: (number | null)[], items: BulkBundleItem[] }>()
+  const groups = new Map<string, {
+    name: string
+    sku: string | null
+    category: string | null
+    prices: (number | null)[]
+    tiers: Partial<TierPrices>
+    items: BulkBundleItem[]
+  }>()
   const order: string[] = []
 
   for (const row of raw) {
@@ -235,11 +243,34 @@ export function parseBundleTemplateRows(raw: Record<string, unknown>[]): BundleT
     const name = String(rawName).trim()
     const key = name.toLowerCase()
     if (!groups.has(key)) {
-      groups.set(key, { name, prices: [], items: [] })
+      groups.set(key, { name, sku: null, category: null, prices: [], tiers: {}, items: [] })
       order.push(key)
     }
     const group = groups.get(key)!
-    group.prices.push(parseNumericCell(row['Harga Bundle']))
+    const sku = parseTextCell(row['SKU'])
+    const category = parseTextCell(row['Campaign'] ?? row['Kategori'])
+    if (sku && !group.sku) group.sku = sku
+    if (category && !group.category) group.category = category
+
+    const endUser = parseNumericCell(row['End User Price'])
+    const legacy = parseNumericCell(row['Harga Bundle'])
+    group.prices.push(endUser ?? legacy)
+
+    const tierCols: [keyof TierPrices, string][] = [
+      ['display_price', 'Display Price'],
+      ['end_user_price', 'End User Price'],
+      ['level_1', 'Level 1'],
+      ['level_2', 'Level 2'],
+      ['level_3', 'Level 3'],
+      ['level_4', 'Level 4'],
+      ['level_5', 'Level 5'],
+    ]
+    for (const [field, col] of tierCols) {
+      const val = parseNumericCell(row[col])
+      if (val != null && group.tiers[field] == null) {
+        group.tiers[field] = val
+      }
+    }
 
     const rawProduct = row['Nama Produk']
     if (rawProduct && String(rawProduct).trim()) {
@@ -257,19 +288,27 @@ export function parseBundleTemplateRows(raw: Record<string, unknown>[]): BundleT
     const group = groups.get(key)!
     const distinct = [...new Set(group.prices)]
     if (distinct.length > 1) {
-      errors.push(`${group.name}: "Harga Bundle" berbeda antar baris (${distinct.map(p => p ?? 'kosong').join(', ')}) — samakan dulu`)
+      errors.push(`${group.name}: "End User Price / Harga Bundle" berbeda antar baris (${distinct.map(p => p ?? 'kosong').join(', ')}) — samakan dulu`)
       continue
     }
-    const totalPrice = distinct[0]
+    const totalPrice = distinct[0] ?? group.tiers.level_1 ?? group.tiers.display_price ?? null
     if (totalPrice === null || !(totalPrice > 0)) {
-      errors.push(`${group.name}: "Harga Bundle" kosong atau bukan angka positif`)
+      errors.push(`${group.name}: "Harga Bundle / End User Price" kosong atau bukan angka positif`)
       continue
     }
     if (group.items.length === 0) {
       errors.push(`${group.name}: tidak punya satu pun baris "Nama Produk"`)
       continue
     }
-    bundles.push({ name: group.name, totalPrice, items: group.items })
+    bundles.push({
+      name: group.name,
+      sku: group.sku,
+      category: group.category,
+      totalPrice,
+      ...group.tiers,
+      end_user_price: group.tiers.end_user_price ?? totalPrice,
+      items: group.items,
+    })
   }
 
   return { bundles, errors }

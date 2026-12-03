@@ -1,20 +1,23 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { Plus, Upload, Download, Trash2, ShoppingCart, ChevronUp, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import {
+  Plus, Upload, Download, ShoppingCart, ChevronUp, X, Search,
+  Pencil, Check, RotateCcw, Image as ImageIcon,
+} from 'lucide-react'
 import { getActiveBrand, subscribeActiveBrand } from '../../lib/brandStore'
 import {
-  getCatalog, addProduct, deactivateProduct, readCatalogFile, importCatalog,
-  addBundle, deactivateBundle,
-  type Product, type ProductInput, type Bundle,
+  getCatalog, addProduct, updateProduct, deactivateProduct, readCatalogFile, importCatalog,
+  addBundle, updateBundle, deactivateBundle, uploadPosImage,
+  type Product, type ProductInput, type Bundle, type BundleInput,
 } from '../lib/posQueries'
 import {
   formatRupiah, sumBundleOriginalPrice, buildOrderRecapText, parseNonNegative,
-  PRICE_TIERS, type PriceTier,
+  calculateAutoCodFee, resolveTierPrice, PRICE_TIERS, type PriceTier, type TierPrices,
 } from '../lib/posPure'
-import { classifyProduct, classifyBundleItems, KIND_RULES, type ProductKind } from '../lib/posIcons'
+import { classifyProduct, classifyBundleItems } from '../lib/posIcons'
 import { exportCatalogTemplate } from '../lib/posTemplate'
 import { cardStyle, primaryBtnStyle, ghostBtnStyle, inputStyle, labelStyle } from '../../lib/styles'
 import Select from '../../components/Select'
-import PosProductCard, { kindToIcon } from '../components/PosProductCard'
+import PosProductCard, { BundleCollage, kindToIcon } from '../components/PosProductCard'
 import PosCartLine from '../components/PosCartLine'
 import { posDraftStore, nextCartLineId, type PosTab } from '../lib/posDraftStore'
 import { useNarrow } from '../lib/useNarrow'
@@ -32,9 +35,48 @@ function brandLabel(brand: string): string {
   return BRAND_LABEL[brand] ?? brand
 }
 
+function brandPalette(brand: string): { accent: string, subtle: string } {
+  if (brand === 'amura') return { accent: 'var(--color-ws-amura)', subtle: 'var(--color-ws-amura-subtle)' }
+  if (brand === 'reglow') return { accent: 'var(--color-ws-reglow)', subtle: 'var(--color-ws-reglow-subtle)' }
+  return { accent: 'var(--color-primary)', subtle: 'var(--color-primary-subtle)' }
+}
+
+function errorText(e: unknown): string {
+  if (e instanceof Error) return e.message
+  return String(e)
+}
+
 type Notice = { text: string, tone: 'info' | 'warning' | 'error' }
 const NOTICE_COLOR: Record<Notice['tone'], string> = {
-  info: 'var(--color-text-secondary)', warning: 'var(--color-warning)', error: 'var(--color-danger)',
+  info: 'var(--color-text-secondary)',
+  warning: 'var(--color-warning-text)',
+  error: 'var(--color-danger-text)',
+}
+
+const EMPTY_TIER_PRICES: TierPrices = {
+  display_price: null, end_user_price: null,
+  level_1: null, level_2: null, level_3: null, level_4: null, level_5: null,
+}
+
+const ALL_PRICE_COLS: { key: keyof TierPrices, label: string, short: string }[] = [
+  { key: 'display_price', label: 'Display Price', short: 'Display' },
+  { key: 'end_user_price', label: 'End User Price', short: 'End User' },
+  { key: 'level_1', label: 'Level 1', short: 'L1' },
+  { key: 'level_2', label: 'Level 2', short: 'L2' },
+  { key: 'level_3', label: 'Level 3', short: 'L3' },
+  { key: 'level_4', label: 'Level 4', short: 'L4' },
+  { key: 'level_5', label: 'Level 5', short: 'L5' },
+]
+
+function extractTierMap(item: TierPrices): Partial<Record<PriceTier, number | null>> {
+  return {
+    end_user_price: item.end_user_price,
+    level_1: item.level_1,
+    level_2: item.level_2,
+    level_3: item.level_3,
+    level_4: item.level_4,
+    level_5: item.level_5,
+  }
 }
 
 export default function POS() {
@@ -43,12 +85,31 @@ export default function POS() {
   const tab = draft.tab
   const setTab = (next: Tab) => posDraftStore.update(prev => ({ ...prev, tab: next }))
   const brand = useSyncExternalStore(subscribeActiveBrand, getActiveBrand) ?? ''
+  const [products, setProducts] = useState<Product[]>([])
+  const [bundles, setBundles] = useState<Bundle[]>([])
+  const [loading, setLoading] = useState(true)
   const [uploading, setUploading] = useState(false)
   const [notice, setNotice] = useState<Notice | null>(null)
-  // Dinaikkan setelah upload supaya kedua tab katalog membaca ulang data.
   const [catalogVersion, setCatalogVersion] = useState(0)
   const fileInput = useRef<HTMLInputElement>(null)
   const notifyError = (text: string) => setNotice({ text, tone: 'error' })
+
+  const palette = brandPalette(brand)
+
+  useEffect(() => {
+    if (!brand) return
+    let alive = true
+    setLoading(true)
+    getCatalog(brand)
+      .then(res => {
+        if (!alive) return
+        setProducts(res.products)
+        setBundles(res.bundles)
+      })
+      .catch(e => { if (alive) notifyError(`Gagal memuat katalog: ${errorText(e)}`) })
+      .finally(() => { if (alive) setLoading(false) })
+    return () => { alive = false }
+  }, [brand, catalogVersion])
 
   async function handleCatalogUpload(selected: File) {
     setUploading(true)
@@ -104,695 +165,795 @@ export default function POS() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {/* Header POS + Sub-Tabs */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-        {narrow ? (
-          <div style={{ width: '100%' }}>
-            <MSegmented
-              label="Tab POS"
-              value={tab}
-              onChange={setTab}
-              options={[
-                { value: 'pesanan', label: 'Pesanan' },
-                { value: 'produk', label: 'Produk' },
-                { value: 'bundle', label: 'Bundle' },
-              ]}
-            />
-          </div>
-        ) : (
-          <div style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--color-border)', flex: 1 }}>
-            {TABS.map(t => (
-              <button key={t.id} onClick={() => setTab(t.id)} style={{
-                border: 'none', background: 'transparent', cursor: 'pointer', fontFamily: 'inherit',
-                padding: '10px 16px', fontSize: 13, fontWeight: 600,
-                color: tab === t.id ? 'var(--color-primary)' : 'var(--color-text-secondary)',
-                borderBottom: tab === t.id ? '2px solid var(--color-primary)' : '2px solid transparent',
-              }}>{t.label}</button>
-            ))}
-          </div>
-        )}
-        {tab !== 'pesanan' && (
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button onClick={exportCatalogTemplate} style={ghostBtnStyle}>
-              <Download size={16} /> Download Template
-            </button>
-            <button onClick={() => fileInput.current?.click()} disabled={uploading} style={{ ...ghostBtnStyle, opacity: uploading ? 0.6 : 1 }}>
-              <Upload size={16} /> {uploading ? 'Mengunggah...' : 'Upload Katalog (.xlsx)'}
-            </button>
-            <input ref={fileInput} type="file" accept=".xlsx,.xls" hidden onChange={e => {
-              const picked = e.target.files?.[0]
-              e.target.value = ''
-              if (picked) handleCatalogUpload(picked)
-            }} />
-          </div>
-        )}
-      </div>
-
-      {tab !== 'pesanan' && (
-        <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>
-          Katalog {brandLabel(brand)} dipakai bersama semua CS. Perubahan di sini langsung terlihat oleh yang lain.
+        <div>
+          <h1 style={{ margin: 0, fontSize: narrow ? 18 : 20, fontWeight: 700, color: 'var(--color-text-primary)' }}>
+            POS &amp; Katalog {brandLabel(brand)}
+          </h1>
+          <p style={{ margin: '2px 0 0', fontSize: 12, color: 'var(--color-text-secondary)' }}>
+            Harga level SKU &amp; bundle · hitung otomatis biaya COD 3,33%
+          </p>
         </div>
-      )}
+
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', width: narrow ? '100%' : 'auto' }}>
+          {narrow ? (
+            <div style={{ width: '100%' }}>
+              <MSegmented
+                label="Tab POS"
+                value={tab}
+                onChange={setTab}
+                options={[
+                  { value: 'pesanan', label: 'Pesanan' },
+                  { value: 'produk', label: `Produk (${products.length})` },
+                  { value: 'bundle', label: `Bundle (${bundles.length})` },
+                ]}
+              />
+            </div>
+          ) : (
+            <div style={{
+              display: 'inline-flex', gap: 2, padding: 3, borderRadius: 10,
+              background: 'var(--color-surface-alt)', border: '1px solid var(--color-border)',
+            }}>
+              {TABS.map(t => {
+                const active = tab === t.id
+                const suffix = t.id === 'produk' ? ` (${products.length})` : t.id === 'bundle' ? ` (${bundles.length})` : ''
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => setTab(t.id)}
+                    style={{
+                      border: active ? '1px solid var(--color-border)' : '1px solid transparent',
+                      background: active ? 'var(--color-surface)' : 'transparent',
+                      color: active ? 'var(--color-text-primary)' : 'var(--color-text-secondary)',
+                      fontWeight: active ? 600 : 500, fontSize: 12, padding: '6px 12px', borderRadius: 7,
+                      cursor: 'pointer', fontFamily: 'inherit', boxShadow: active ? 'var(--shadow-sm)' : 'none',
+                    }}
+                  >
+                    {t.label}{suffix}
+                  </button>
+                )
+              })}
+            </div>
+          )}
+
+          {tab !== 'pesanan' && (
+            <div style={{ display: 'flex', gap: 8 }}>
+              <button type="button" onClick={exportCatalogTemplate} style={ghostBtnStyle}>
+                <Download size={15} /> Template
+              </button>
+              <button type="button" onClick={() => fileInput.current?.click()} disabled={uploading} style={{ ...ghostBtnStyle, opacity: uploading ? 0.6 : 1 }}>
+                <Upload size={15} /> {uploading ? 'Mengunggah...' : 'Upload .xlsx'}
+              </button>
+              <input ref={fileInput} type="file" accept=".xlsx,.xls" hidden onChange={e => {
+                const picked = e.target.files?.[0]
+                e.target.value = ''
+                if (picked) handleCatalogUpload(picked)
+              }} />
+            </div>
+          )}
+        </div>
+      </div>
 
       {notice && (
-        <div style={{ ...cardStyle, padding: 14, display: 'flex', gap: 10, alignItems: 'flex-start' }}>
-          <pre style={{ flex: 1, margin: 0, fontSize: 12.5, fontFamily: 'inherit', whiteSpace: 'pre-wrap', color: NOTICE_COLOR[notice.tone] }}>{notice.text}</pre>
-          <button onClick={() => setNotice(null)} title="Tutup" style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--color-text-muted)', display: 'flex' }}><X size={15} /></button>
+        <div style={{
+          ...cardStyle, padding: '10px 14px', fontSize: 12, whiteSpace: 'pre-line',
+          color: NOTICE_COLOR[notice.tone], display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10,
+        }}>
+          <span>{notice.text}</span>
+          <button type="button" onClick={() => setNotice(null)} style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'inherit', padding: 2 }}>
+            <X size={14} />
+          </button>
         </div>
       )}
 
-      {tab === 'produk' && <ProdukTab brand={brand} refreshKey={catalogVersion} onError={notifyError} />}
-      {tab === 'bundle' && <BundleTab brand={brand} refreshKey={catalogVersion} onError={notifyError} />}
-      {tab === 'pesanan' && <PesananTab brand={brand} onError={notifyError} />}
+      {tab === 'pesanan' && (
+        <PesananTab
+          brand={brand}
+          products={products}
+          bundles={bundles}
+          loading={loading}
+          palette={palette}
+          narrow={narrow}
+        />
+      )}
+
+      {tab === 'produk' && (
+        <ProdukCatalogTab
+          brand={brand}
+          products={products}
+          loading={loading}
+          palette={palette}
+          onChanged={() => setCatalogVersion(v => v + 1)}
+          onError={notifyError}
+        />
+      )}
+
+      {tab === 'bundle' && (
+        <BundleCatalogTab
+          brand={brand}
+          products={products}
+          bundles={bundles}
+          loading={loading}
+          palette={palette}
+          onChanged={() => setCatalogVersion(v => v + 1)}
+          onError={notifyError}
+        />
+      )}
     </div>
   )
 }
 
-function errorText(e: unknown): string {
-  return e instanceof Error ? e.message : String(e)
-}
+/* ============================================================================
+ * TAB 1: BUAT PESANAN (Split View Desktop + Sticky Bottom Drawer Mobile)
+ * ========================================================================== */
 
-const EMPTY_INPUT: ProductInput = { name: '', display_price: null, end_user_price: null, level_1: null, level_2: null, level_3: null, level_4: null, level_5: null }
-
-function ProdukTab({ brand, refreshKey, onError }: { brand: string, refreshKey: number, onError: (text: string) => void }) {
+function PesananTab({
+  brand, products, bundles, loading, palette, narrow,
+}: {
+  brand: string
+  products: Product[]
+  bundles: Bundle[]
+  loading: boolean
+  palette: { accent: string, subtle: string }
+  narrow: boolean
+}) {
   const draft = useSyncExternalStore(posDraftStore.subscribe, posDraftStore.get)
-  const form = draft.produkForm
-  const setForm = (updater: (prev: typeof form) => typeof form) =>
-    posDraftStore.update(prev => ({ ...prev, produkForm: updater(prev.produkForm) }))
-  const [products, setProducts] = useState<Product[]>([])
-
-  useEffect(() => { refresh().catch(e => onError(`Gagal memuat katalog: ${errorText(e)}`)) }, [brand, refreshKey])
-
-  async function refresh() {
-    setProducts((await getCatalog(brand)).products)
-  }
-
-  function numField(value: string): number | null {
-    return value.trim() === '' ? null : Number(value)
-  }
-
-  async function handleAdd() {
-    if (!form.name.trim()) return
-    try {
-      await addProduct(brand, form)
-      setForm(() => EMPTY_INPUT)
-      await refresh()
-    } catch (e) {
-      onError(`Gagal menambah produk: ${errorText(e)}`)
-    }
-  }
-
-  async function handleDeactivate(p: Product) {
-    if (!window.confirm(`Hapus ${p.name} dari katalog semua CS?`)) return
-    try {
-      await deactivateProduct(p.id)
-      await refresh()
-    } catch (e) {
-      onError(`Gagal menghapus produk: ${errorText(e)}`)
-    }
-  }
-
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div style={{ ...cardStyle, padding: 20 }}>
-        <h2 style={{ fontSize: 15, fontWeight: 600, color: 'var(--color-text-primary)', margin: '0 0 14px' }}>Tambah Produk</h2>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10 }}>
-          <div>
-            <label style={labelStyle}>Nama Produk</label>
-            <input value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} style={inputStyle} />
-          </div>
-          <div>
-            <label style={labelStyle}>Display Price</label>
-            <input type="number" value={form.display_price ?? ''} onChange={e => setForm(f => ({ ...f, display_price: numField(e.target.value) }))} style={inputStyle} />
-          </div>
-          <div>
-            <label style={labelStyle}>End User Price</label>
-            <input type="number" value={form.end_user_price ?? ''} onChange={e => setForm(f => ({ ...f, end_user_price: numField(e.target.value) }))} style={inputStyle} />
-          </div>
-          <div>
-            <label style={labelStyle}>Level 1</label>
-            <input type="number" value={form.level_1 ?? ''} onChange={e => setForm(f => ({ ...f, level_1: numField(e.target.value) }))} style={inputStyle} />
-          </div>
-          <div>
-            <label style={labelStyle}>Level 2</label>
-            <input type="number" value={form.level_2 ?? ''} onChange={e => setForm(f => ({ ...f, level_2: numField(e.target.value) }))} style={inputStyle} />
-          </div>
-          <div>
-            <label style={labelStyle}>Level 3</label>
-            <input type="number" value={form.level_3 ?? ''} onChange={e => setForm(f => ({ ...f, level_3: numField(e.target.value) }))} style={inputStyle} />
-          </div>
-          <div>
-            <label style={labelStyle}>Level 4</label>
-            <input type="number" value={form.level_4 ?? ''} onChange={e => setForm(f => ({ ...f, level_4: numField(e.target.value) }))} style={inputStyle} />
-          </div>
-          <div>
-            <label style={labelStyle}>Level 5</label>
-            <input type="number" value={form.level_5 ?? ''} onChange={e => setForm(f => ({ ...f, level_5: numField(e.target.value) }))} style={inputStyle} />
-          </div>
-        </div>
-        <button onClick={handleAdd} style={{ ...primaryBtnStyle, marginTop: 14 }}><Plus size={16} /> Tambah Produk</button>
-      </div>
-
-      <div style={{ ...cardStyle, padding: 20 }}>
-        <h2 style={{ fontSize: 15, fontWeight: 600, color: 'var(--color-text-primary)', margin: '0 0 14px' }}>Daftar Produk ({products.length})</h2>
-        {products.length === 0 ? (
-          <div style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>Belum ada produk untuk brand ini.</div>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            {products.map(p => (
-              <div key={p.id}
-                style={{
-                  display: 'flex', alignItems: 'center', gap: 12,
-                  padding: '10px 12px', border: '1px solid var(--color-border)', borderRadius: 10,
-                  background: 'var(--color-surface)',
-                }}
-                onMouseEnter={e => { e.currentTarget.style.borderColor = 'var(--color-accent)' }}
-                onMouseLeave={e => { e.currentTarget.style.borderColor = 'var(--color-border)' }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', color: 'var(--color-accent)', minWidth: 24, justifyContent: 'center' }}>
-                  <span style={{ display: 'flex' }}>{kindToIcon(classifyProduct(p.name))}</span>
-                </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-primary)' }}>{p.name}</div>
-                  <div style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>
-                    Display: {p.display_price != null ? formatRupiah(p.display_price) : '-'} · End User: {p.end_user_price != null ? formatRupiah(p.end_user_price) : '-'} · L1-L5: {[p.level_1, p.level_2, p.level_3, p.level_4, p.level_5].map(v => v != null ? formatRupiah(v) : '-').join(', ')}
-                  </div>
-                </div>
-                <button onClick={() => handleDeactivate(p)} title="Hapus" style={{
-                  border: 'none', background: 'transparent', color: 'var(--color-danger)', cursor: 'pointer', padding: 6, display: 'flex',
-                }}><Trash2 size={15} /></button>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
-  )
-}
-
-function BundleTab({ brand, refreshKey, onError }: { brand: string, refreshKey: number, onError: (text: string) => void }) {
-  const draft = useSyncExternalStore(posDraftStore.subscribe, posDraftStore.get)
-  const name = draft.bundleName
-  const totalPrice = draft.bundleTotalPrice
-  const draftItems = draft.bundleDraftItems
-  const expandedId = draft.bundleExpandedId
-  const [bundles, setBundles] = useState<Bundle[]>([])
-  const [products, setProducts] = useState<Product[]>([])
-  const [pickProductId, setPickProductId] = useState('')
-  const [pickQty, setPickQty] = useState('1')
-
-  useEffect(() => {
-    // Upload bisa menulis ulang isi bundle yang sedang terbuka, jadi ditutup dulu.
-    posDraftStore.update(prev => ({ ...prev, bundleExpandedId: null }))
-    refresh().catch(e => onError(`Gagal memuat katalog: ${errorText(e)}`))
-  }, [brand, refreshKey])
-
-  async function refresh() {
-    const catalog = await getCatalog(brand)
-    setBundles(catalog.bundles)
-    setProducts(catalog.products)
-  }
-
-  function addDraftItem() {
-    const productId = Number(pickProductId)
-    const qty = Number(pickQty)
-    if (!productId || qty <= 0) return
-    posDraftStore.update(prev => ({ ...prev, bundleDraftItems: [...prev.bundleDraftItems, { productId, qty }] }))
-    setPickProductId('')
-    setPickQty('1')
-  }
-
-  function removeDraftItem(index: number) {
-    posDraftStore.update(prev => ({ ...prev, bundleDraftItems: prev.bundleDraftItems.filter((_, i) => i !== index) }))
-  }
-
-  async function handleAddBundle() {
-    const price = Number(totalPrice)
-    if (!name.trim() || !(price > 0) || draftItems.length === 0) return
-    try {
-      await addBundle(brand, name, price, draftItems.map(i => ({ productId: i.productId, qty: i.qty })))
-      posDraftStore.update(prev => ({ ...prev, bundleName: '', bundleTotalPrice: '', bundleDraftItems: [] }))
-      await refresh()
-    } catch (e) {
-      onError(`Gagal menyimpan bundle: ${errorText(e)}`)
-    }
-  }
-
-  async function handleDeactivate(b: Bundle) {
-    if (!window.confirm(`Hapus ${b.name} dari katalog semua CS?`)) return
-    try {
-      await deactivateBundle(b.id)
-      if (expandedId === b.id) posDraftStore.update(prev => ({ ...prev, bundleExpandedId: null }))
-      await refresh()
-    } catch (e) {
-      onError(`Gagal menghapus bundle: ${errorText(e)}`)
-    }
-  }
-
-  function toggleExpand(id: number) {
-    posDraftStore.update(prev => ({ ...prev, bundleExpandedId: expandedId === id ? null : id }))
-  }
-
-  function productName(id: number): string {
-    return products.find(p => p.id === id)?.name ?? `#${id}`
-  }
-
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div style={{ ...cardStyle, padding: 20 }}>
-        <h2 style={{ fontSize: 15, fontWeight: 600, color: 'var(--color-text-primary)', margin: '0 0 14px' }}>Tambah Bundle</h2>
-        <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 10, marginBottom: 12 }}>
-          <div>
-            <label style={labelStyle}>Nama Bundle</label>
-            <input value={name} onChange={e => posDraftStore.update(prev => ({ ...prev, bundleName: e.target.value }))} style={inputStyle} placeholder="cth. Paket Lengkap Anti-Penuaan - Beli 3 Dapat 5" />
-          </div>
-          <div>
-            <label style={labelStyle}>Harga Total Paket</label>
-            <input type="number" min={0} value={totalPrice} onChange={e => posDraftStore.update(prev => ({ ...prev, bundleTotalPrice: e.target.value }))} style={inputStyle} />
-          </div>
-        </div>
-
-        <label style={labelStyle}>Isi Bundle</label>
-        <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
-          <Select value={pickProductId} onChange={setPickProductId} searchable placeholder="Pilih produk" style={{ flex: 1 }}>
-            {products.map(p => <option key={p.id} value={String(p.id)}>{p.name}</option>)}
-          </Select>
-          <input type="number" min={1} value={pickQty} onChange={e => setPickQty(e.target.value)} style={{ ...inputStyle, width: 80 }} />
-          <button onClick={addDraftItem} style={ghostBtnStyle}><Plus size={16} /></button>
-        </div>
-
-        {draftItems.length > 0 && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 14 }}>
-            {draftItems.map((item, i) => (
-              <div key={i} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, padding: '6px 10px', border: '1px solid var(--color-border)', borderRadius: 8 }}>
-                <span>{productName(item.productId)} × {item.qty}</span>
-                <button onClick={() => removeDraftItem(i)} style={{ border: 'none', background: 'transparent', color: 'var(--color-danger)', cursor: 'pointer' }}><Trash2 size={14} /></button>
-              </div>
-            ))}
-          </div>
-        )}
-
-        <button onClick={handleAddBundle} style={primaryBtnStyle}><Plus size={16} /> Tambah Bundle</button>
-      </div>
-
-      <div style={{ ...cardStyle, padding: 20 }}>
-        <h2 style={{ fontSize: 15, fontWeight: 600, color: 'var(--color-text-primary)', margin: '0 0 14px' }}>Daftar Bundle ({bundles.length})</h2>
-        {bundles.length === 0 ? (
-          <div style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>Belum ada bundle untuk brand ini.</div>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            {bundles.map(b => (
-              <div key={b.id}
-                style={{ border: '1px solid var(--color-border)', borderRadius: 10, padding: '10px 12px', background: 'var(--color-surface)' }}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div style={{ display: 'flex', gap: 4, alignItems: 'center', color: 'var(--color-accent)', minWidth: 24, justifyContent: 'center' }}>
-                    {(b.items.length > 0
-                      ? classifyBundleItems(b.items.map(i => i.product_name))
-                      : ['bundle' as ProductKind]
-                    ).map((k, i) => <span key={`${k}-${i}`} style={{ display: 'flex' }}>{kindToIcon(k)}</span>)}
-                  </div>
-                  <button onClick={() => toggleExpand(b.id)} style={{ border: 'none', background: 'transparent', cursor: 'pointer', textAlign: 'left', fontFamily: 'inherit', flex: 1 }}>
-                    <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-primary)' }}>{b.name}</div>
-                    <div style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>Total Paket: {formatRupiah(b.total_price)}</div>
-                  </button>
-                  <button onClick={() => handleDeactivate(b)} title="Hapus" style={{ border: 'none', background: 'transparent', color: 'var(--color-danger)', cursor: 'pointer', padding: 6, display: 'flex' }}><Trash2 size={15} /></button>
-                </div>
-                {expandedId === b.id && (
-                  <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--color-border)', fontSize: 12, color: 'var(--color-text-secondary)' }}>
-                    {b.items.map(item => (
-                      <div key={item.id}>{item.product_name} × {item.qty}, harga normal {formatRupiah((item.display_price ?? 0) * item.qty)}</div>
-                    ))}
-                    <div style={{ marginTop: 6, fontWeight: 600, color: 'var(--color-text-primary)' }}>
-                      Harga normal total: {formatRupiah(sumBundleOriginalPrice(b.items))} → Paket: {formatRupiah(b.total_price)}
-                    </div>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
-  )
-}
-
-// Kind label for the catalog box's section headings. 'bundle' has no heading here because a
-// product whose *name* contains "bundle"/"paket" still classifies as kind 'bundle' (KIND_RULES
-// puts that rule first) but belongs in the "Lainnya" catch-all — the real Bundle section is
-// rendered separately. productGroupKind() below remaps it to 'default' for that reason.
-const KIND_GROUP_LABEL: Partial<Record<ProductKind, string>> = {
-  sunscreen: 'Sunscreen', serum: 'Serum', toner: 'Toner', wash: 'Pembersih Wajah',
-  cream: 'Cream', moisturizer: 'Moisturizer', mask: 'Masker', peeling: 'Peeling',
-  treatment: 'Treatment', eye: 'Eye Care', default: 'Lainnya',
-}
-
-/**
- * The section a *product* falls under. A product name containing "bundle"/"paket" classifies as
- * kind 'bundle', but 'bundle' is reserved for the real Bundle section, so it is folded into the
- * 'default' catch-all instead of producing a stray lowercase "bundle" heading.
- */
-function productGroupKind(kind: ProductKind): ProductKind {
-  return kind === 'bundle' ? 'default' : kind
-}
-
-/** A group of catalog cards. `key` is the ProductKind, but only a stable string is required. */
-interface CatalogGroup { key: string, label: string, items: { name: string, kinds: ProductKind[], price: number | null }[] }
-
-/**
- * Groups POS catalog entries into ordered sections: one per ProductKind that actually has
- * entries, in KIND_RULES order, with the catch-all 'default' section ("Lainnya") last.
- */
-function groupByKind(entries: { name: string, kinds: ProductKind[], price: number | null }[]): CatalogGroup[] {
-  const byKind = new Map<ProductKind, CatalogGroup['items']>()
-  for (const entry of entries) {
-    const kind = productGroupKind(entry.kinds[0] ?? 'default')
-    const list = byKind.get(kind)
-    if (list) list.push(entry)
-    else byKind.set(kind, [entry])
-  }
-  return KIND_RULES
-    .filter(rule => byKind.has(rule.kind))
-    .map(rule => ({ key: rule.kind, label: KIND_GROUP_LABEL[rule.kind] ?? 'Lainnya', items: byKind.get(rule.kind)! }))
-    .concat(byKind.has('default') ? [{ key: 'default', label: 'Lainnya', items: byKind.get('default')! }] : [])
-}
-
-function PesananTab({ brand, onError }: { brand: string, onError: (text: string) => void }) {
-  const narrow = useNarrow()
-  const [cartOpen, setCartOpen] = useState(false)
-  const draft = useSyncExternalStore(posDraftStore.subscribe, posDraftStore.get)
-  const lines = draft.lines
-  const diskon = draft.diskon
-  const ongkir = draft.ongkir
-  const diskonOngkir = draft.diskonOngkir
-  const biaya = draft.biaya
-  const paymentMethod = draft.paymentMethod
-  const search = draft.search
-  const filter = draft.filter
-  const [products, setProducts] = useState<Product[]>([])
-  const [bundles, setBundles] = useState<Bundle[]>([])
   const [copied, setCopied] = useState(false)
+  const [mobileCartOpen, setMobileCartOpen] = useState(false)
+  const [editingCod, setEditingCod] = useState(false)
 
-  useEffect(() => {
-    let ignore = false
-    getCatalog(brand).then(catalog => {
-      if (ignore) return
-      setProducts(catalog.products)
-      setBundles(catalog.bundles)
-    }).catch(e => onError(`Gagal memuat katalog: ${errorText(e)}`))
-    return () => { ignore = true }
-  }, [brand])
+  const update = (fn: (prev: typeof draft) => typeof draft) => posDraftStore.update(fn)
 
-  /** De-dups by name: clicking a card already in the cart bumps that line instead of adding a row. */
-  function addProductCard(p: Product) {
-    posDraftStore.update(prev => ({
-      ...prev,
-      lines: (() => {
-        const existing = prev.lines.find(l => l.kind === 'product' && l.name === p.name)
-        if (existing) return prev.lines.map(l => l === existing ? { ...l, qty: l.qty + 1 } : l)
-        const priceByTier: Partial<Record<PriceTier, number | null>> = {}
-        for (const t of PRICE_TIERS) priceByTier[t.id] = (p as any)[t.id] ?? null
-        return [...prev.lines, {
-          id: nextCartLineId(), kind: 'product', name: p.name, qty: 1,
-          unitPrice: p.end_user_price ?? 0, kinds: [classifyProduct(p.name)], priceByTier,
-          tier: 'end_user_price', tierEmpty: p.end_user_price == null,
-        }]
-      })(),
-    }))
-    setCopied(false)
-  }
+  // Daftar kategori dinamis sesuai mode aktif (Produk vs Bundle Campaign)
+  const categories = useMemo(() => {
+    const list = draft.viewMode === 'produk' ? products : bundles
+    const counts = new Map<string, number>()
+    for (const item of list) {
+      const cat = item.category?.trim()
+      if (cat) counts.set(cat, (counts.get(cat) ?? 0) + 1)
+    }
+    return [['Semua', list.length] as const, ...[...counts.entries()].sort((a, b) => a[0].localeCompare(b[0]))]
+  }, [draft.viewMode, products, bundles])
 
-  function addBundleCard(b: Bundle) {
-    posDraftStore.update(prev => ({
-      ...prev,
-      lines: (() => {
-        const existing = prev.lines.find(l => l.kind === 'bundle' && l.name === b.name)
-        if (existing) return prev.lines.map(l => l === existing ? { ...l, qty: l.qty + 1 } : l)
-        const items = b.items
-        const itemNames = items.map(i => i.product_name)
-        return [...prev.lines, {
-          id: nextCartLineId(), kind: 'bundle', name: b.name, qty: 1,
-          unitPrice: b.total_price,
-          kinds: items.length > 0 ? classifyBundleItems(itemNames) : ['bundle'],
-          // "Harga normal (referensi)" is the sum of the bundle's *component* rows, not its
-          // package price — the package price is what is charged, not what it would cost apart.
-          originalTotal: sumBundleOriginalPrice(items.map(i => ({ display_price: i.display_price, qty: i.qty }))),
-        }]
-      })(),
-    }))
-    setCopied(false)
-  }
-
-  function removeLine(id: number) {
-    posDraftStore.update(prev => ({ ...prev, lines: prev.lines.filter(l => l.id !== id) }))
-    setCopied(false)
-  }
-
-  function changeQty(lineId: number, qty: number) {
-    posDraftStore.update(prev => ({ ...prev, lines: prev.lines.map(l => l.id === lineId ? { ...l, qty } : l) }))
-    setCopied(false)
-  }
-
-  function changePrice(lineId: number, price: number) {
-    posDraftStore.update(prev => ({ ...prev, lines: prev.lines.map(l => l.id === lineId ? { ...l, unitPrice: price } : l) }))
-    setCopied(false)
-  }
-
-  function changeTier(lineId: number, tier: PriceTier) {
-    posDraftStore.update(prev => ({
-      ...prev,
-      lines: prev.lines.map(l => {
-        if (l.id !== lineId) return l
-        // Blank (0) when the tier has no catalog price, and flag it so the line can say so.
-        return { ...l, tier, tierEmpty: (l.priceByTier?.[tier] == null), unitPrice: l.priceByTier?.[tier] ?? 0 }
-      }),
-    }))
-    setCopied(false)
-  }
-
-  function handleReset() {
-    setCopied(false)
-    posDraftStore.update(prev => ({
-      ...prev,
-      lines: [], diskon: '0', ongkir: '0', diskonOngkir: '0', biaya: '0', paymentMethod: 'Transfer',
-    }))
-  }
-
-  // Shared construction path for both the live preview and the copied text — only the
-  // `now` argument differs between the two call sites below.
-  function buildRecap(now: Date) {
-    return buildOrderRecapText({
-      brand,
-      paymentMethod,
-      items: lines.map(l => ({ name: l.name, qty: l.qty, lineTotal: l.unitPrice * l.qty })),
-      diskon: parseNonNegative(diskon, 0),
-      ongkir: parseNonNegative(ongkir, 0),
-      diskonOngkir: parseNonNegative(diskonOngkir, 0),
-      biayaPenanganan: parseNonNegative(biaya, 0),
-      now,
+  const filteredProducts = useMemo(() => {
+    const q = draft.search.trim().toLowerCase()
+    return products.filter(p => {
+      if (draft.categoryFilter !== 'Semua' && (p.category ?? '') !== draft.categoryFilter) return false
+      if (!q) return true
+      return p.name.toLowerCase().includes(q)
+        || (p.sku ?? '').toLowerCase().includes(q)
+        || (p.category ?? '').toLowerCase().includes(q)
     })
-  }
+  }, [products, draft.search, draft.categoryFilter])
 
-  // Preview is fine using render time — it just needs to look right on screen.
-  const recapText = buildRecap(new Date())
+  const filteredBundles = useMemo(() => {
+    const q = draft.search.trim().toLowerCase()
+    return bundles.filter(b => {
+      if (draft.categoryFilter !== 'Semua' && (b.category ?? '') !== draft.categoryFilter) return false
+      if (!q) return true
+      return b.name.toLowerCase().includes(q)
+        || (b.sku ?? '').toLowerCase().includes(q)
+        || (b.category ?? '').toLowerCase().includes(q)
+        || b.items.some(i => i.product_name.toLowerCase().includes(q))
+    })
+  }, [bundles, draft.search, draft.categoryFilter])
 
-  async function handleCopy() {
-    // Regenerate with a fresh clock read instead of reusing recapText: recapText is only as
-    // current as the last render, so copying it verbatim can stamp the recap with a stale
-    // time if the user pauses before hitting Copy.
-    const freshText = buildRecap(new Date())
-    await navigator.clipboard.writeText(freshText)
-    setCopied(true)
-  }
+  // Qty per item di keranjang untuk highlight kartu aktif
+  const qtyByKey = useMemo(() => {
+    const map = new Map<string, number>()
+    for (const l of draft.lines) {
+      const k = `${l.kind}:${l.sourceId ?? l.name}`
+      map.set(k, (map.get(k) ?? 0) + l.qty)
+    }
+    return map
+  }, [draft.lines])
 
-  // Display-only mirror of the recap's arithmetic. The recap text stays the source of truth.
-  // diskonOngkir is capped at ongkir exactly as buildOrderRecapText does (a shipping discount
-  // can cancel the shipping fee, never pay toward the goods) so the on-screen Total can never
-  // disagree with the copied recap.
-  const ongkirVal = parseNonNegative(ongkir, 0)
-  const total = lines.reduce((s, l) => s + l.unitPrice * l.qty, 0)
-    - parseNonNegative(diskon, 0)
-    + ongkirVal
-    - Math.min(parseNonNegative(diskonOngkir, 0), ongkirVal)
-    + parseNonNegative(biaya, 0)
-
-  const q = search.trim().toLowerCase()
-  const matches = (name: string) => q === '' || name.toLowerCase().includes(q)
-
-  const productEntries = products
-    .filter(p => filter !== 'bundle' && matches(p.name))
-    .map(p => ({ name: p.name, kinds: [classifyProduct(p.name)] as ProductKind[], price: p.end_user_price }))
-
-  // Bundles are grouped under a single "Bundle" heading — classifyBundleItems only picks the icon.
-  const bundleEntries = bundles
-    .filter(b => filter !== 'produk' && matches(b.name))
-    .map(b => {
-      const itemNames = b.items.map(i => i.product_name)
+  function addProductToCart(p: Product) {
+    const tierMap = extractTierMap(p)
+    const price = resolveTierPrice(tierMap, draft.priceLevel)
+    const key = `product:${p.id}`
+    update(prev => {
+      const existing = prev.lines.find(l => `${l.kind}:${l.sourceId ?? l.name}` === key)
+      if (existing) {
+        return { ...prev, lines: prev.lines.map(l => l.id === existing.id ? { ...l, qty: l.qty + 1 } : l) }
+      }
       return {
-        name: b.name,
-        kinds: (itemNames.length > 0 ? classifyBundleItems(itemNames) : ['bundle']) as ProductKind[],
-        price: b.total_price,
+        ...prev,
+        lines: [...prev.lines, {
+          id: nextCartLineId(),
+          sourceId: p.id,
+          kind: 'product',
+          name: p.name,
+          sku: p.sku,
+          imagePath: p.image_path,
+          qty: 1,
+          unitPrice: price ?? 0,
+          kinds: [classifyProduct(p.name)],
+          priceByTier: tierMap,
+          tier: prev.priceLevel,
+          tierEmpty: price == null,
+        }],
       }
     })
+  }
 
-  const productGroups = groupByKind(productEntries)
-  const nothingMatches = productEntries.length === 0 && bundleEntries.length === 0
-  // Three distinct empty states, not one: an empty catalog, a filter that excluded everything,
-  // and a search with no hits. Only the last should quote the search term (spec § Kasus tepi).
-  const catalogEmpty = products.length + bundles.length === 0
-  const emptyMessage = catalogEmpty
-    ? 'Belum ada produk untuk brand ini.'
-    : q !== ''
-      ? `Tidak ada yang cocok dengan '${search.trim()}'.`
-      : 'Tidak ada produk pada kategori ini.'
+  function addBundleToCart(b: Bundle) {
+    const tierMap = extractTierMap(b)
+    const price = resolveTierPrice(tierMap, draft.priceLevel, b.total_price)
+    const key = `bundle:${b.id}`
+    const thumb = b.image_path ?? b.items.find(i => i.product_image_path)?.product_image_path ?? null
+    const originalTotal = b.display_price ?? sumBundleOriginalPrice(b.items)
+    update(prev => {
+      const existing = prev.lines.find(l => `${l.kind}:${l.sourceId ?? l.name}` === key)
+      if (existing) {
+        return { ...prev, lines: prev.lines.map(l => l.id === existing.id ? { ...l, qty: l.qty + 1 } : l) }
+      }
+      return {
+        ...prev,
+        lines: [...prev.lines, {
+          id: nextCartLineId(),
+          sourceId: b.id,
+          kind: 'bundle',
+          name: b.name,
+          sku: b.sku,
+          imagePath: thumb,
+          qty: 1,
+          unitPrice: price ?? b.total_price,
+          kinds: classifyBundleItems(b.items.map(i => i.product_name)),
+          priceByTier: tierMap,
+          originalTotal,
+          tier: prev.priceLevel,
+          tierEmpty: price == null,
+        }],
+      }
+    })
+  }
 
-  const totalQty = lines.reduce((s, l) => s + l.qty, 0)
+  function handlePriceLevelChange(nextTier: PriceTier) {
+    update(prev => ({
+      ...prev,
+      priceLevel: nextTier,
+      lines: prev.lines.map(l => {
+        if (!l.priceByTier) return { ...l, tier: nextTier }
+        const nextPrice = resolveTierPrice(l.priceByTier, nextTier, l.kind === 'bundle' ? l.unitPrice : null)
+        return {
+          ...l,
+          tier: nextTier,
+          unitPrice: nextPrice ?? 0,
+          tierEmpty: nextPrice == null,
+        }
+      }),
+    }))
+  }
 
-  const cartPanels = (
-    <>
-      <div style={{ ...cardStyle, padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <h2 style={{ fontSize: 15, fontWeight: 600, color: 'var(--color-text-primary)', margin: 0 }}>
-          KERANJANG ({lines.length} item)
-        </h2>
+  function handlePaymentMethodChange(method: 'Transfer' | 'COD') {
+    setEditingCod(false)
+    update(prev => ({
+      ...prev,
+      paymentMethod: method,
+      codFeeManual: false,
+      biaya: method === 'Transfer' ? '0' : prev.biaya,
+    }))
+  }
 
-        {lines.length === 0 ? (
-          <div style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>
-            {narrow ? 'Belum ada item. Ketuk produk di katalog untuk menambah.' : 'Belum ada item. Klik produk di kanan.'}
+  // Kalkulasi subtotal, ongkir bersih, auto COD fee 3,33% gross-up, dan total
+  const subtotal = draft.lines.reduce((s, l) => s + l.unitPrice * l.qty, 0)
+  const totalQty = draft.lines.reduce((s, l) => s + l.qty, 0)
+  const diskon = parseNonNegative(draft.diskon, 0)
+  const ongkir = parseNonNegative(draft.ongkir, 0)
+  const diskonOngkir = Math.min(parseNonNegative(draft.diskonOngkir, 0), ongkir)
+  const ongkirNet = ongkir - diskonOngkir
+  const baseBeforeCod = Math.max(0, subtotal - diskon + ongkirNet)
+  const autoCodFee = draft.paymentMethod === 'COD' ? calculateAutoCodFee(baseBeforeCod) : 0
+  const effectiveBiaya = draft.paymentMethod === 'COD'
+    ? (draft.codFeeManual ? parseNonNegative(draft.biaya, 0) : autoCodFee)
+    : parseNonNegative(draft.biaya, 0)
+  const grandTotal = baseBeforeCod + effectiveBiaya
+
+  async function handleCopyRecap() {
+    if (draft.lines.length === 0) return
+    const text = buildOrderRecapText({
+      brand,
+      paymentMethod: draft.paymentMethod,
+      items: draft.lines.map(l => ({ name: l.name, qty: l.qty, lineTotal: l.unitPrice * l.qty })),
+      diskon,
+      ongkir,
+      diskonOngkir,
+      biayaPenanganan: effectiveBiaya,
+      now: new Date(),
+    })
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopied(true)
+      setTimeout(() => setCopied(false), 2000)
+    } catch {
+      window.prompt('Salin ringkasan pesanan:', text)
+    }
+  }
+
+  function handleResetCart() {
+    setEditingCod(false)
+    update(prev => ({
+      ...prev,
+      lines: [],
+      diskon: '0',
+      ongkir: '0',
+      diskonOngkir: '0',
+      biaya: '0',
+      codFeeManual: false,
+    }))
+  }
+
+  const cartPanel = (
+    <div style={{
+      ...cardStyle,
+      padding: 0,
+      overflow: 'hidden',
+      display: 'flex',
+      flexDirection: 'column',
+      position: narrow ? 'static' : 'sticky',
+      top: 16,
+      maxHeight: narrow ? '82vh' : 'calc(100vh - 110px)',
+    }}>
+      {/* Cart Header & Controls */}
+      <div style={{ padding: '16px 18px 14px', borderBottom: '1px solid var(--color-border)', display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--color-text-primary)' }}>Keranjang Pesanan</span>
+            <span style={{
+              fontSize: 11, fontWeight: 600, padding: '2px 8px', borderRadius: 99,
+              background: palette.subtle, color: palette.accent,
+            }}>
+              {totalQty} item
+            </span>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            {draft.lines.length > 0 && (
+              <button
+                type="button"
+                onClick={handleResetCart}
+                style={{ border: 'none', background: 'transparent', color: 'var(--color-danger-text)', fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}
+              >
+                Reset
+              </button>
+            )}
+            {narrow && (
+              <button type="button" onClick={() => setMobileCartOpen(false)} style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--color-text-secondary)' }}>
+                <X size={18} />
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Tier & Payment Row */}
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 10, alignItems: 'end' }}>
+          <div>
+            <label style={{ ...labelStyle, fontSize: 10, letterSpacing: '0.04em', textTransform: 'uppercase' }}>
+              Level Harga (SKU &amp; Bundle)
+            </label>
+            <Select
+              value={draft.priceLevel}
+              onChange={v => handlePriceLevelChange(v as PriceTier)}
+            >
+              {PRICE_TIERS.map(t => (
+                <option key={t.id} value={t.id}>
+                  {t.id === 'end_user_price' ? 'End User (Konsumen)' : `Reseller ${t.label}`}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div>
+            <label style={{ ...labelStyle, fontSize: 10, letterSpacing: '0.04em', textTransform: 'uppercase' }}>
+              Pembayaran
+            </label>
+            <div style={{
+              display: 'inline-flex', padding: 3, borderRadius: 8,
+              background: 'var(--color-surface-alt)', border: '1px solid var(--color-border)',
+            }}>
+              {(['Transfer', 'COD'] as const).map(m => {
+                const active = draft.paymentMethod === m
+                return (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => handlePaymentMethodChange(m)}
+                    style={{
+                      border: 'none', borderRadius: 6, padding: '5px 10px', fontSize: 12,
+                      fontWeight: active ? 600 : 500, cursor: 'pointer', fontFamily: 'inherit',
+                      background: active ? 'var(--color-primary)' : 'transparent',
+                      color: active ? '#FFFFFF' : 'var(--color-text-secondary)',
+                    }}
+                  >
+                    {m}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Cart Items List */}
+      <div style={{
+        flex: 1, overflowY: 'auto', padding: 14, background: 'var(--color-bg)',
+        display: 'flex', flexDirection: 'column', gap: 8, minHeight: 140,
+      }}>
+        {draft.lines.length === 0 ? (
+          <div style={{
+            margin: 'auto', textAlign: 'center', padding: '24px 12px',
+            color: 'var(--color-text-muted)', fontSize: 12,
+          }}>
+            <ShoppingCart size={28} style={{ opacity: 0.4, marginBottom: 6 }} />
+            <div>Klik produk atau bundle di sebelah kiri untuk menambahkan ke keranjang.</div>
           </div>
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {lines.map(l => (
-              <PosCartLine
-                key={l.id}
-                line={l}
-                onQtyChange={qty => changeQty(l.id, qty)}
-                onTierChange={tier => changeTier(l.id, tier)}
-                onPriceChange={price => changePrice(l.id, price)}
-                onRemove={() => removeLine(l.id)}
-              />
-            ))}
+          draft.lines.map(line => (
+            <PosCartLine
+              key={line.id}
+              line={line}
+              brandAccent={palette.accent}
+              onQtyChange={qty => update(prev => ({ ...prev, lines: prev.lines.map(l => l.id === line.id ? { ...l, qty } : l) }))}
+              onPriceChange={unitPrice => update(prev => ({ ...prev, lines: prev.lines.map(l => l.id === line.id ? { ...l, unitPrice, tierEmpty: false } : l) }))}
+              onRemove={() => update(prev => ({ ...prev, lines: prev.lines.filter(l => l.id !== line.id) }))}
+            />
+          ))
+        )}
+      </div>
+
+      {/* Cart Summary Footer */}
+      <div style={{
+        padding: '14px 18px 18px', borderTop: '1px solid var(--color-border)',
+        background: 'var(--color-surface)', display: 'flex', flexDirection: 'column', gap: 10,
+      }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8 }}>
+          <div>
+            <label style={{ ...labelStyle, fontSize: 10, textTransform: 'uppercase' }}>Diskon (Rp)</label>
+            <input
+              type="number" min={0} value={draft.diskon === '0' ? '' : draft.diskon} placeholder="0"
+              onChange={e => update(prev => ({ ...prev, diskon: e.target.value || '0' }))}
+              style={{ ...inputStyle, fontFamily: "'JetBrains Mono', monospace", fontSize: 12, padding: '6px 8px' }}
+            />
+          </div>
+          <div>
+            <label style={{ ...labelStyle, fontSize: 10, textTransform: 'uppercase' }}>Ongkir (Rp)</label>
+            <input
+              type="number" min={0} value={draft.ongkir === '0' ? '' : draft.ongkir} placeholder="0"
+              onChange={e => update(prev => ({ ...prev, ongkir: e.target.value || '0' }))}
+              style={{ ...inputStyle, fontFamily: "'JetBrains Mono', monospace", fontSize: 12, padding: '6px 8px' }}
+            />
+          </div>
+          <div>
+            <label style={{ ...labelStyle, fontSize: 10, textTransform: 'uppercase' }}>Pot. Ongkir</label>
+            <input
+              type="number" min={0} value={draft.diskonOngkir === '0' ? '' : draft.diskonOngkir} placeholder="0"
+              onChange={e => update(prev => ({ ...prev, diskonOngkir: e.target.value || '0' }))}
+              style={{ ...inputStyle, fontFamily: "'JetBrains Mono', monospace", fontSize: 12, padding: '6px 8px' }}
+            />
+          </div>
+        </div>
+
+        {/* Auto COD Fee Banner */}
+        {draft.paymentMethod === 'COD' ? (
+          <div style={{
+            borderRadius: 8, padding: '8px 12px',
+            background: 'var(--color-success-subtle)',
+            border: '1px solid var(--color-success)',
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
+          }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--color-success-text)' }}>
+                  Biaya COD (3,33% gross-up)
+                </span>
+                <span style={{
+                  fontSize: 9, fontWeight: 700, padding: '1px 5px', borderRadius: 4,
+                  background: draft.codFeeManual ? 'var(--color-warning)' : 'var(--color-success)',
+                  color: '#FFFFFF',
+                }}>
+                  {draft.codFeeManual ? 'MANUAL' : 'AUTO'}
+                </span>
+              </div>
+              <span style={{ fontSize: 10, color: 'var(--color-success-text)', opacity: 0.85 }}>
+                3% + PPN 11% · {draft.codFeeManual ? 'diubah manual' : 'klik nilai untuk ubah manual'}
+              </span>
+            </div>
+
+            {editingCod ? (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                <input
+                  type="number"
+                  min={0}
+                  autoFocus
+                  value={draft.codFeeManual ? draft.biaya : String(autoCodFee)}
+                  onChange={e => update(prev => ({ ...prev, codFeeManual: true, biaya: e.target.value || '0' }))}
+                  onBlur={() => setEditingCod(false)}
+                  onKeyDown={e => { if (e.key === 'Enter') setEditingCod(false) }}
+                  style={{
+                    width: 86, fontSize: 12, padding: '3px 6px', borderRadius: 6,
+                    border: '1px solid var(--color-success)', fontFamily: "'JetBrains Mono', monospace",
+                    background: 'var(--color-surface)', color: 'var(--color-text-primary)',
+                  }}
+                />
+                {draft.codFeeManual && (
+                  <button
+                    type="button"
+                    title="Kembalikan ke Auto 3,33%"
+                    onMouseDown={e => e.preventDefault()}
+                    onClick={() => { update(prev => ({ ...prev, codFeeManual: false, biaya: '0' })); setEditingCod(false) }}
+                    style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--color-success-text)', padding: 2 }}
+                  >
+                    <RotateCcw size={13} />
+                  </button>
+                )}
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setEditingCod(true)}
+                title="Klik untuk ubah biaya COD manual"
+                style={{
+                  border: 'none', background: 'transparent', cursor: 'pointer', padding: 2,
+                  fontSize: 13, fontWeight: 700, fontFamily: "'JetBrains Mono', monospace",
+                  color: 'var(--color-success-text)', display: 'inline-flex', alignItems: 'center', gap: 4,
+                }}
+              >
+                {formatRupiah(effectiveBiaya)}
+                <Pencil size={11} />
+              </button>
+            )}
+          </div>
+        ) : (
+          <div style={{
+            borderRadius: 8, padding: '7px 12px',
+            background: 'var(--color-bg)', border: '1px solid var(--color-border)',
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 11,
+          }}>
+            <span style={{ color: 'var(--color-text-secondary)' }}>Metode Transfer · Tanpa biaya COD</span>
+            <span style={{ fontFamily: "'JetBrains Mono', monospace", fontWeight: 600, color: 'var(--color-success-text)' }}>Rp 0</span>
           </div>
         )}
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8 }}>
-          <div>
-            <label style={labelStyle}>Diskon Barang</label>
-            <input type="number" min={0} value={diskon} onChange={e => { posDraftStore.update(prev => ({ ...prev, diskon: e.target.value })); setCopied(false) }} style={inputStyle} />
+        {/* Summary Lines */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--color-text-secondary)' }}>
+            <span>Subtotal ({totalQty} item)</span>
+            <span style={{ fontFamily: "'JetBrains Mono', monospace", color: 'var(--color-text-primary)' }}>{formatRupiah(subtotal)}</span>
           </div>
-          <div>
-            <label style={labelStyle}>Ongkir</label>
-            <input type="number" min={0} value={ongkir} onChange={e => { posDraftStore.update(prev => ({ ...prev, ongkir: e.target.value })); setCopied(false) }} style={inputStyle} />
-          </div>
-          <div>
-            <label style={labelStyle}>Diskon Ongkir</label>
-            <input type="number" min={0} value={diskonOngkir} onChange={e => { posDraftStore.update(prev => ({ ...prev, diskonOngkir: e.target.value })); setCopied(false) }} style={inputStyle} />
-            <button
-              type="button"
-              onClick={() => { posDraftStore.update(prev => ({ ...prev, diskonOngkir: ongkir })); setCopied(false) }}
-              style={{
-                marginTop: 4, border: 'none', background: 'transparent', padding: 0, cursor: 'pointer',
-                fontFamily: 'inherit', fontSize: 11, color: 'var(--color-primary)',
-              }}
-            >Gratis ongkir</button>
-          </div>
-          <div>
-            <label style={labelStyle}>Biaya Penanganan (COD)</label>
-            <input type="number" min={0} value={biaya} onChange={e => { posDraftStore.update(prev => ({ ...prev, biaya: e.target.value })); setCopied(false) }} style={inputStyle} />
+          {diskon > 0 && (
+            <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--color-text-secondary)' }}>
+              <span>Diskon Produk</span>
+              <span style={{ fontFamily: "'JetBrains Mono', monospace", color: 'var(--color-danger-text)' }}>-{formatRupiah(diskon)}</span>
+            </div>
+          )}
+          {ongkir > 0 && (
+            <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--color-text-secondary)' }}>
+              <span>Ongkir Bersih{diskonOngkir > 0 ? ` (${formatRupiah(ongkir)} − ${formatRupiah(diskonOngkir)})` : ''}</span>
+              <span style={{ fontFamily: "'JetBrains Mono', monospace", color: 'var(--color-text-primary)' }}>{formatRupiah(ongkirNet)}</span>
+            </div>
+          )}
+          <div style={{
+            display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+            paddingTop: 8, marginTop: 4, borderTop: '1px solid var(--color-border)',
+          }}>
+            <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-primary)' }}>
+              Total {draft.paymentMethod === 'COD' ? 'Tagihan COD' : 'Transfer'}
+            </span>
+            <span style={{ fontSize: 18, fontWeight: 700, fontFamily: "'JetBrains Mono', monospace", color: 'var(--color-primary)' }}>
+              {formatRupiah(grandTotal)}
+            </span>
           </div>
         </div>
-      </div>
 
-      <div style={{ ...cardStyle, padding: 16 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
-          <div style={{ fontSize: 15, fontWeight: 700, color: 'var(--color-text-primary)' }}>
-            Total: {formatRupiah(total)}
-          </div>
-          <div style={{ display: 'flex', gap: 8 }}>
-            <button onClick={handleReset} style={ghostBtnStyle}>Reset</button>
-            <button onClick={handleCopy} disabled={lines.length === 0} style={{ ...primaryBtnStyle, opacity: lines.length === 0 ? 0.6 : 1 }}>
-              {copied ? 'Tersalin!' : 'Copy Teks WA'}
-            </button>
-          </div>
-        </div>
-        <pre style={{
-          margin: 0, padding: 14, background: 'var(--color-surface-alt)', borderRadius: 10, fontSize: 12,
-          fontFamily: 'inherit', whiteSpace: 'pre-wrap', color: 'var(--color-text-primary)',
-        }}>{recapText}</pre>
+        <button
+          type="button"
+          disabled={draft.lines.length === 0}
+          onClick={handleCopyRecap}
+          style={{
+            ...primaryBtnStyle,
+            width: '100%', justifyContent: 'center', padding: '10px 16px', fontSize: 13,
+            opacity: draft.lines.length === 0 ? 0.5 : 1,
+          }}
+        >
+          {copied ? <><Check size={16} /> Ringkasan Disalin ke Clipboard!</> : 'Salin Ringkasan Pesanan (WhatsApp)'}
+        </button>
       </div>
-    </>
+    </div>
   )
 
-  const catalogPanel = (
-    <div style={{ flex: '1', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <div style={{ ...cardStyle, padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div style={{ width: narrow ? '100%' : 200 }}>
-          <label style={labelStyle}>Metode Pembayaran</label>
-          <Select value={paymentMethod} onChange={v => { posDraftStore.update(prev => ({ ...prev, paymentMethod: v as 'Transfer' | 'COD' })); setCopied(false) }} style={{ width: '100%', height: narrow ? 44 : undefined }}>
-            <option value="Transfer">Transfer</option>
-            <option value="COD">COD</option>
-          </Select>
+  return (
+    <div style={{
+      display: 'grid',
+      gridTemplateColumns: narrow ? '1fr' : 'minmax(0, 1fr) 390px',
+      gap: 18,
+      alignItems: 'start',
+      paddingBottom: narrow ? 88 : 0,
+    }}>
+      {/* Left: Catalog Toolbar + Grid */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        {/* Filter Toolbar Card */}
+        <div style={{ ...cardStyle, padding: 14, display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            {/* Produk Satuan / Paket Bundling toggle */}
+            <div style={{
+              display: 'inline-flex', padding: 3, borderRadius: 9,
+              background: 'var(--color-surface-alt)', border: '1px solid var(--color-border)',
+            }}>
+              {([
+                { id: 'produk', label: `Produk Satuan (${products.length})` },
+                { id: 'bundle', label: `Paket Bundling (${bundles.length})` },
+              ] as const).map(m => {
+                const active = draft.viewMode === m.id
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => update(prev => ({ ...prev, viewMode: m.id, categoryFilter: 'Semua' }))}
+                    style={{
+                      border: 'none', borderRadius: 6, padding: '6px 12px', fontSize: 12,
+                      fontWeight: active ? 600 : 500, cursor: 'pointer', fontFamily: 'inherit',
+                      background: active ? palette.accent : 'transparent',
+                      color: active ? '#FFFFFF' : 'var(--color-text-secondary)',
+                    }}
+                  >
+                    {m.label}
+                  </button>
+                )
+              })}
+            </div>
+
+            {/* Search Input */}
+            <div style={{ position: 'relative', flex: 1, minWidth: 200 }}>
+              <Search size={15} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: 'var(--color-text-muted)' }} />
+              <input
+                type="text"
+                value={draft.search}
+                onChange={e => update(prev => ({ ...prev, search: e.target.value }))}
+                placeholder={draft.viewMode === 'produk' ? 'Cari nama produk atau kode SKU...' : 'Cari nama bundle, campaign, atau isi SKU...'}
+                style={{ ...inputStyle, paddingLeft: 32, background: 'var(--color-bg)' }}
+              />
+            </div>
+          </div>
+
+          {/* Category / Campaign Filter Pills */}
+          {categories.length > 1 && (
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {categories.map(([cat, count]) => {
+                const active = draft.categoryFilter === cat
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => update(prev => ({ ...prev, categoryFilter: cat }))}
+                    style={{
+                      borderRadius: 99, padding: '4px 11px', fontSize: 11,
+                      fontWeight: active ? 600 : 500, cursor: 'pointer', fontFamily: 'inherit',
+                      border: `1px solid ${active ? palette.accent : 'var(--color-border)'}`,
+                      background: active ? palette.subtle : 'var(--color-surface)',
+                      color: active ? palette.accent : 'var(--color-text-secondary)',
+                    }}
+                  >
+                    {cat} ({count})
+                  </button>
+                )
+              })}
+            </div>
+          )}
         </div>
 
-        <input
-          value={search}
-          onChange={e => posDraftStore.update(prev => ({ ...prev, search: e.target.value }))}
-          placeholder="Cari produk atau bundle..."
-          style={{ ...inputStyle, height: narrow ? 44 : undefined }}
-        />
-
-        <div style={{ display: 'flex', gap: 6 }}>
-          {([['semua', 'Semua'], ['produk', 'Produk'], ['bundle', 'Bundle']] as const).map(([id, label]) => (
-            <button key={id} onClick={() => posDraftStore.update(prev => ({ ...prev, filter: id }))} style={{
-              padding: narrow ? '0 14px' : '7px 14px', minHeight: narrow ? 40 : undefined, borderRadius: 8, cursor: 'pointer', fontFamily: 'inherit', fontSize: 12, fontWeight: 600,
-              border: '1px solid var(--color-border)',
-              background: filter === id ? 'var(--color-primary)' : 'var(--color-surface)',
-              color: filter === id ? '#fff' : 'var(--color-text-primary)',
-            }}>{label}</button>
-          ))}
-        </div>
+        {/* Product or Bundle Grid */}
+        {loading ? (
+          <div style={{ ...cardStyle, padding: 32, textAlign: 'center', color: 'var(--color-text-muted)', fontSize: 13 }}>
+            Memuat katalog {brandLabel(brand)}...
+          </div>
+        ) : draft.viewMode === 'produk' ? (
+          filteredProducts.length === 0 ? (
+            <div style={{ ...cardStyle, padding: 32, textAlign: 'center', color: 'var(--color-text-muted)', fontSize: 13 }}>
+              Tidak ada produk yang cocok dengan pencarian.
+            </div>
+          ) : (
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: narrow ? 'repeat(2, minmax(0, 1fr))' : 'repeat(auto-fill, minmax(195px, 1fr))',
+              gap: narrow ? 10 : 14,
+            }}>
+              {filteredProducts.map(p => (
+                <PosProductCard
+                  key={p.id}
+                  name={p.name}
+                  sku={p.sku}
+                  category={p.category}
+                  imagePath={p.image_path}
+                  kinds={[classifyProduct(p.name)]}
+                  price={resolveTierPrice(extractTierMap(p), draft.priceLevel)}
+                  displayPrice={p.display_price}
+                  inCartQty={qtyByKey.get(`product:${p.id}`) ?? 0}
+                  brandAccent={palette.accent}
+                  brandSubtle={palette.subtle}
+                  compact={narrow}
+                  onClick={() => addProductToCart(p)}
+                />
+              ))}
+            </div>
+          )
+        ) : (
+          filteredBundles.length === 0 ? (
+            <div style={{ ...cardStyle, padding: 32, textAlign: 'center', color: 'var(--color-text-muted)', fontSize: 13 }}>
+              Belum ada paket bundle yang cocok.
+            </div>
+          ) : (
+            <div style={{
+              display: 'grid',
+              gridTemplateColumns: narrow ? '1fr' : 'repeat(auto-fill, minmax(280px, 1fr))',
+              gap: 14,
+            }}>
+              {filteredBundles.map(b => {
+                const tierPrice = resolveTierPrice(extractTierMap(b), draft.priceLevel, b.total_price)
+                const refDisplay = b.display_price ?? sumBundleOriginalPrice(b.items)
+                const subtitle = b.items.map(i => `${i.qty}× ${i.product_name}`).join(' · ')
+                const collageImages = b.items.map(i => i.product_image_path ?? '').filter(Boolean)
+                return (
+                  <PosProductCard
+                    key={b.id}
+                    isBundle
+                    name={b.name}
+                    sku={b.sku}
+                    category={b.category}
+                    subtitle={subtitle}
+                    imagePath={b.image_path}
+                    collageImages={collageImages}
+                    kinds={classifyBundleItems(b.items.map(i => i.product_name))}
+                    price={tierPrice}
+                    displayPrice={refDisplay > 0 ? refDisplay : null}
+                    inCartQty={qtyByKey.get(`bundle:${b.id}`) ?? 0}
+                    brandAccent={palette.accent}
+                    brandSubtle={palette.subtle}
+                    compact={narrow}
+                    onClick={() => addBundleToCart(b)}
+                  />
+                )
+              })}
+            </div>
+          )
+        )}
       </div>
 
-      {nothingMatches ? (
-        <div style={{ ...cardStyle, padding: 20, fontSize: 13, color: 'var(--color-text-muted)' }}>
-          {emptyMessage}
-        </div>
-      ) : (
-        <>
-          {productGroups.map(group => (
-            <div key={group.key}>
-              <h3 style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-secondary)', margin: '0 0 8px' }}>{group.label}</h3>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 10 }}>
-                {group.items.map(item => (
-                  <PosProductCard
-                    key={item.name}
-                    name={item.name}
-                    kinds={item.kinds}
-                    price={item.price}
-                    onClick={() => {
-                      const p = products.find(pp => pp.name === item.name)
-                      if (p) addProductCard(p)
-                    }}
-                  />
-                ))}
-              </div>
-            </div>
-          ))}
+      {/* Right: Desktop Cart Sidebar */}
+      {!narrow && cartPanel}
 
-          {bundleEntries.length > 0 && (
-            <div>
-              <h3 style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-secondary)', margin: '0 0 8px' }}>Bundle</h3>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(150px, 1fr))', gap: 10 }}>
-                {bundleEntries.map(item => (
-                  <PosProductCard
-                    key={item.name}
-                    name={item.name}
-                    kinds={item.kinds}
-                    price={item.price}
-                    onClick={() => {
-                      const b = bundles.find(bb => bb.name === item.name)
-                      if (b) addBundleCard(b)
-                    }}
-                  />
-                ))}
+      {/* Mobile Sticky Bottom Bar + Drawer */}
+      {narrow && (
+        <>
+          <div style={{
+            position: 'fixed', left: 0, right: 0, bottom: 0, zIndex: 40,
+            background: 'var(--color-surface)', borderTop: '1px solid var(--color-border)',
+            padding: '10px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
+            boxShadow: '0 -4px 16px rgba(15,23,42,0.08)',
+          }}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+              <span style={{ fontSize: 11, fontWeight: 600, color: draft.paymentMethod === 'COD' ? 'var(--color-success-text)' : 'var(--color-text-secondary)' }}>
+                {totalQty} item · {draft.paymentMethod}{draft.paymentMethod === 'COD' ? ' (+Auto 3,33%)' : ''}
+              </span>
+              <span style={{ fontSize: 16, fontWeight: 700, fontFamily: "'JetBrains Mono', monospace", color: 'var(--color-text-primary)' }}>
+                {formatRupiah(grandTotal)}
+              </span>
+            </div>
+            <button type="button" onClick={() => setMobileCartOpen(true)} style={primaryBtnStyle}>
+              Lihat Keranjang <ChevronUp size={15} />
+            </button>
+          </div>
+
+          {mobileCartOpen && (
+            <div
+              onClick={() => setMobileCartOpen(false)}
+              style={{
+                position: 'fixed', inset: 0, zIndex: 50, background: 'rgba(15,23,42,0.45)',
+                display: 'flex', flexDirection: 'column', justifyContent: 'flex-end',
+              }}
+            >
+              <div onClick={e => e.stopPropagation()} style={{ maxHeight: '88vh', overflow: 'hidden' }}>
+                {cartPanel}
               </div>
             </div>
           )}
@@ -800,93 +961,538 @@ function PesananTab({ brand, onError }: { brand: string, onError: (text: string)
       )}
     </div>
   )
+}
 
-  if (narrow) {
-    return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        {catalogPanel}
+/* ============================================================================
+ * TAB 2: KATALOG PRODUK (Manual Edit + Upload Foto WebP + 7 Tier Harga)
+ * ========================================================================== */
 
-        {/* Bar keranjang menempel di bawah area gulir (di atas nav bar bawah). */}
-        <button
-          type="button"
-          onClick={() => setCartOpen(true)}
-          aria-label={`Buka keranjang, ${totalQty} item, total ${formatRupiah(total)}`}
-          style={{
-            position: 'sticky', bottom: 0, zIndex: 20, width: '100%', minHeight: 56,
-            padding: '10px 14px', borderRadius: 14, border: 'none', cursor: 'pointer', fontFamily: 'inherit',
-            background: 'var(--color-primary)', color: '#FFFFFF',
-            display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
-            boxShadow: '0 6px 18px rgba(15, 23, 42, 0.22)',
-          }}
-        >
-          <span style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-            <ShoppingCart size={18} style={{ flexShrink: 0 }} />
-            <span style={{ textAlign: 'left', minWidth: 0 }}>
-              <span style={{ display: 'block', fontSize: 12, opacity: 0.9 }}>Keranjang · {totalQty} item</span>
-              <span style={{ display: 'block', fontSize: 15, fontWeight: 700 }}>{formatRupiah(total)}</span>
-            </span>
-          </span>
-          <span style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 13, fontWeight: 700, flexShrink: 0 }}>
-            Buka <ChevronUp size={16} />
-          </span>
-        </button>
+function ProdukCatalogTab({
+  brand, products, loading, palette, onChanged, onError,
+}: {
+  brand: string
+  products: Product[]
+  loading: boolean
+  palette: { accent: string, subtle: string }
+  onChanged: () => void
+  onError: (msg: string) => void
+}) {
+  const [editingId, setEditingId] = useState<number | 'new' | null>(null)
+  const [form, setForm] = useState<ProductInput>({
+    name: '', sku: null, category: null, image_path: null, ...EMPTY_TIER_PRICES,
+  })
+  const [saving, setSaving] = useState(false)
+  const [uploadingImg, setUploadingImg] = useState(false)
+  const imgInput = useRef<HTMLInputElement>(null)
 
-        {cartOpen && (
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label="Keranjang POS"
-            onClick={() => setCartOpen(false)}
-            style={{
-              position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(15, 23, 42, 0.5)',
-              display: 'flex', alignItems: 'flex-end', justifyContent: 'center',
-            }}
-          >
-            <div
-              onClick={e => e.stopPropagation()}
-              style={{
-                width: '100%', maxWidth: 560, maxHeight: '88dvh', display: 'flex', flexDirection: 'column',
-                background: 'var(--color-bg)', borderRadius: '20px 20px 0 0', overflow: 'hidden',
-                paddingBottom: 'env(safe-area-inset-bottom)',
-              }}
-            >
-              <div style={{
-                display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                padding: '12px 16px', background: 'var(--color-surface)', borderBottom: '1px solid var(--color-border)',
-                flexShrink: 0,
-              }}>
-                <span style={{ fontSize: 16, fontWeight: 700, color: 'var(--color-text-primary)' }}>
-                  Keranjang ({totalQty} item)
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setCartOpen(false)}
-                  aria-label="Tutup keranjang"
-                  style={{
-                    width: 44, height: 44, marginRight: -8, border: 'none', borderRadius: 10,
-                    background: 'transparent', color: 'var(--color-text-secondary)',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer',
-                  }}
-                >
-                  <X size={20} />
-                </button>
-              </div>
-              <div style={{ flex: 1, overflowY: 'auto', padding: 12, display: 'flex', flexDirection: 'column', gap: 12 }}>
-                {cartPanels}
-              </div>
-            </div>
-          </div>
-        )}
-      </div>
-    )
+  function openNew() {
+    setEditingId('new')
+    setForm({ name: '', sku: null, category: null, image_path: null, ...EMPTY_TIER_PRICES })
+  }
+
+  function openEdit(p: Product) {
+    setEditingId(p.id)
+    setForm({
+      name: p.name, sku: p.sku, category: p.category, image_path: p.image_path,
+      display_price: p.display_price, end_user_price: p.end_user_price,
+      level_1: p.level_1, level_2: p.level_2, level_3: p.level_3, level_4: p.level_4, level_5: p.level_5,
+    })
+  }
+
+  async function handleImagePick(file: File) {
+    setUploadingImg(true)
+    try {
+      const res = await uploadPosImage(brand, file, form.sku || form.name || 'produk')
+      setForm(prev => ({ ...prev, image_path: res.image_path }))
+    } catch (e) {
+      onError(`Gagal unggah gambar: ${errorText(e)}`)
+    } finally {
+      setUploadingImg(false)
+    }
+  }
+
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault()
+    if (!form.name.trim()) return
+    setSaving(true)
+    try {
+      if (editingId === 'new') {
+        await addProduct(brand, form)
+      } else if (typeof editingId === 'number') {
+        await updateProduct(editingId, form)
+      }
+      setEditingId(null)
+      onChanged()
+    } catch (err) {
+      onError(`Gagal menyimpan produk: ${errorText(err)}`)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleDelete(p: Product) {
+    if (!window.confirm(`Nonaktifkan produk "${p.name}" dari katalog POS?`)) return
+    try {
+      await deactivateProduct(p.id)
+      onChanged()
+    } catch (err) {
+      onError(`Gagal menghapus produk: ${errorText(err)}`)
+    }
   }
 
   return (
-    <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start', flexDirection: 'row' }}>
-      <div style={{ flex: '0 0 35%', position: 'sticky', top: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
-        {cartPanels}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+        <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
+          Edit manual di sini, unggah `.xlsx`, atau update massal lewat MCP Owner (`manage_pos_products`).
+        </div>
+        <button type="button" onClick={openNew} style={primaryBtnStyle}>
+          <Plus size={15} /> Tambah Produk
+        </button>
       </div>
-      {catalogPanel}
+
+      {editingId !== null && (
+        <form onSubmit={handleSave} style={{ ...cardStyle, padding: 18, display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <strong style={{ fontSize: 14, color: 'var(--color-text-primary)' }}>
+              {editingId === 'new' ? 'Tambah Produk Baru' : 'Edit Produk'}
+            </strong>
+            <button type="button" onClick={() => setEditingId(null)} style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--color-text-secondary)' }}>
+              <X size={16} />
+            </button>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '84px 1fr 160px 160px', gap: 12, alignItems: 'end' }}>
+            <div>
+              <label style={labelStyle}>Foto WebP</label>
+              <button
+                type="button"
+                onClick={() => imgInput.current?.click()}
+                disabled={uploadingImg}
+                style={{
+                  width: 84, height: 84, borderRadius: 10, border: '1px dashed var(--color-border-strong)',
+                  background: 'var(--color-bg)', cursor: 'pointer', overflow: 'hidden', padding: 4,
+                  display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4,
+                }}
+              >
+                {form.image_path ? (
+                  <img src={form.image_path} alt="" style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
+                ) : (
+                  <>
+                    <ImageIcon size={18} style={{ color: 'var(--color-text-muted)' }} />
+                    <span style={{ fontSize: 10, color: 'var(--color-text-muted)' }}>{uploadingImg ? '...' : 'Unggah'}</span>
+                  </>
+                )}
+              </button>
+              <input ref={imgInput} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={e => {
+                const f = e.target.files?.[0]
+                e.target.value = ''
+                if (f) handleImagePick(f)
+              }} />
+            </div>
+
+            <div>
+              <label style={labelStyle}>Nama Produk *</label>
+              <input required value={form.name} onChange={e => setForm(p => ({ ...p, name: e.target.value }))} style={inputStyle} placeholder="Amura New Gold Serum 20ml" />
+            </div>
+            <div>
+              <label style={labelStyle}>Kode SKU</label>
+              <input value={form.sku ?? ''} onChange={e => setForm(p => ({ ...p, sku: e.target.value || null }))} style={{ ...inputStyle, fontFamily: "'JetBrains Mono', monospace" }} placeholder="AM-NGS-20" />
+            </div>
+            <div>
+              <label style={labelStyle}>Kategori</label>
+              <input value={form.category ?? ''} onChange={e => setForm(p => ({ ...p, category: e.target.value || null }))} style={inputStyle} placeholder="Serum / Moisturizer" />
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 10 }}>
+            {ALL_PRICE_COLS.map(col => (
+              <div key={col.key}>
+                <label style={labelStyle}>{col.label}</label>
+                <input
+                  type="number" min={0}
+                  value={form[col.key] ?? ''}
+                  onChange={e => setForm(p => ({ ...p, [col.key]: e.target.value === '' ? null : Number(e.target.value) }))}
+                  style={{ ...inputStyle, fontFamily: "'JetBrains Mono', monospace" }}
+                  placeholder="0"
+                />
+              </div>
+            ))}
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <button type="button" onClick={() => setEditingId(null)} style={ghostBtnStyle}>Batal</button>
+            <button type="submit" disabled={saving} style={primaryBtnStyle}>
+              {saving ? 'Menyimpan...' : 'Simpan Produk'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      <div style={{ ...cardStyle, padding: 0, overflowX: 'auto' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+          <thead>
+            <tr style={{ background: 'var(--color-bg)', borderBottom: '1px solid var(--color-border)', textAlign: 'left' }}>
+              <th style={{ padding: '10px 14px', fontSize: 10, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase' }}>Produk &amp; SKU</th>
+              {ALL_PRICE_COLS.map(c => (
+                <th key={c.key} style={{
+                  padding: '10px 10px', fontSize: 10, fontWeight: 700, textAlign: 'right', textTransform: 'uppercase',
+                  color: c.key === 'end_user_price' ? 'var(--color-primary)' : 'var(--color-text-secondary)',
+                }}>{c.short}</th>
+              ))}
+              <th style={{ padding: '10px 14px', fontSize: 10, fontWeight: 700, color: 'var(--color-text-secondary)', textAlign: 'right', textTransform: 'uppercase' }}>Aksi</th>
+            </tr>
+          </thead>
+          <tbody>
+            {loading ? (
+              <tr><td colSpan={9} style={{ padding: 24, textAlign: 'center', color: 'var(--color-text-muted)' }}>Memuat...</td></tr>
+            ) : products.length === 0 ? (
+              <tr><td colSpan={9} style={{ padding: 24, textAlign: 'center', color: 'var(--color-text-muted)' }}>Belum ada produk untuk brand ini.</td></tr>
+            ) : products.map(p => (
+              <tr key={p.id} style={{ borderBottom: '1px solid var(--color-border)' }}>
+                <td style={{ padding: '10px 14px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <div style={{
+                      width: 40, height: 40, borderRadius: 8, flexShrink: 0, overflow: 'hidden',
+                      background: 'var(--color-bg)', border: '1px solid var(--color-border)',
+                      display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 3,
+                    }}>
+                      {p.image_path ? (
+                        <img src={p.image_path} alt="" loading="lazy" style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
+                      ) : (
+                        <span style={{ color: 'var(--color-accent)' }}>{kindToIcon(classifyProduct(p.name), 18)}</span>
+                      )}
+                    </div>
+                    <div>
+                      <div style={{ fontWeight: 600, color: 'var(--color-text-primary)' }}>{p.name}</div>
+                      <div style={{ fontSize: 10, fontFamily: "'JetBrains Mono', monospace", color: palette.accent }}>
+                        {[p.sku, p.category].filter(Boolean).join(' · ') || 'Belum ada SKU/kategori'}
+                      </div>
+                    </div>
+                  </div>
+                </td>
+                {ALL_PRICE_COLS.map(c => (
+                  <td key={c.key} style={{
+                    padding: '10px 10px', textAlign: 'right', fontFamily: "'JetBrains Mono', monospace", fontSize: 11,
+                    fontWeight: c.key === 'end_user_price' ? 700 : 400,
+                    color: p[c.key] == null ? 'var(--color-text-muted)' : c.key === 'end_user_price' ? 'var(--color-primary)' : 'var(--color-text-primary)',
+                  }}>
+                    {p[c.key] != null ? p[c.key]!.toLocaleString('id-ID') : '—'}
+                  </td>
+                ))}
+                <td style={{ padding: '10px 14px', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                  <button type="button" onClick={() => openEdit(p)} style={{ border: 'none', background: 'transparent', color: 'var(--color-primary)', fontWeight: 600, fontSize: 11, cursor: 'pointer', marginRight: 10 }}>
+                    Edit
+                  </button>
+                  <button type="button" onClick={() => handleDelete(p)} style={{ border: 'none', background: 'transparent', color: 'var(--color-danger-text)', fontWeight: 600, fontSize: 11, cursor: 'pointer' }}>
+                    Hapus
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}
+
+/* ============================================================================
+ * TAB 3: KATALOG BUNDLE (Pricing Level End User + L1-L5 + Kolase Otomatis)
+ * ========================================================================== */
+
+function BundleCatalogTab({
+  brand, products, bundles, loading, palette, onChanged, onError,
+}: {
+  brand: string
+  products: Product[]
+  bundles: Bundle[]
+  loading: boolean
+  palette: { accent: string, subtle: string }
+  onChanged: () => void
+  onError: (msg: string) => void
+}) {
+  const [editingId, setEditingId] = useState<number | 'new' | null>(null)
+  const [form, setForm] = useState<BundleInput>({
+    name: '', sku: null, category: null, image_path: null, ...EMPTY_TIER_PRICES, items: [],
+  })
+  const [pickProductId, setPickProductId] = useState('')
+  const [pickQty, setPickQty] = useState('1')
+  const [saving, setSaving] = useState(false)
+  const [uploadingImg, setUploadingImg] = useState(false)
+  const imgInput = useRef<HTMLInputElement>(null)
+
+  function openNew() {
+    setEditingId('new')
+    setForm({ name: '', sku: null, category: null, image_path: null, ...EMPTY_TIER_PRICES, items: [] })
+    setPickProductId('')
+    setPickQty('1')
+  }
+
+  function openEdit(b: Bundle) {
+    setEditingId(b.id)
+    setForm({
+      name: b.name, sku: b.sku, category: b.category, image_path: b.image_path,
+      display_price: b.display_price,
+      end_user_price: b.end_user_price ?? b.total_price,
+      level_1: b.level_1, level_2: b.level_2, level_3: b.level_3, level_4: b.level_4, level_5: b.level_5,
+      items: b.items.map(i => ({ productId: i.product_id, qty: i.qty })),
+    })
+  }
+
+  function addItemToBundle() {
+    const pid = Number(pickProductId)
+    const qty = Math.max(1, Number(pickQty) || 1)
+    if (!pid) return
+    setForm(prev => {
+      const existing = prev.items.find(i => i.productId === pid)
+      if (existing) {
+        return { ...prev, items: prev.items.map(i => i.productId === pid ? { ...i, qty: i.qty + qty } : i) }
+      }
+      return { ...prev, items: [...prev.items, { productId: pid, qty }] }
+    })
+    setPickProductId('')
+    setPickQty('1')
+  }
+
+  async function handleImagePick(file: File) {
+    setUploadingImg(true)
+    try {
+      const res = await uploadPosImage(brand, file, form.sku || form.name || 'bundle')
+      setForm(prev => ({ ...prev, image_path: res.image_path }))
+    } catch (e) {
+      onError(`Gagal unggah gambar bundle: ${errorText(e)}`)
+    } finally {
+      setUploadingImg(false)
+    }
+  }
+
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault()
+    if (!form.name.trim() || form.items.length === 0) {
+      onError('Nama bundle dan minimal 1 produk penyusun wajib diisi.')
+      return
+    }
+    setSaving(true)
+    try {
+      if (editingId === 'new') {
+        await addBundle(brand, form)
+      } else if (typeof editingId === 'number') {
+        await updateBundle(editingId, form)
+      }
+      setEditingId(null)
+      onChanged()
+    } catch (err) {
+      onError(`Gagal menyimpan bundle: ${errorText(err)}`)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function handleDelete(b: Bundle) {
+    if (!window.confirm(`Nonaktifkan bundle "${b.name}" dari katalog POS?`)) return
+    try {
+      await deactivateBundle(b.id)
+      onChanged()
+    } catch (err) {
+      onError(`Gagal menghapus bundle: ${errorText(err)}`)
+    }
+  }
+
+  const productById = useMemo(() => new Map(products.map(p => [p.id, p])), [products])
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+        <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
+          Bundle memiliki 7 tingkat harga lengkap (Display, End User, Level 1–5) &amp; foto kolase otomatis dari SKU penyusun.
+        </div>
+        <button type="button" onClick={openNew} style={primaryBtnStyle}>
+          <Plus size={15} /> Tambah Bundle
+        </button>
+      </div>
+
+      {editingId !== null && (
+        <form onSubmit={handleSave} style={{ ...cardStyle, padding: 18, display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <strong style={{ fontSize: 14, color: 'var(--color-text-primary)' }}>
+              {editingId === 'new' ? 'Tambah Paket Bundle Baru' : 'Edit Paket Bundle'}
+            </strong>
+            <button type="button" onClick={() => setEditingId(null)} style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--color-text-secondary)' }}>
+              <X size={16} />
+            </button>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 150px 180px auto', gap: 10, alignItems: 'end' }}>
+            <div>
+              <label style={labelStyle}>Nama Bundle *</label>
+              <input required value={form.name} onChange={e => setForm(p => ({ ...p, name: e.target.value }))} style={inputStyle} placeholder="CUANTIK Kilau Pagi" />
+            </div>
+            <div>
+              <label style={labelStyle}>SKU Bundle</label>
+              <input value={form.sku ?? ''} onChange={e => setForm(p => ({ ...p, sku: e.target.value || null }))} style={{ ...inputStyle, fontFamily: "'JetBrains Mono', monospace" }} placeholder="BND-RC-1" />
+            </div>
+            <div>
+              <label style={labelStyle}>Campaign / Kategori</label>
+              <input value={form.category ?? ''} onChange={e => setForm(p => ({ ...p, category: e.target.value || null }))} style={inputStyle} placeholder="Reglow Cuantik" />
+            </div>
+            <div>
+              <button type="button" onClick={() => imgInput.current?.click()} disabled={uploadingImg} style={ghostBtnStyle}>
+                <ImageIcon size={14} /> {form.image_path ? 'Ganti Poster' : 'Poster Custom (Opsional)'}
+              </button>
+              <input ref={imgInput} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={e => {
+                const f = e.target.files?.[0]
+                e.target.value = ''
+                if (f) handleImagePick(f)
+              }} />
+            </div>
+          </div>
+
+          {/* 7 Pricing Levels */}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 10 }}>
+            {ALL_PRICE_COLS.map(col => (
+              <div key={col.key}>
+                <label style={labelStyle}>{col.label}</label>
+                <input
+                  type="number" min={0}
+                  value={form[col.key] ?? ''}
+                  onChange={e => setForm(p => ({ ...p, [col.key]: e.target.value === '' ? null : Number(e.target.value) }))}
+                  style={{ ...inputStyle, fontFamily: "'JetBrains Mono', monospace" }}
+                  placeholder="0"
+                />
+              </div>
+            ))}
+          </div>
+
+          {/* Bundle Items Builder */}
+          <div style={{ borderTop: '1px solid var(--color-border)', paddingTop: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <label style={labelStyle}>Produk Penyusun Bundle *</label>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <div style={{ flex: 1 }}>
+                <Select
+                  value={pickProductId}
+                  onChange={setPickProductId}
+                  placeholder="Pilih produk untuk ditambahkan..."
+                  searchable
+                >
+                  <option value="">Pilih produk untuk ditambahkan...</option>
+                  {products.map(p => (
+                    <option key={p.id} value={String(p.id)}>
+                      {p.name}{p.sku ? ` (${p.sku})` : ''}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              <input type="number" min={1} value={pickQty} onChange={e => setPickQty(e.target.value)} style={{ ...inputStyle, width: 70 }} />
+              <button type="button" onClick={addItemToBundle} style={ghostBtnStyle}>+ Tambah</button>
+            </div>
+            {form.items.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {form.items.map(it => {
+                  const prod = productById.get(it.productId)
+                  return (
+                    <span key={it.productId} style={{
+                      display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 10px', borderRadius: 99,
+                      background: 'var(--color-surface-alt)', border: '1px solid var(--color-border)', fontSize: 12,
+                    }}>
+                      <span>{it.qty}× {prod?.name ?? `#${it.productId}`}</span>
+                      <button
+                        type="button"
+                        onClick={() => setForm(prev => ({ ...prev, items: prev.items.filter(x => x.productId !== it.productId) }))}
+                        style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--color-danger-text)', padding: 0, display: 'flex' }}
+                      >
+                        <X size={13} />
+                      </button>
+                    </span>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+            <button type="button" onClick={() => setEditingId(null)} style={ghostBtnStyle}>Batal</button>
+            <button type="submit" disabled={saving} style={primaryBtnStyle}>
+              {saving ? 'Menyimpan...' : 'Simpan Bundle'}
+            </button>
+          </div>
+        </form>
+      )}
+
+      {/* Bundle Pricing Table */}
+      <div style={{ ...cardStyle, padding: 0, overflowX: 'auto' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+          <thead>
+            <tr style={{ background: 'var(--color-bg)', borderBottom: '1px solid var(--color-border)', textAlign: 'left' }}>
+              <th style={{ padding: '10px 14px', fontSize: 10, fontWeight: 700, color: 'var(--color-text-secondary)', textTransform: 'uppercase' }}>Bundle &amp; Campaign</th>
+              {ALL_PRICE_COLS.map(c => (
+                <th key={c.key} style={{
+                  padding: '10px 10px', fontSize: 10, fontWeight: 700, textAlign: 'right', textTransform: 'uppercase',
+                  color: c.key === 'end_user_price' ? 'var(--color-primary)' : 'var(--color-text-secondary)',
+                }}>{c.short}</th>
+              ))}
+              <th style={{ padding: '10px 14px', fontSize: 10, fontWeight: 700, color: 'var(--color-text-secondary)', textAlign: 'right', textTransform: 'uppercase' }}>Aksi</th>
+            </tr>
+          </thead>
+          <tbody>
+            {loading ? (
+              <tr><td colSpan={9} style={{ padding: 24, textAlign: 'center', color: 'var(--color-text-muted)' }}>Memuat...</td></tr>
+            ) : bundles.length === 0 ? (
+              <tr><td colSpan={9} style={{ padding: 24, textAlign: 'center', color: 'var(--color-text-muted)' }}>Belum ada bundle untuk brand ini.</td></tr>
+            ) : bundles.map(b => {
+              const collageImgs = b.items.map(i => i.product_image_path ?? '').filter(Boolean)
+              const displayRef = b.display_price ?? sumBundleOriginalPrice(b.items)
+              return (
+                <tr key={b.id} style={{ borderBottom: '1px solid var(--color-border)' }}>
+                  <td style={{ padding: '10px 14px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                      <div style={{ width: 64, flexShrink: 0 }}>
+                        <BundleCollage
+                          images={collageImgs}
+                          customImage={b.image_path}
+                          kinds={classifyBundleItems(b.items.map(i => i.product_name))}
+                          height={40}
+                          accentSubtle={palette.subtle}
+                        />
+                      </div>
+                      <div>
+                        <div style={{ fontWeight: 600, color: 'var(--color-text-primary)' }}>{b.name}</div>
+                        <div style={{ fontSize: 10, fontFamily: "'JetBrains Mono', monospace", color: palette.accent }}>
+                          {[b.sku, b.category, `${b.items.length} SKU`].filter(Boolean).join(' · ')}
+                        </div>
+                      </div>
+                    </div>
+                  </td>
+                  {ALL_PRICE_COLS.map(c => {
+                    const val = c.key === 'display_price'
+                      ? (b.display_price ?? (displayRef > 0 ? displayRef : null))
+                      : c.key === 'end_user_price'
+                        ? (b.end_user_price ?? b.total_price)
+                        : b[c.key]
+                    return (
+                      <td key={c.key} style={{
+                        padding: '10px 10px', textAlign: 'right', fontFamily: "'JetBrains Mono', monospace", fontSize: 11,
+                        fontWeight: c.key === 'end_user_price' ? 700 : 400,
+                        color: val == null ? 'var(--color-text-muted)' : c.key === 'end_user_price' ? 'var(--color-primary)' : 'var(--color-text-primary)',
+                      }}>
+                        {val != null ? val.toLocaleString('id-ID') : '—'}
+                      </td>
+                    )
+                  })}
+                  <td style={{ padding: '10px 14px', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                    <button type="button" onClick={() => openEdit(b)} style={{ border: 'none', background: 'transparent', color: 'var(--color-primary)', fontWeight: 600, fontSize: 11, cursor: 'pointer', marginRight: 10 }}>
+                      Edit
+                    </button>
+                    <button type="button" onClick={() => handleDelete(b)} style={{ border: 'none', background: 'transparent', color: 'var(--color-danger-text)', fontWeight: 600, fontSize: 11, cursor: 'pointer' }}>
+                      Hapus
+                    </button>
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
     </div>
   )
 }

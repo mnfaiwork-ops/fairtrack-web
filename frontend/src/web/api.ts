@@ -33,9 +33,29 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   return data as T
 }
 
+async function requestForm<T>(path: string, form: FormData): Promise<T> {
+  const headers: Record<string, string> = { Accept: 'application/json' }
+  const token = xsrfToken()
+  if (token) headers['X-XSRF-TOKEN'] = token
+
+  const res = await fetch(`/api${path}`, {
+    method: 'POST',
+    headers,
+    credentials: 'same-origin',
+    body: form,
+  })
+  const data = res.status === 204 ? null : await res.json().catch(() => null)
+  if (!res.ok) {
+    const message = (data && (data.error || data.message)) || `HTTP ${res.status}`
+    throw new ApiError(res.status, message, data)
+  }
+  return data as T
+}
+
 export const api = {
   get: <T>(path: string) => request<T>('GET', path),
   post: <T>(path: string, body?: unknown) => request<T>('POST', path, body ?? {}),
+  postForm: <T>(path: string, form: FormData) => requestForm<T>(path, form),
   put: <T>(path: string, body?: unknown) => request<T>('PUT', path, body ?? {}),
   delete: <T>(path: string) => request<T>('DELETE', path),
 }
