@@ -31,6 +31,13 @@ class NotificationController extends Controller
         39 => 'CP5',
     ];
 
+    private const PENGAJUAN_CAT_LABELS = [
+        'diskon_ongkir' => 'Diskon Ongkir',
+        'diskon_produk' => 'Diskon Produk',
+        'gratis_ongkir' => 'Gratis Ongkir',
+        'gratis_produk' => 'Gratis Produk',
+    ];
+
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
@@ -184,6 +191,40 @@ class NotificationController extends Controller
             }
         }
 
+        // 4. Notifikasi hasil approval pengajuan milik CS (7 hari terakhir)
+        $reviewed = DB::select(
+            "SELECT id, category, amount, customer_name, status, reviewed_by_name, review_note,
+                    to_char(reviewed_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI') AS reviewed_wib
+             FROM pengajuans
+             WHERE cs_user_id = ?
+               AND status IN ('approved', 'rejected')
+               AND reviewed_at >= ?
+             ORDER BY reviewed_at DESC
+             LIMIT 10",
+            [$user->id, $now->copy()->subDays(7)]
+        );
+        foreach ($reviewed as $p) {
+            $catLabel = self::PENGAJUAN_CAT_LABELS[$p->category] ?? ucfirst(str_replace('_', ' ', (string) $p->category));
+            $amtFmt = 'Rp '.number_format((int) $p->amount, 0, ',', '.');
+            $reviewer = $p->reviewed_by_name ?: 'Lead';
+            $notePart = trim((string) ($p->review_note ?? '')) !== '' ? ' · Catatan: '.trim((string) $p->review_note) : '';
+            $approved = $p->status === 'approved';
+            $items[] = [
+                'key' => "pengajuan:{$p->id}:{$p->status}",
+                'kind' => $approved ? 'pengajuan_approved' : 'pengajuan_rejected',
+                'severity' => $approved ? 'success' : 'warning',
+                'sound' => $approved ? 'reward' : 'reminder',
+                'badge' => $approved ? 'PENGAJUAN DISETUJUI' : 'PENGAJUAN DITOLAK',
+                'title' => $approved
+                    ? "Pengajuan {$catLabel} ({$amtFmt}) disetujui!"
+                    : "Pengajuan {$catLabel} ({$amtFmt}) ditolak",
+                'body' => "Pelanggan {$p->customer_name} · ".($approved ? 'Disetujui' : 'Ditolak')." oleh {$reviewer}{$notePart}",
+                'action_label' => 'Lihat Pengajuan',
+                'action_path' => '/pengajuan',
+                'timestamp' => $p->reviewed_wib ?: $now->format('Y-m-d H:i'),
+            ];
+        }
+
         return $items;
     }
 
@@ -304,6 +345,32 @@ class NotificationController extends Controller
                     'timestamp' => $now->format('Y-m-d H:i'),
                 ];
             }
+        }
+
+        // 3. Pengajuan CS yang menunggu approval Lead
+        $pending = DB::table('pengajuans')
+            ->where('status', 'pending')
+            ->when($brand, fn ($q) => $q->where('brand', $brand))
+            ->orderByDesc('id')
+            ->get(['id', 'cs_name', 'customer_name', 'category', 'amount', 'created_at']);
+
+        if ($pending->isNotEmpty()) {
+            $count = $pending->count();
+            $totalAmt = 'Rp '.number_format((int) $pending->sum('amount'), 0, ',', '.');
+            $latest = $pending->first();
+            $latestCat = self::PENGAJUAN_CAT_LABELS[$latest->category] ?? $latest->category;
+            $items[] = [
+                'key' => 'pengajuan_pending:'.($brand ?? 'all').":{$latest->id}:{$count}",
+                'kind' => 'pengajuan_pending',
+                'severity' => 'warning',
+                'sound' => 'reminder',
+                'badge' => 'APPROVAL PENGAJUAN',
+                'title' => "{$count} pengajuan CS menunggu approval",
+                'body' => "Total {$totalAmt} · Terbaru dari {$latest->cs_name} ({$latestCat} untuk {$latest->customer_name}).",
+                'action_label' => 'Tinjau Pengajuan',
+                'action_path' => '/pengajuan',
+                'timestamp' => $now->format('Y-m-d H:i'),
+            ];
         }
 
         return $items;

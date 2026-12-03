@@ -59,7 +59,7 @@ function scheduleTone(
  * Memutar nada notifikasi sintetik ringan via Web Audio API (tanpa aset file audio).
  * - urgent: Double Alert Ping tegas (880Hz -> 1175Hz) untuk paket bermasalah / KPI turun.
  * - reminder: Soft Bell Chime lembut (523Hz -> 659Hz) untuk reminder CP jam 14.00 WIB.
- * - reward: Victory Sparkle naik (C5 -> E5 -> G5 -> C6) untuk achievement/target tercapai.
+ * - reward: Melodi Victory Chime harmonis (~1,4 detik) untuk approval / reward notifikasi.
  */
 export function playNotificationSound(kind: NotificationSoundKind, force = false): void {
   if (!force && !isNotificationSoundEnabled()) return
@@ -74,10 +74,48 @@ export function playNotificationSound(kind: NotificationSoundKind, force = false
       scheduleTone(ctx, 523.25, 0, 0.22, 'sine', 0.14)
       scheduleTone(ctx, 659.25, 0.18, 0.3, 'sine', 0.14)
     } else {
-      scheduleTone(ctx, 523.25, 0, 0.12, 'sine', 0.14)
-      scheduleTone(ctx, 659.25, 0.1, 0.12, 'sine', 0.14)
-      scheduleTone(ctx, 783.99, 0.2, 0.14, 'sine', 0.16)
-      scheduleTone(ctx, 1046.5, 0.3, 0.28, 'sine', 0.18)
+      // Reward chime: arpeggio naik hangat + chord penutup berkilau (~1.4s)
+      scheduleTone(ctx, 523.25, 0.00, 0.22, 'triangle', 0.14) // C5
+      scheduleTone(ctx, 659.25, 0.12, 0.22, 'triangle', 0.14) // E5
+      scheduleTone(ctx, 783.99, 0.24, 0.26, 'triangle', 0.16) // G5
+      scheduleTone(ctx, 1046.50, 0.38, 0.85, 'triangle', 0.18) // C6
+      scheduleTone(ctx, 1318.51, 0.42, 0.85, 'sine', 0.11) // E6 harmony
+      scheduleTone(ctx, 523.25, 0.38, 0.90, 'sine', 0.08) // C5 warm pad
+      scheduleTone(ctx, 1567.98, 0.52, 0.75, 'sine', 0.07) // G6 sparkle
     }
+  } catch { /* ignore autoplay restriction */ }
+}
+
+/**
+ * Fanfare kemenangan panjang (~2,6 detik) khusus saat layar/kartu Awards (AchievementCelebration) terbuka.
+ * Menggunakan melodi arpeggio + bridge naik + chord penutup megah dengan shimmer oktaf.
+ */
+export function playAwardFanfare(force = false): void {
+  if (!force && !isNotificationSoundEnabled()) return
+  const ctx = getAudioContext()
+  if (!ctx) return
+
+  try {
+    // Frasa 1: fanfare pembuka C5 -> E5 -> G5 -> C6
+    scheduleTone(ctx, 523.25, 0.00, 0.22, 'triangle', 0.16) // C5
+    scheduleTone(ctx, 659.25, 0.14, 0.22, 'triangle', 0.16) // E5
+    scheduleTone(ctx, 783.99, 0.28, 0.26, 'triangle', 0.17) // G5
+    scheduleTone(ctx, 1046.50, 0.44, 0.36, 'triangle', 0.19) // C6
+    scheduleTone(ctx, 523.25, 0.44, 0.36, 'sine', 0.09) // C5 pad
+
+    // Frasa 2: bridge naik G5 -> A5 -> B5
+    scheduleTone(ctx, 783.99, 0.78, 0.20, 'triangle', 0.15) // G5
+    scheduleTone(ctx, 880.00, 0.94, 0.20, 'triangle', 0.16) // A5
+    scheduleTone(ctx, 987.77, 1.10, 0.22, 'triangle', 0.17) // B5
+
+    // Frasa 3: klimaks chord C Mayor megah + shimmer panjang (~1.35s sustain)
+    scheduleTone(ctx, 261.63, 1.26, 1.30, 'sine', 0.10) // C4 bass warm
+    scheduleTone(ctx, 523.25, 1.26, 1.30, 'sine', 0.11) // C5 root
+    scheduleTone(ctx, 659.25, 1.28, 1.25, 'sine', 0.10) // E5 third
+    scheduleTone(ctx, 783.99, 1.30, 1.25, 'sine', 0.10) // G5 fifth
+    scheduleTone(ctx, 1046.50, 1.26, 1.30, 'triangle', 0.20) // C6 melody peak
+    scheduleTone(ctx, 1318.51, 1.36, 1.15, 'sine', 0.11) // E6 upper harmony
+    scheduleTone(ctx, 1567.98, 1.46, 1.05, 'sine', 0.08) // G6 sparkle
+    scheduleTone(ctx, 2093.00, 1.56, 0.90, 'sine', 0.05) // C7 bell shimmer
   } catch { /* ignore autoplay restriction */ }
 }

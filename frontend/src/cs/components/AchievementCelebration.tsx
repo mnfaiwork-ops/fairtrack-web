@@ -3,6 +3,7 @@ import { useLocation } from 'react-router-dom'
 import AchievementMedal from './AchievementMedal'
 import { checkAchievements, dismissCelebration, getAchievementState, subscribeAchievements } from '../lib/achievements'
 import type { BadgeMeta } from '../lib/achievementMessages'
+import { playAwardFanfare } from '../../lib/notificationSound'
 
 const POLL_MS = 4000
 const CONFETTI_MS = 7000
@@ -145,6 +146,7 @@ export default function AchievementCelebration() {
   useEffect(() => {
     if (!celebration) return
     buttonRef.current?.focus()
+    playAwardFanfare()
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') dismissCelebration() }
     window.addEventListener('keydown', onKey)
     const stop = canvasRef.current && !prefersReducedMotion() ? runConfetti(canvasRef.current, celebration.meta) : () => {}

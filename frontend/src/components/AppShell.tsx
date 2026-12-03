@@ -4,9 +4,9 @@ import {
   BarChart2, Upload, Users, ShieldAlert, PieChart, TrendingUp, MessageSquareMore, MessagesSquare,
   FileText, Settings, Sun, Moon, LogOut, Send, Contact, Search, PanelLeftClose, PanelLeftOpen,
   UserCog, CalendarCheck, AlertTriangle, Gauge, Repeat2, Filter, Map, Gem, Activity, LineChart, Package,
-  GitCompareArrows, ListChecks, FileCheck2, ChevronDown,
+  GitCompareArrows, ListChecks, FileCheck2, ChevronDown, UserX,
 } from 'lucide-react'
-import { clearSession, getConfig, getCurrentUser } from '../lib/db'
+import { clearSession, getConfig, getCurrentUser, subscribeCurrentUser } from '../lib/db'
 import { api, qs } from '../web/api'
 import { subscribeActiveBrand, getActiveBrand, setActiveBrand, type Brand } from '../lib/brandStore'
 import CommandPalette, { type PaletteItem } from './CommandPalette'
@@ -16,6 +16,7 @@ import ImportData from '../pages/ImportData'
 import MonitorCS from '../pages/MonitorCS'
 import DeteksiDuplikasi from '../pages/DeteksiDuplikasi'
 import ReturnAlert from '../pages/ReturnAlert'
+import DeadCustomer from '../pages/DeadCustomer'
 import Pelanggan from '../pages/Pelanggan'
 import GeoLocation from '../pages/GeoLocation'
 import BlastListBuilder from '../pages/BlastListBuilder'
@@ -39,6 +40,7 @@ import Pengaturan from '../pages/Pengaturan'
 import Unassigned from '../pages/Unassigned'
 import { FairTrackLogo } from './FairTrackLogo'
 import NotificationCenter from './NotificationCenter'
+import ProfileSettingsModal from './ProfileSettingsModal'
 import UpdateBanner from './UpdateBanner'
 import { subscribeBtydStatus, getBtydStatus } from '../lib/btyd/btydEngine'
 import { LeadBottomNav, LeadMobileMenu, MOBILE_MENU_PATH, MOBILE_TAB_PATHS } from './LeadMobileNav'
@@ -76,6 +78,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/monitor-cs': 'Monitor CS',
   '/deteksi-duplikasi': 'Deteksi Duplikasi',
   '/return-alert': 'Return Alert',
+  '/dead-customer': 'Dead Customer',
   '/pelanggan': 'Pelanggan',
   '/geo-location': 'Geo Location',
   '/blast-list-builder': 'Blast List Builder',
@@ -107,7 +110,10 @@ export default function AppShell({ onLogout, onSwitchWorkspace }: { onLogout: ()
   const [duplicateCount, setDuplicateCount] = useState(0)
   const [unassignedCount, setUnassignedCount] = useState(0)
   const [returnAlertCount, setReturnAlertCount] = useState(0)
+  const [deadCustomerCount, setDeadCustomerCount] = useState(0)
   const [pendingPengajuanCount, setPendingPengajuanCount] = useState(0)
+  const [profileOpen, setProfileOpen] = useState(false)
+  const currentUser = useSyncExternalStore(subscribeCurrentUser, getCurrentUser)
   const location = useLocation()
   const navigate = useNavigate()
   const activeBrand = useSyncExternalStore(subscribeActiveBrand, getActiveBrand)
@@ -120,13 +126,14 @@ export default function AppShell({ onLogout, onSwitchWorkspace }: { onLogout: ()
       setDisplayName(session ?? 'Lead')
       // Web: tiga badge dihitung server dengan query yang sama (getActiveCount,
       // getReturnAlertCount, customer tanpa brand).
-      const counts = await api.get<{ duplicates: number, return_alerts: number, unassigned: number, pending_pengajuan?: number }>(
+      const counts = await api.get<{ duplicates: number, return_alerts: number, unassigned: number, pending_pengajuan?: number, dead_customers?: number }>(
         `/lead/shell-counts${qs({ brand: activeBrand })}`
       )
       setDuplicateCount(counts.duplicates)
       setReturnAlertCount(counts.return_alerts)
       setUnassignedCount(counts.unassigned)
       setPendingPengajuanCount(counts.pending_pengajuan ?? 0)
+      setDeadCustomerCount(counts.dead_customers ?? 0)
     })()
   }, [location.pathname, activeBrand])
 
@@ -157,6 +164,7 @@ export default function AppShell({ onLogout, onSwitchWorkspace }: { onLogout: ()
       { to: '/monitor-cs', label: 'Monitor CS', icon: Users },
       { to: '/follow-up-bulanan', label: 'Follow Up Bulanan', icon: CalendarCheck },
       { to: '/return-alert', label: 'Return Alert', icon: AlertTriangle, badge: returnAlertCount },
+      { to: '/dead-customer', label: 'Dead Customer', icon: UserX, badge: deadCustomerCount },
       { to: '/pengajuan', label: 'Pengajuan', icon: FileCheck2, badge: pendingPengajuanCount },
       { to: '/buying-pattern', label: 'Buying Pattern', icon: Repeat2 },
       { to: '/konversi-repeat', label: 'Konversi Repeat', icon: Filter },
@@ -239,6 +247,7 @@ export default function AppShell({ onLogout, onSwitchWorkspace }: { onLogout: ()
       <Route path="/follow-up-bulanan" element={<FollowUpBulanan />} />
       <Route path="/deteksi-duplikasi" element={<DeteksiDuplikasi />} />
       <Route path="/return-alert" element={<ReturnAlert />} />
+      <Route path="/dead-customer" element={<DeadCustomer />} />
       <Route path="/buying-pattern" element={<BuyingPattern />} />
       <Route path="/konversi-repeat" element={<KonversiRepeat />} />
       <Route path="/cltv" element={<Cltv />} />
@@ -350,13 +359,23 @@ export default function AppShell({ onLogout, onSwitchWorkspace }: { onLogout: ()
             {dark ? <Sun size={16} /> : <Moon size={16} />}
           </button>
           <div aria-hidden="true" style={{ width: 1, height: 20, background: 'var(--color-border)', flexShrink: 0 }} />
-          <span title={displayName} style={{
-            height: 34, display: 'flex', alignItems: 'center', gap: 8, padding: '0 12px 0 4px', maxWidth: 200,
-            borderRadius: 999, background: 'var(--color-bg)', border: '1px solid var(--color-border)',
-          }}>
-            <span aria-hidden="true" style={{ width: 26, height: 26, borderRadius: '50%', background: 'var(--color-primary-subtle)', color: 'var(--color-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, flexShrink: 0 }}>{initials}</span>
+          <button
+            type="button"
+            onClick={() => setProfileOpen(true)}
+            title={`${displayName} — Pengaturan Profil & Password`}
+            style={{
+              height: 34, display: 'flex', alignItems: 'center', gap: 8, padding: '0 12px 0 4px', maxWidth: 200,
+              borderRadius: 999, background: 'var(--color-bg)', border: '1px solid var(--color-border)',
+              cursor: 'pointer', fontFamily: 'inherit',
+            }}
+          >
+            <span aria-hidden="true" style={{ width: 26, height: 26, borderRadius: '50%', overflow: 'hidden', background: 'var(--color-primary-subtle)', color: 'var(--color-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, flexShrink: 0 }}>
+              {currentUser?.avatar_path ? (
+                <img src={currentUser.avatar_path} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+              ) : initials}
+            </span>
             <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{displayName}</span>
-          </span>
+          </button>
           <button type="button" className="ft-ghost-btn" onClick={handleLogout} aria-label="Keluar" title="Keluar"><LogOut size={16} /></button>
         </div>
       </header>
@@ -453,6 +472,7 @@ export default function AppShell({ onLogout, onSwitchWorkspace }: { onLogout: ()
       </div>
 
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} items={paletteItems} />
+      {profileOpen && <ProfileSettingsModal onClose={() => setProfileOpen(false)} />}
     </div>
   )
 }

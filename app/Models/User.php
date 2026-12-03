@@ -20,7 +20,7 @@ class User extends Authenticatable
     protected $authPasswordName = 'password_hash';
 
     protected $fillable = [
-        'username', 'password_hash', 'display_name', 'role', 'brand_scope', 'is_active',
+        'username', 'password_hash', 'display_name', 'avatar_path', 'role', 'brand_scope', 'is_active',
         'must_change_password',
     ];
 
@@ -100,6 +100,7 @@ class User extends Authenticatable
             'id' => $this->id,
             'username' => $this->username,
             'display_name' => $this->display_name,
+            'avatar_path' => $this->avatar_path,
             'role' => $this->role,
             'brand_scope' => $this->brand_scope,
             'is_active' => $this->is_active,

@@ -2,9 +2,9 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { AlertTriangle, CheckCircle2, Trophy } from 'lucide-react'
 import {
   getTopPerforming, getFastMoving, getSlowMoving, getProductBySegment, getProductByCs,
-  getProductRepeatHealth, HEALTHY_REPEAT_THRESHOLD,
+  getProductRepeatHealth, getRepeatProbability, HEALTHY_REPEAT_THRESHOLD,
   type ProductRow, type FastMovingRow, type SlowMovingRow, type ProductSegmentMatrix,
-  type ProductRepeatHealthRow, type ProductFilters, type TeamScope, type OrderStatusScope,
+  type ProductRepeatHealthRow, type RepeatProbabilityRow, type ProductFilters, type TeamScope, type OrderStatusScope,
 } from '../lib/analisisProdukQueries'
 import { cutoffMonthWindow, cutoffWindowLabel, type CutoffWindow } from '../lib/monthRange'
 import { getDB } from '../lib/db'
@@ -30,7 +30,7 @@ function rupiah(n: number): string {
   return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n)
 }
 
-const TABS = ['Top Performing', 'Fast Moving', 'Slow Moving', 'Repeat Health', 'Per Segmen', 'Per CS'] as const
+const TABS = ['Peluang Repeat', 'Top Performing', 'Fast Moving', 'Slow Moving', 'Repeat Health', 'Per Segmen', 'Per CS'] as const
 
 const TEAM_OPTIONS: { value: TeamScope, label: string }[] = [
   { value: 'retention', label: 'Tim Retention' },
@@ -55,11 +55,11 @@ function resolvePeriod(periodDays: string): { filter: Pick<ProductFilters, 'peri
 }
 
 export default function AnalisaProduk() {
-  const [tab, setTab] = useState<typeof TABS[number]>('Top Performing')
+  const [tab, setTab] = useState<typeof TABS[number]>('Peluang Repeat')
   const brand = useSyncExternalStore(subscribeActiveBrand, getActiveBrand)
   const [cs, setCs] = useState('')
   const [csOptions, setCsOptions] = useState<string[]>([])
-  const [periodDays, setPeriodDays] = useState('30')
+  const [periodDays, setPeriodDays] = useState('180')
   const [team, setTeam] = useState<TeamScope>('retention')
   const [status, setStatus] = useState<OrderStatusScope>('valid')
   const [threshold, setThreshold] = useState(30)
@@ -67,6 +67,7 @@ export default function AnalisaProduk() {
   const [healthFilter, setHealthFilter] = useState<'all' | 'healthy' | 'unhealthy'>('all')
   const [healthSort, setHealthSort] = useState<'repeat_rate' | 'unique_buyers'>('repeat_rate')
 
+  const [repeatRows, setRepeatRows] = useState<RepeatProbabilityRow[]>([])
   const [topPerforming, setTopPerforming] = useState<ProductRow[]>([])
   const [fastMoving, setFastMoving] = useState<FastMovingRow[]>([])
   const [slowMoving, setSlowMoving] = useState<SlowMovingRow[]>([])
@@ -94,7 +95,8 @@ export default function AnalisaProduk() {
     setLoading(true)
     ;(async () => {
       const f: ProductFilters = { brand: brand || undefined, team, status, cs: cs || undefined, ...periodFilter }
-      if (tab === 'Top Performing') setTopPerforming(await getTopPerforming(f))
+      if (tab === 'Peluang Repeat') setRepeatRows(await getRepeatProbability(f))
+      else if (tab === 'Top Performing') setTopPerforming(await getTopPerforming(f))
       else if (tab === 'Fast Moving') setFastMoving(await getFastMoving(f))
       else if (tab === 'Slow Moving') setSlowMoving(await getSlowMoving(f, threshold))
       else if (tab === 'Repeat Health') setRepeatHealth(await getProductRepeatHealth(f, minBuyers))
@@ -212,6 +214,55 @@ export default function AnalisaProduk() {
         ))}
       </div>
 
+      {tab === 'Peluang Repeat' && !loading && repeatRows.length > 0 && (() => {
+        const topSku = repeatRows.find(r => r.unique_buyers >= 3) ?? repeatRows[0]
+        const totalBuyers = repeatRows.reduce((s, r) => s + r.unique_buyers, 0)
+        const totalRepeats = repeatRows.reduce((s, r) => s + r.repeat_buyers, 0)
+        const avgRate = totalBuyers > 0 ? Math.round((totalRepeats / totalBuyers) * 1000) / 10 : 0
+        const readyFollowup = repeatRows.reduce((s, r) => s + r.ready_followup_count, 0)
+        return (
+          <div style={{
+            ...cardStyle, padding: 0, overflow: 'hidden',
+            display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+            gap: 1, background: 'var(--color-border)',
+          }}>
+            <div style={{ background: 'var(--color-surface)', padding: '14px 18px', display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.04em', color: 'var(--color-text-secondary)', textTransform: 'uppercase' }}>
+                SKU Peluang Repeat Tertinggi
+              </span>
+              <span style={{ fontSize: 19, fontWeight: 700, fontFamily: "'JetBrains Mono', monospace", color: 'var(--color-success-text)' }}>
+                {topSku.repeat_rate}% · {topSku.sku}
+              </span>
+              <span style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>
+                {topSku.unique_buyers} pembeli unik{topSku.avg_repeat_days != null ? ` · rata-rata repeat ${topSku.avg_repeat_days} hari` : ''}
+              </span>
+            </div>
+            <div style={{ background: 'var(--color-surface)', padding: '14px 18px', display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.04em', color: 'var(--color-text-secondary)', textTransform: 'uppercase' }}>
+                Rata-Rata Peluang Repeat Katalog
+              </span>
+              <span style={{ fontSize: 19, fontWeight: 700, fontFamily: "'JetBrains Mono', monospace", color: 'var(--color-text-primary)' }}>
+                {avgRate}%
+              </span>
+              <span style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>
+                Dari {repeatRows.length} SKU yang pernah dibeli pada periode terpilih
+              </span>
+            </div>
+            <div style={{ background: 'var(--color-surface)', padding: '14px 18px', display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.04em', color: 'var(--color-text-secondary)', textTransform: 'uppercase' }}>
+                Pembeli 1x Siap Follow Up
+              </span>
+              <span style={{ fontSize: 19, fontWeight: 700, fontFamily: "'JetBrains Mono', monospace", color: 'var(--color-primary)' }}>
+                {readyFollowup.toLocaleString('id-ID')} peluang
+              </span>
+              <span style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>
+                Order terakhir 25–45 hari lalu · prioritas penawaran repeat
+              </span>
+            </div>
+          </div>
+        )
+      })()}
+
       {tab === 'Repeat Health' && !loading && (
         <>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12 }}>
@@ -255,9 +306,68 @@ export default function AnalisaProduk() {
         {loading ? (
           <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
             <tbody>
-              <SkeletonTableRows cols={tab === 'Slow Moving' ? 4 : tab === 'Top Performing' || tab === 'Fast Moving' ? 5 : tab === 'Repeat Health' ? 8 : 1 + matrixCols.length} />
+              <SkeletonTableRows cols={tab === 'Peluang Repeat' ? 6 : tab === 'Slow Moving' ? 4 : tab === 'Top Performing' || tab === 'Fast Moving' ? 5 : tab === 'Repeat Health' ? 8 : 1 + matrixCols.length} />
             </tbody>
           </table></CardTable>
+        ) : tab === 'Peluang Repeat' ? (
+          repeatRows.length === 0 ? <Empty /> : (
+            <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+              <thead>
+                <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
+                  <th style={{ padding: '10px 12px', fontWeight: 600 }}>SKU Produk</th>
+                  <th style={{ padding: '10px 12px', fontWeight: 600 }}>Pembeli Unik</th>
+                  <th style={{ padding: '10px 12px', fontWeight: 600, color: 'var(--color-primary)' }}>Peluang Beli Lagi (%) ▼</th>
+                  <th style={{ padding: '10px 12px', fontWeight: 600 }}>Jarak Repeat</th>
+                  <th style={{ padding: '10px 12px', fontWeight: 600 }}>Sering Lanjut ke SKU</th>
+                  <th style={{ padding: '10px 12px', fontWeight: 600, textAlign: 'right' }}>Siap Follow Up</th>
+                </tr>
+              </thead>
+              <tbody>
+                {repeatRows.map(r => {
+                  const tier = r.repeat_rate >= 45
+                    ? { label: 'Tinggi', color: 'var(--color-success-text)', bar: 'var(--color-success)', bg: 'var(--color-success-subtle)' }
+                    : r.repeat_rate >= 25
+                      ? { label: 'Sedang', color: 'var(--color-primary)', bar: 'var(--color-primary)', bg: 'var(--color-primary-subtle)' }
+                      : { label: 'Rendah', color: 'var(--color-warning-text)', bar: 'var(--color-warning)', bg: 'var(--color-warning-subtle)' }
+                  return (
+                    <tr key={r.sku} style={{ borderTop: '1px solid var(--color-border)' }}>
+                      <td className="font-mono" style={{ padding: '12px', fontWeight: 600, color: 'var(--color-text-primary)' }}>{r.sku}</td>
+                      <td className="font-mono" style={{ padding: '12px', color: 'var(--color-text-primary)' }}>
+                        {r.unique_buyers} org <span style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>({r.repeat_buyers} repeat)</span>
+                      </td>
+                      <td style={{ padding: '12px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                          <div style={{ width: 110, height: 8, borderRadius: 99, background: tier.bg, overflow: 'hidden', flexShrink: 0 }}>
+                            <div style={{ width: `${Math.min(100, r.repeat_rate)}%`, height: '100%', borderRadius: 99, background: tier.bar }} />
+                          </div>
+                          <span className="font-mono" style={{ fontWeight: 700, color: tier.color, minWidth: 46 }}>
+                            {r.repeat_rate}%
+                          </span>
+                          <span style={{
+                            fontSize: 10, fontWeight: 700, padding: '2px 6px', borderRadius: 4,
+                            background: tier.bg, color: tier.color,
+                          }}>
+                            {tier.label}
+                          </span>
+                        </div>
+                      </td>
+                      <td className="font-mono" style={{ padding: '12px', color: 'var(--color-text-secondary)' }}>
+                        {r.avg_repeat_days != null ? `${r.avg_repeat_days} hari` : '—'}
+                      </td>
+                      <td style={{ padding: '12px', fontSize: 12, color: 'var(--color-text-secondary)' }}>
+                        {r.top_next_skus.length > 0
+                          ? r.top_next_skus.map(n => `${n.sku} (${n.pct}%)`).join(' · ')
+                          : '—'}
+                      </td>
+                      <td className="font-mono" style={{ padding: '12px', textAlign: 'right', fontWeight: 600, color: r.ready_followup_count > 0 ? 'var(--color-primary)' : 'var(--color-text-muted)' }}>
+                        {r.ready_followup_count > 0 ? `${r.ready_followup_count} org` : '—'}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table></CardTable>
+          )
         ) : tab === 'Top Performing' ? (
           topPerforming.length === 0 ? <Empty /> : (
             <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>

@@ -105,4 +105,40 @@ class DeadCustomerController extends Controller
 
         return response()->json(['id' => $dead]);
     }
+
+    /** Ubah status / catatan dead customer dari sisi Lead (owner/admin). */
+    public function leadUpdateStatus(Request $request, int $dead): JsonResponse
+    {
+        $data = $request->validate([
+            'status' => ['required', Rule::in(self::STATUSES)],
+            'note' => ['sometimes', 'nullable', 'string', 'max:5000'],
+        ]);
+
+        $exists = DB::table('dead_customers')->where('id', $dead)->exists();
+        abort_unless($exists, 404);
+
+        $now = now();
+        $fields = [
+            'status' => $data['status'],
+            'updated_at' => $now,
+            'updated_by' => $request->user()->id,
+            'resolved_at' => in_array($data['status'], ['terselamatkan', 'lost'], true) ? $now : null,
+        ];
+        if (array_key_exists('note', $data)) {
+            $fields['note'] = $data['note'];
+        }
+
+        DB::table('dead_customers')->where('id', $dead)->update($fields);
+
+        return response()->json(['id' => $dead, 'status' => $data['status']]);
+    }
+
+    /** Cabut tanda dead customer dari sisi Lead (owner/admin) jika salah tandai. */
+    public function leadDestroy(int $dead): JsonResponse
+    {
+        $deleted = DB::table('dead_customers')->where('id', $dead)->delete();
+        abort_unless($deleted > 0, 404);
+
+        return response()->json(['deleted' => $dead]);
+    }
 }

@@ -58,6 +58,8 @@ Route::middleware('role:cs')->group(function () {
     Route::post('/auth/logout', [AuthController::class, 'logout']);
     Route::get('/auth/me', [AuthController::class, 'me']);
     Route::post('/auth/password', [AuthController::class, 'changePassword']);
+    Route::post('/auth/avatar', [AuthController::class, 'uploadAvatar'])->middleware('password.changed');
+    Route::delete('/auth/avatar', [AuthController::class, 'deleteAvatar'])->middleware('password.changed');
     Route::get('/notifications', [NotificationController::class, 'index'])->middleware('password.changed');
 });
 
@@ -85,6 +87,7 @@ Route::middleware(['role:cs', 'password.changed', 'brand.scope'])->group(functio
     Route::get('/cs/dashboard/conversion', [CsDashboardController::class, 'conversion']);
     Route::get('/cs/dashboard/cltv', [CsDashboardController::class, 'cltv']);
     Route::get('/cs/dashboard/segments', [CsDashboardController::class, 'segments']);
+    Route::get('/cs/dashboard/daily-revenue', [CsDashboardController::class, 'dailyRevenue']);
     Route::get('/cs/segments/counts', [CsSegmentController::class, 'counts']);
     Route::get('/cs/segments/customers', [CsSegmentController::class, 'customers']);
     Route::post('/cs/segments/preview', [CsSegmentController::class, 'preview']);
@@ -206,6 +209,8 @@ Route::middleware(['role:admin', 'password.changed'])->group(function () {
     Route::get('/lead/derived/status', [LeadSettingsController::class, 'derivedStatus']);
     Route::get('/lead/pengajuan', [PengajuanController::class, 'leadIndex']);
     Route::post('/lead/pengajuan/{pengajuan}/review', [PengajuanController::class, 'leadReview']);
+    Route::put('/lead/dead-customers/{dead}/status', [DeadCustomerController::class, 'leadUpdateStatus'])->whereNumber('dead');
+    Route::delete('/lead/dead-customers/{dead}', [DeadCustomerController::class, 'leadDestroy'])->whereNumber('dead');
     Route::get('/config/{key}', [ConfigController::class, 'show']);
     Route::put('/config/{key}', [ConfigController::class, 'update']);
 });

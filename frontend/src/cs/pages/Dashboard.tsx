@@ -13,6 +13,7 @@ import { getCSPerformance, getOmzetTerancam, getMoMDailySeries, toCumulative, sa
 import { getActiveBrand, subscribeActiveBrand } from '../../lib/brandStore'
 import { getSegmentCounts, type SegmentCount } from '../lib/dashboardQueries'
 import TargetCard from '../components/TargetCard'
+import CsDailyRevenueCard from '../components/CsDailyRevenueCard'
 import CltvCard from '../components/CltvCard'
 import Select from '../../components/Select'
 import DatePicker from '../../components/DatePicker'
@@ -323,6 +324,8 @@ export default function Dashboard() {
       </div>
 
       <TargetCard status={targetStatus} />
+
+      <CsDailyRevenueCard brand={brand} />
 
       {momSeries && (
         <div style={{ display: 'flex', gap: 16, alignItems: 'stretch', flexWrap: 'wrap' }}>

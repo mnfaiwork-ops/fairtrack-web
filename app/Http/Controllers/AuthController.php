@@ -75,4 +75,87 @@ class AuthController extends Controller
 
         return response()->json(['user' => $user->fresh()->toApi()]);
     }
+
+    /** Unggah foto profil untuk akun yang sedang login (semua role: CS, Admin, Owner). */
+    public function uploadAvatar(Request $request): JsonResponse
+    {
+        $request->validate([
+            'avatar' => ['required', 'file', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+        ]);
+
+        $file = $request->file('avatar');
+        $realPath = $file->getRealPath();
+        $info = @getimagesize($realPath);
+        if (! $info || $info[0] < 1 || $info[1] < 1) {
+            return response()->json(['error' => 'File gambar tidak valid'], 422);
+        }
+        // Guard decompression bomb (sama dengan upload POS).
+        if ($info[0] > 8000 || $info[1] > 8000 || ($info[0] * $info[1]) > 25_000_000) {
+            return response()->json(['error' => 'Dimensi gambar terlalu besar (maks 8000px / 25MP)'], 422);
+        }
+
+        $src = @imagecreatefromstring((string) file_get_contents($realPath));
+        if (! $src) {
+            return response()->json(['error' => 'Gagal memproses gambar'], 422);
+        }
+
+        $sw = imagesx($src);
+        $sh = imagesy($src);
+        $side = min($sw, $sh);
+        $sx = (int) floor(($sw - $side) / 2);
+        $sy = (int) floor(($sh - $side) / 2);
+
+        $dst = imagecreatetruecolor(256, 256);
+        imagealphablending($dst, false);
+        imagesavealpha($dst, true);
+        $transparent = imagecolorallocatealpha($dst, 0, 0, 0, 127);
+        imagefilledrectangle($dst, 0, 0, 256, 256, $transparent);
+        imagecopyresampled($dst, $src, 0, 0, $sx, $sy, 256, 256, $side, $side);
+        imagedestroy($src);
+
+        $dir = public_path('images/avatars');
+        if (! is_dir($dir)) {
+            @mkdir($dir, 0775, true);
+        }
+
+        $user = $request->user();
+        $this->removeOldAvatar($user->avatar_path);
+
+        $filename = sprintf('user-%d-%d.webp', $user->id, time());
+        $fullPath = $dir.'/'.$filename;
+        $saved = function_exists('imagewebp')
+            ? @imagewebp($dst, $fullPath, 85)
+            : @imagepng($dst, $fullPath);
+        imagedestroy($dst);
+
+        if (! $saved) {
+            return response()->json(['error' => 'Gagal menyimpan foto profil'], 500);
+        }
+
+        $user->forceFill(['avatar_path' => '/images/avatars/'.$filename])->save();
+
+        return response()->json(['user' => $user->fresh()->toApi()]);
+    }
+
+    /** Hapus foto profil akun yang sedang login (kembali ke inisial). */
+    public function deleteAvatar(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $this->removeOldAvatar($user->avatar_path);
+        $user->forceFill(['avatar_path' => null])->save();
+
+        return response()->json(['user' => $user->fresh()->toApi()]);
+    }
+
+    private function removeOldAvatar(?string $avatarPath): void
+    {
+        if (! $avatarPath || ! str_starts_with($avatarPath, '/images/avatars/')) {
+            return;
+        }
+        $base = basename($avatarPath);
+        $target = public_path('images/avatars/'.$base);
+        if (is_file($target)) {
+            @unlink($target);
+        }
+    }
 }

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Cs\CsScope;
+use App\Support\BusinessDays;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -213,5 +214,61 @@ class CsDashboardController extends Controller
         );
 
         return response()->json(['rows' => $rows]);
+    }
+
+    /** Ringkasan omzet harian pribadi CS (Hari Ini vs Kemarin & Target Harian). */
+    public function dailyRevenue(Request $request): JsonResponse
+    {
+        $data = $request->validate(['brand' => ['nullable', 'in:amura,reglow']]);
+        $now = now('Asia/Jakarta');
+        $todayIso = $now->toDateString();
+        $yest = $now->copy()->subDay();
+        if ($yest->isSunday()) {
+            $yest = $yest->subDay();
+        }
+        $yestIso = $yest->toDateString();
+
+        [$mine, $bindings] = $this->mine($request);
+        $day = CsScope::businessDaySql('o');
+        $gmv = self::GMV;
+        $valid = self::VALID_ORDER;
+
+        $rows = DB::select(
+            "SELECT {$day} AS bday,
+                    COALESCE(SUM(CASE WHEN {$valid} THEN 1 ELSE 0 END), 0)::int AS orders,
+                    COALESCE(SUM({$gmv}), 0)::float AS gmv
+               FROM orders o
+              WHERE {$mine} AND {$day} IN (?, ?)
+              GROUP BY 1",
+            [...$bindings, $todayIso, $yestIso]
+        );
+        $byDay = [];
+        foreach ($rows as $r) {
+            $byDay[(string) $r->bday] = ['gmv' => (float) $r->gmv, 'orders' => (int) $r->orders];
+        }
+        $today = $byDay[$todayIso] ?? ['gmv' => 0.0, 'orders' => 0];
+        $yesterday = $byDay[$yestIso] ?? ['gmv' => 0.0, 'orders' => 0];
+
+        $brand = $data['brand'] ?? $request->user()->brand_scope;
+        $csName = CsScope::name($request->user());
+        $month = $now->format('Y-m');
+        $monthlyTarget = (float) (DB::table('cs_targets')
+            ->where('month', $month)
+            ->when($brand, fn ($q) => $q->where('brand', $brand))
+            ->whereRaw('lower(trim(cs_name)) = ?', [mb_strtolower(trim($csName))])
+            ->value('amount') ?? 0);
+
+        $workdays = max(1, BusinessDays::inMonth($now));
+        $dailyTarget = $monthlyTarget > 0 ? round($monthlyTarget / $workdays, 2) : 0.0;
+
+        return response()->json([
+            'today_iso' => $todayIso,
+            'yesterday_iso' => $yestIso,
+            'today_gmv' => $today['gmv'],
+            'today_orders' => $today['orders'],
+            'yesterday_gmv' => $yesterday['gmv'],
+            'yesterday_orders' => $yesterday['orders'],
+            'daily_target' => $dailyTarget,
+        ]);
     }
 }

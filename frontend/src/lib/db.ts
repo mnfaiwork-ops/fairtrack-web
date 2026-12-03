@@ -725,8 +725,26 @@ async function seedDefaultAccounts(): Promise<void> {
 
 // FairTrack Web: sesi dan setConfig lewat API Laravel; getConfig membaca app_config lewat gateway.
 // session_user dipetakan ke akun yang sedang login (nama tampilan dari /api/auth/me).
-interface WebUser { id: number, username: string, display_name: string | null, role: string, brand_scope: 'amura' | 'reglow' | null, must_change_password: boolean }
+export interface WebUser {
+  id: number
+  username: string
+  display_name: string | null
+  avatar_path?: string | null
+  role: string
+  brand_scope: 'amura' | 'reglow' | null
+  must_change_password: boolean
+}
 let currentUser: WebUser | null = null
+const userListeners = new Set<() => void>()
+function setCurrentUserState(next: WebUser | null) {
+  currentUser = next
+  userListeners.forEach(fn => fn())
+}
+
+export function subscribeCurrentUser(cb: () => void): () => void {
+  userListeners.add(cb)
+  return () => userListeners.delete(cb)
+}
 
 export function getCurrentUser(): WebUser | null {
   return currentUser
@@ -746,7 +764,7 @@ export async function setConfig(key: string, value: string): Promise<void> {
 /** Login ke server (password dikirim apa adanya lewat HTTPS; hash bcrypt di server). */
 export async function leadLogin(username: string, password: string, remember = false): Promise<{ id: number, display_name: string | null } | null> {
   try {
-    currentUser = (await api.post<{ user: WebUser }>('/auth/login', { username, password, remember })).user
+    setCurrentUserState((await api.post<{ user: WebUser }>('/auth/login', { username, password, remember })).user)
     return currentUser
   } catch (e) {
     if (e instanceof ApiError && e.status === 422) return null
@@ -766,7 +784,7 @@ export async function countLeadUsers(): Promise<number> {
 
 export async function isLoggedIn(): Promise<boolean> {
   try {
-    currentUser = (await api.get<{ user: WebUser }>('/auth/me')).user
+    setCurrentUserState((await api.get<{ user: WebUser }>('/auth/me')).user)
     return true
   } catch (e) {
     if (e instanceof ApiError && e.status === 401) return false
@@ -776,9 +794,23 @@ export async function isLoggedIn(): Promise<boolean> {
 
 // Web: akun dengan password sementara wajib ganti dulu (server menolak endpoint lain dengan 403).
 export async function changePassword(currentPassword: string, password: string): Promise<void> {
-  currentUser = (await api.post<{ user: WebUser }>('/auth/password', {
+  setCurrentUserState((await api.post<{ user: WebUser }>('/auth/password', {
     current_password: currentPassword, password, password_confirmation: password,
-  })).user
+  })).user)
+}
+
+export async function uploadUserAvatar(file: File): Promise<WebUser> {
+  const form = new FormData()
+  form.append('avatar', file)
+  const user = (await api.postForm<{ user: WebUser }>('/auth/avatar', form)).user
+  setCurrentUserState(user)
+  return user
+}
+
+export async function deleteUserAvatar(): Promise<WebUser> {
+  const user = (await api.delete<{ user: WebUser }>('/auth/avatar')).user
+  setCurrentUserState(user)
+  return user
 }
 
 export async function setSession(_username: string): Promise<void> {
@@ -787,7 +819,7 @@ export async function setSession(_username: string): Promise<void> {
 
 export async function clearSession(): Promise<void> {
   await api.post('/auth/logout')
-  currentUser = null
+  setCurrentUserState(null)
   resetActiveBrand()
 }
 

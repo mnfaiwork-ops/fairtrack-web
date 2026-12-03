@@ -105,8 +105,46 @@ export default function LeadPengajuan() {
     }
   }
 
+  const latestPending = items.find(i => i.status === 'pending')
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {/* Alert Banner Pending (sesuai desain Figcraft) */}
+      {summary.pending_count > 0 && (
+        <div style={{
+          padding: '13px 16px', borderRadius: 12,
+          background: 'rgba(254, 243, 199, 0.55)', border: '1px solid rgba(245, 158, 11, 0.45)',
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap',
+        }}>
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+            <Clock size={18} color="#B45309" style={{ marginTop: 2, flexShrink: 0 }} />
+            <div>
+              <div style={{ fontSize: 13, fontWeight: 700, color: '#92400E' }}>
+                {summary.pending_count} pengajuan CS menunggu approval (Total {formatRupiah(summary.pending_amount)})
+              </div>
+              {latestPending && (
+                <div style={{ fontSize: 12, color: '#B45309', marginTop: 2 }}>
+                  Terbaru dari <b>{latestPending.cs_name}</b> ({CATEGORY_LABEL[latestPending.category]} {formatRupiah(latestPending.amount)} · {latestPending.customer_name}).
+                </div>
+              )}
+            </div>
+          </div>
+          {status !== 'pending' && (
+            <button
+              type="button"
+              onClick={() => setStatus('pending')}
+              style={{
+                height: 32, padding: '0 12px', borderRadius: 8, border: '1px solid #F59E0B',
+                background: '#FFFFFF', color: '#B45309', fontSize: 12, fontWeight: 700,
+                cursor: 'pointer', fontFamily: 'inherit', flexShrink: 0,
+              }}
+            >
+              Filter Menunggu ({summary.pending_count})
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Filter Bar */}
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
         <Select value={period} onChange={v => setPeriod(v as PengajuanPeriod)} style={{ width: 155 }}>
@@ -350,70 +388,142 @@ export default function LeadPengajuan() {
         )}
       </div>
 
-      {/* Review Modal */}
-      {reviewTarget && (
-        <div
-          onClick={() => !savingReview && setReviewTarget(null)}
-          style={{
-            position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.5)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, zIndex: 60,
-          }}
-        >
-          <form
-            onClick={e => e.stopPropagation()}
-            onSubmit={submitReview}
+      {/* Review Modal (sesuai desain Figcraft) */}
+      {reviewTarget && (() => {
+        const it = reviewTarget.item
+        const initials = (it.cs_name || 'CS').split(' ').map(p => p[0]).slice(0, 2).join('').toUpperCase()
+        const isApprove = reviewTarget.decision === 'approved'
+        return (
+          <div
+            onClick={() => !savingReview && setReviewTarget(null)}
             style={{
-              ...cardStyle, width: '100%', maxWidth: 460, padding: 20,
-              display: 'flex', flexDirection: 'column', gap: 14,
+              position: 'fixed', inset: 0, background: 'rgba(15, 23, 42, 0.5)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16, zIndex: 60,
             }}
           >
-            <div style={{ fontSize: 15, fontWeight: 700, color: reviewTarget.decision === 'approved' ? '#059669' : '#DC2626' }}>
-              {reviewTarget.decision === 'approved' ? 'Setujui Pengajuan' : 'Tolak Pengajuan'}
-            </div>
+            <form
+              onClick={e => e.stopPropagation()}
+              onSubmit={submitReview}
+              style={{
+                ...cardStyle, width: '100%', maxWidth: 468, padding: 22, borderRadius: 16,
+                display: 'flex', flexDirection: 'column', gap: 16, boxShadow: '0 20px 48px rgba(0,0,0,0.22)',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <span style={{
+                    fontSize: 11, fontWeight: 700, padding: '4px 10px', borderRadius: 999,
+                    background: isApprove ? 'rgba(22, 163, 74, 0.14)' : 'rgba(220, 38, 38, 0.12)',
+                    color: isApprove ? '#15803D' : '#DC2626',
+                  }}>
+                    {isApprove ? 'KONFIRMASI SETUJUI' : 'KONFIRMASI TOLAK'}
+                  </span>
+                  <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--color-text-muted)' }}>
+                    #PGJ-{it.id} · {it.brand.toUpperCase()}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  disabled={savingReview}
+                  onClick={() => setReviewTarget(null)}
+                  aria-label="Tutup"
+                  style={{
+                    width: 30, height: 30, borderRadius: 8, border: '1px solid var(--color-border)',
+                    background: 'transparent', color: 'var(--color-text-secondary)',
+                    display: 'inline-flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer',
+                  }}
+                >
+                  <X size={15} />
+                </button>
+              </div>
 
-            <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', display: 'flex', flexDirection: 'column', gap: 4, padding: 12, borderRadius: 9, background: 'var(--color-bg-subtle, rgba(148,163,184,0.1))' }}>
-              <div><strong>CS Pengaju:</strong> {reviewTarget.item.cs_name}</div>
-              <div><strong>Customer:</strong> {reviewTarget.item.customer_name} {reviewTarget.item.customer_phone ? `(${reviewTarget.item.customer_phone})` : ''}</div>
-              <div><strong>Tanggal Pembelian:</strong> {reviewTarget.item.purchase_date} {reviewTarget.item.order_no ? `· ${reviewTarget.item.order_no}` : ''}</div>
-              <div><strong>Kategori & Nominal:</strong> {CATEGORY_LABEL[reviewTarget.item.category]} — <strong>{formatRupiah(reviewTarget.item.amount)}</strong></div>
-              <div><strong>Alasan CS:</strong> {reviewTarget.item.reason}</div>
-            </div>
+              <div style={{ fontSize: 17, fontWeight: 700, color: 'var(--color-text-primary)', marginTop: -6 }}>
+                Tinjau Pengajuan {CATEGORY_LABEL[it.category]}
+              </div>
 
-            <div>
-              <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 6 }}>
-                Info / Catatan untuk CS {reviewTarget.decision === 'rejected' ? '(Disarankan diisi)' : '(Opsional)'}
-              </label>
-              <textarea
-                value={reviewNote}
-                onChange={e => setReviewNote(e.target.value)}
-                rows={3}
-                placeholder={
-                  reviewTarget.decision === 'approved'
-                    ? 'Contoh: ACC, silakan gunakan kode voucher / potong ongkir di POS...'
-                    : 'Contoh: Belum bisa disetujui karena...'
-                }
-                style={{ ...inputStyle, width: '100%', resize: 'vertical', fontFamily: 'inherit' }}
-              />
-            </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <div style={{
+                  width: 36, height: 36, borderRadius: '50%', flexShrink: 0,
+                  background: 'var(--color-primary-subtle)', color: 'var(--color-primary)',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700,
+                }}>
+                  {initials}
+                </div>
+                <div>
+                  <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-primary)' }}>
+                    {it.cs_name} · CS Retention
+                  </div>
+                  <div style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>
+                    Tanggal pembelian: {it.purchase_date}{it.order_no ? ` · Order ${it.order_no}` : ''}
+                  </div>
+                </div>
+              </div>
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-              <button type="button" disabled={savingReview} onClick={() => setReviewTarget(null)} style={ghostBtnStyle}>
-                Batal
-              </button>
-              <button
-                type="submit"
-                disabled={savingReview}
-                style={{
-                  ...primaryBtnStyle,
-                  background: reviewTarget.decision === 'approved' ? '#059669' : '#DC2626',
-                }}
-              >
-                {savingReview ? 'Menyimpan...' : reviewTarget.decision === 'approved' ? 'Konfirmasi Setujui' : 'Konfirmasi Tolak'}
-              </button>
-            </div>
-          </form>
-        </div>
-      )}
+              <div style={{
+                padding: 14, borderRadius: 12, background: 'var(--color-surface-alt)',
+                border: '1px solid var(--color-border)', display: 'flex', flexDirection: 'column', gap: 10,
+              }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                  <div>
+                    <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.04em', color: 'var(--color-text-muted)', textTransform: 'uppercase' }}>Kategori</div>
+                    <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--color-text-primary)', marginTop: 2 }}>{CATEGORY_LABEL[it.category]}</div>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.04em', color: 'var(--color-text-muted)', textTransform: 'uppercase' }}>Nominal Pengajuan</div>
+                    <div style={{ fontSize: 17, fontWeight: 700, color: 'var(--color-primary)', marginTop: 2 }}>{formatRupiah(it.amount)}</div>
+                  </div>
+                </div>
+                <div style={{ height: 1, background: 'var(--color-border)' }} />
+                <div>
+                  <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.04em', color: 'var(--color-text-muted)', textTransform: 'uppercase' }}>Pelanggan</div>
+                  <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-primary)', marginTop: 2 }}>
+                    {it.customer_name} {it.customer_phone ? `(${it.customer_phone})` : ''}
+                  </div>
+                </div>
+                <div>
+                  <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: '0.04em', color: 'var(--color-text-muted)', textTransform: 'uppercase' }}>Alasan CS</div>
+                  <div style={{ fontSize: 12, color: 'var(--color-text-secondary)', marginTop: 2, lineHeight: 1.45 }}>{it.reason}</div>
+                </div>
+              </div>
+
+              <div>
+                <label style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 6, color: 'var(--color-text-primary)' }}>
+                  Catatan Review Lead (dikirim ke notifikasi CS) {isApprove ? '(Opsional)' : '(Disarankan diisi)'}
+                </label>
+                <textarea
+                  value={reviewNote}
+                  onChange={e => setReviewNote(e.target.value)}
+                  rows={3}
+                  placeholder={
+                    isApprove
+                      ? 'Contoh: Oke disetujui, pastikan kirim hari ini ya...'
+                      : 'Contoh: Belum memenuhi minimal belanja...'
+                  }
+                  style={{ ...inputStyle, width: '100%', resize: 'vertical', fontFamily: 'inherit', boxSizing: 'border-box' }}
+                />
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+                <button type="button" disabled={savingReview} onClick={() => setReviewTarget(null)} style={ghostBtnStyle}>
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingReview}
+                  style={{
+                    ...primaryBtnStyle,
+                    background: isApprove ? '#16A34A' : '#DC2626',
+                    display: 'inline-flex', alignItems: 'center', gap: 6,
+                  }}
+                >
+                  {isApprove ? <Check size={14} /> : <X size={14} />}
+                  {savingReview ? 'Menyimpan...' : isApprove ? 'Setujui Pengajuan' : 'Tolak Pengajuan'}
+                </button>
+              </div>
+            </form>
+          </div>
+        )
+      })()}
     </div>
   )
 }

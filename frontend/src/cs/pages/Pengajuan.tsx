@@ -196,8 +196,49 @@ export default function CsPengajuan() {
     }
   }
 
+  const today = todayWibIso()
+  const recentApproved = items.filter(i => i.status === 'approved' && (i.reviewed_at ?? '').startsWith(today))
+  const recentRejected = items.filter(i => i.status === 'rejected' && (i.reviewed_at ?? '').startsWith(today))
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      {/* Alert Banner Approval Hari Ini (sesuai desain Figcraft) */}
+      {recentApproved.length > 0 && (
+        <div style={{
+          padding: '13px 16px', borderRadius: 12,
+          background: 'rgba(220, 252, 231, 0.65)', border: '1px solid rgba(22, 163, 74, 0.4)',
+          display: 'flex', alignItems: 'flex-start', gap: 10,
+        }}>
+          <CheckCircle2 size={18} color="#15803D" style={{ marginTop: 2, flexShrink: 0 }} />
+          <div>
+            <div style={{ fontSize: 13, fontWeight: 700, color: '#166534' }}>
+              {recentApproved.length} pengajuanmu baru disetujui hari ini!
+            </div>
+            <div style={{ fontSize: 12, color: '#15803D', marginTop: 2 }}>
+              {CATEGORY_LABEL[recentApproved[0].category]} {formatRupiah(recentApproved[0].amount)} ({recentApproved[0].customer_name})
+              {recentApproved[0].review_note ? ` · Catatan Lead: "${recentApproved[0].review_note}"` : ''}
+            </div>
+          </div>
+        </div>
+      )}
+      {recentRejected.length > 0 && (
+        <div style={{
+          padding: '13px 16px', borderRadius: 12,
+          background: 'rgba(254, 243, 199, 0.55)', border: '1px solid rgba(245, 158, 11, 0.45)',
+          display: 'flex', alignItems: 'flex-start', gap: 10,
+        }}>
+          <XCircle size={18} color="#B45309" style={{ marginTop: 2, flexShrink: 0 }} />
+          <div>
+            <div style={{ fontSize: 13, fontWeight: 700, color: '#92400E' }}>
+              {recentRejected.length} pengajuanmu ditolak hari ini
+            </div>
+            <div style={{ fontSize: 12, color: '#B45309', marginTop: 2 }}>
+              {CATEGORY_LABEL[recentRejected[0].category]} {formatRupiah(recentRejected[0].amount)} ({recentRejected[0].customer_name})
+              {recentRejected[0].review_note ? ` · Catatan Lead: "${recentRejected[0].review_note}"` : ''}
+            </div>
+          </div>
+        </div>
+      )}
       {/* Header */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
         <div>

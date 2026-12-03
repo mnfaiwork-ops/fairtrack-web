@@ -27,6 +27,7 @@ import { getGmvBasis, getGmvTarget, getCsTargetMap, type TargetBrand } from '../
 import { gmvPace, monthOf } from '../lib/gmvPace'
 import { csTargetRows, remainingBusinessDays, type CsTargetRow } from '../lib/targetCompare'
 import RevenueTrendChart from '../components/RevenueTrendChart'
+import LeadDailyRevenueWidget from '../components/LeadDailyRevenueWidget'
 import { Skeleton } from '../components/Skeleton'
 import CardTable from '../components/mobile/CardTable'
 import DatePicker from '../components/DatePicker'
@@ -687,6 +688,9 @@ export default function Dashboard() {
           )}
         </div>
       </section>
+
+      {/* ── Omzet Harian (Live) ─────────────────────────────────────── */}
+      {brand && <LeadDailyRevenueWidget brand={brand} gmvBasis={gmvBasis} />}
 
       {/* ── Perlu Perhatian ─────────────────────────────────────────── */}
       <section style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>

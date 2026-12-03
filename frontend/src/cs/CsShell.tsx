@@ -1,10 +1,11 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
-import { AlertTriangle, BarChart2, ChevronLeft, ChevronRight, ClipboardList, FileCheck2, Gem, Images, ListTodo, LogOut, MessageCircle, MessageSquareText, Moon, PieChart, FileText, TrendingUp, Repeat, Settings, ShoppingCart, Sun, Upload, UserCheck, Users, type LucideIcon } from 'lucide-react'
-import { clearSession, getCurrentUser } from '../lib/db'
+import { AlertTriangle, BarChart2, ChevronLeft, ChevronRight, ClipboardList, FileCheck2, Gem, Images, ListTodo, LogOut, MessageCircle, MessageSquareText, Moon, PieChart, FileText, TrendingUp, Repeat, Settings, ShoppingCart, Sun, UserCheck, Users, type LucideIcon } from 'lucide-react'
+import { clearSession, getCurrentUser, subscribeCurrentUser } from '../lib/db'
 import { getActiveBrand, subscribeActiveBrand } from '../lib/brandStore'
 import { FairTrackLogo } from '../components/FairTrackLogo'
 import NotificationCenter from '../components/NotificationCenter'
+import ProfileSettingsModal from '../components/ProfileSettingsModal'
 import PageErrorBoundary from '../components/PageErrorBoundary'
 import { LeadBottomNav, LeadMobileMenu, MOBILE_MENU_PATH, type MobileNavItem } from '../components/LeadMobileNav'
 import Dashboard from './pages/Dashboard'
@@ -84,7 +85,8 @@ export default function CsShell({ onLogout }: { onLogout: () => void, onSwitchWo
   const [returnCount, setReturnCount] = useState(0)
   const location = useLocation()
   const activeBrand = useSyncExternalStore(subscribeActiveBrand, getActiveBrand)
-  const user = getCurrentUser()
+  const user = useSyncExternalStore(subscribeCurrentUser, getCurrentUser)
+  const [profileOpen, setProfileOpen] = useState(false)
   const displayName = user?.display_name || user?.username || 'CS'
   const ws = activeBrand ? WS_COLOR[activeBrand] : undefined
   const initials = displayName.split(' ').map(p => p[0]).slice(0, 2).join('').toUpperCase() || 'CS'
@@ -123,7 +125,6 @@ export default function CsShell({ onLogout }: { onLogout: () => void, onSwitchWo
       { to: '/dashboard', label: 'Dashboard', icon: BarChart2 },
     ] },
     { label: 'Data', items: [
-      { to: '/import', label: 'Import Data', icon: Upload, disabled: true },
       { to: '/data-pelanggan', label: 'Data Pelanggan', icon: Users },
     ] },
     { label: 'Follow Up & Retensi', items: [
@@ -299,8 +300,21 @@ export default function CsShell({ onLogout }: { onLogout: () => void, onSwitchWo
         </nav>
 
         <div style={{ borderTop: '1px solid var(--color-border)', padding: '12px 10px', flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '6px 4px' }}>
-            <div style={{ width: 34, height: 34, borderRadius: '50%', background: 'var(--color-primary-subtle)', color: 'var(--color-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700, flexShrink: 0 }}>{initials}</div>
+          <button
+            type="button"
+            onClick={() => setProfileOpen(true)}
+            title={`${displayName} — Pengaturan Profil & Password`}
+            style={{
+              display: 'flex', alignItems: 'center', gap: 10, padding: '6px 4px',
+              background: 'transparent', border: 'none', borderRadius: 10, cursor: 'pointer',
+              textAlign: 'left', fontFamily: 'inherit', width: '100%',
+            }}
+          >
+            <div style={{ width: 34, height: 34, borderRadius: '50%', overflow: 'hidden', background: 'var(--color-primary-subtle)', color: 'var(--color-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700, flexShrink: 0 }}>
+              {user?.avatar_path ? (
+                <img src={user.avatar_path} alt={displayName} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+              ) : initials}
+            </div>
             {sidebarOpen && (
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-primary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{displayName}</div>
@@ -311,7 +325,7 @@ export default function CsShell({ onLogout }: { onLogout: () => void, onSwitchWo
                 )}
               </div>
             )}
-          </div>
+          </button>
           <div style={{ display: 'flex', flexDirection: sidebarOpen ? 'row' : 'column', gap: 6 }}>
             <button onClick={() => setDark(d => !d)} title="Tema terang/gelap" style={{
               flex: sidebarOpen ? 1 : undefined, width: sidebarOpen ? undefined : 36, height: 36, borderRadius: 9,
@@ -356,6 +370,7 @@ export default function CsShell({ onLogout }: { onLogout: () => void, onSwitchWo
           </div>
         </div>
       </main>
+      {profileOpen && <ProfileSettingsModal onClose={() => setProfileOpen(false)} />}
     </div>
   )
 }
