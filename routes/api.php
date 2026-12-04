@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CltvListController;
+use App\Http\Controllers\CorongDropOffController;
 use App\Http\Controllers\CsToolsController;
 use App\Http\Controllers\ConfigController;
 use App\Http\Controllers\CsAchievementController;
@@ -207,6 +208,8 @@ Route::middleware(['role:admin', 'password.changed'])->group(function () {
     Route::post('/lead/unassigned/backfill', [LeadSettingsController::class, 'unassignedBackfill']);
     Route::post('/lead/derived/run', [LeadSettingsController::class, 'derivedRun']);
     Route::get('/lead/derived/status', [LeadSettingsController::class, 'derivedStatus']);
+    Route::get('/lead/corong-dropoff', [CorongDropOffController::class, 'show']);
+    Route::get('/lead/corong-dropoff/drop-customers', [CorongDropOffController::class, 'dropCustomers']);
     Route::get('/lead/pengajuan', [PengajuanController::class, 'leadIndex']);
     Route::post('/lead/pengajuan/{pengajuan}/review', [PengajuanController::class, 'leadReview']);
     Route::put('/lead/dead-customers/{dead}/status', [DeadCustomerController::class, 'leadUpdateStatus'])->whereNumber('dead');
