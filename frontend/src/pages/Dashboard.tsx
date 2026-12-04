@@ -24,7 +24,7 @@ import { cardStyle, ghostBtnStyle } from '../lib/styles'
 import { useNarrow } from '../lib/useNarrow'
 import type { GmvBasis } from '../lib/gmvValue'
 import { getGmvBasis, getGmvTarget, getCsTargetMap, type TargetBrand } from '../lib/gmvTargets'
-import { gmvPace, monthOf } from '../lib/gmvPace'
+import { businessDaysInMonth, gmvPace, monthOf } from '../lib/gmvPace'
 import { csTargetRows, remainingBusinessDays, type CsTargetRow } from '../lib/targetCompare'
 import RevenueTrendChart from '../components/RevenueTrendChart'
 import LeadDailyRevenueWidget from '../components/LeadDailyRevenueWidget'
@@ -479,6 +479,349 @@ export default function Dashboard() {
       lostValue: rows.reduce((s, r) => s + r.lostValue, 0),
     }
   }, [returnAlerts])
+
+  // Same share csPerformance grades against: where the month should be by the last closed day.
+  const csPaceShare = useMemo<number | null>(() => {
+    if (!targetMonth) return null
+    if (periodPreset !== 'month') return 1
+    const pace = gmvPace(1, targetMonth, revenuePeriod.to)
+    return pace.total > 0 ? pace.elapsed / pace.total : 0
+  }, [targetMonth, periodPreset, revenuePeriod.to])
+
+
+  // Layar lebar (desain Dashboard v2, 26 Nov): pace GMV terhadap target jadi fokus layar. Layar
+  // sempit tetap memakai tata letak HP v2 di bawah.
+  if (!narrow) {
+    const basisLabel = gmvBasis === 'omzet' ? 'Omzet kotor' : 'GMV Finance'
+    const brandName = brand ? BRAND_NAMES[brand] : 'semua brand'
+    const runningMonth = periodPreset === 'month' && targetMonth != null
+    const behindCount = targetMonth ? csPerformance.filter(r => r.vsTarget != null && r.vsTarget < 0).length : null
+    const returnByCs = new Map((returnAlerts ?? []).map(r => [r.cs, r]))
+    const attention: AttentionItem[] = [
+      {
+        key: 'return', count: updatedAt ? stats.returnActive : null, tone: 'danger', title: 'Return alert masih terbuka',
+        sub: 'Paket gagal kirim yang belum selesai ditangani, semua tanggal.',
+        action: { label: 'Buka Return Alert', go: () => navigate('/return-alert') },
+      },
+      {
+        key: 'pace', count: behindCount, tone: 'warning', title: 'CS di bawah pace',
+        sub: behindCount == null ? 'Pace hanya ada untuk periode Bulan Ini dan Bulan Lalu.' : 'Capaian target di bawah posisi yang harusnya dicapai.',
+        action: behindCount ? { label: 'Lihat tabel', go: () => document.getElementById('cs-table')?.scrollIntoView({ behavior: 'smooth', block: 'start' }) } : null,
+      },
+      {
+        key: 'tracker', count: updatedAt ? stats.csNotTrackedToday : null, tone: 'warning', title: 'CS belum isi daily tracker hari ini',
+        sub: 'Dihitung dari CS yang pernah punya order atau tracker di brand ini.',
+        action: { label: 'Buka Monitor CS', go: () => navigate('/monitor-cs') },
+      },
+      {
+        key: 'gudang', count: returnAlerts ? returnTotals.warehouse : null, tone: 'danger', title: 'Paket balik ke gudang',
+        sub: returnTotals.warehouse > 0
+          ? `${formatRupiah(returnTotals.lostValue)} penjualan hilang, return yang muncul ${rangeLabel(period.from, period.to)}.`
+          : `Return yang muncul ${rangeLabel(period.from, period.to)}.`,
+        action: returnTotals.warehouse > 0 ? { label: 'Buka Return Alert', go: () => navigate('/return-alert') } : null,
+      },
+    ]
+
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', gap: '12px 16px' }}>
+          <div style={{ flex: '1 1 320px', minWidth: 0 }}>
+            <h1 style={{ margin: 0, fontSize: 22, fontWeight: 700, letterSpacing: '-0.01em', lineHeight: 1.1, color: 'var(--color-text-primary)' }}>Dashboard {brandName}</h1>
+            <p style={{ margin: '6px 0 0', fontSize: 13, color: 'var(--color-text-secondary)' }}>
+              {period.label}, {rangeLabel(revenuePeriod.from, revenuePeriod.to)}.{periodPreset !== 'last-month' ? ' Hari ini baru masuk setelah jam 14:00.' : ''}
+              {updatedAt ? ` Diperbarui pukul ${formatTime(updatedAt)}.` : ''}
+            </p>
+          </div>
+          <div role="group" aria-label="Periode" style={{ display: 'flex', gap: 2, padding: 2, background: 'var(--color-surface-alt)', border: '1px solid var(--color-border)', borderRadius: 11 }}>
+            {PERIOD_OPTIONS.map(opt => {
+              const on = periodPreset === opt.value
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => selectPreset(opt.value)}
+                  style={{
+                    height: 32, padding: '0 14px', border: 'none', borderRadius: 9, cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, fontWeight: 600,
+                    background: on ? 'var(--color-surface)' : 'transparent',
+                    color: on ? 'var(--color-text-primary)' : 'var(--color-text-secondary)',
+                    boxShadow: on ? '0 0 0 1px var(--color-border)' : 'none',
+                  }}
+                >{opt.label}</button>
+              )
+            })}
+          </div>
+          {periodPreset === 'custom' && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <DatePicker
+                value={customFrom}
+                onChange={handleCustomFrom}
+                placeholder="Dari"
+                style={{ width: 138, height: 34, padding: '0 10px', fontSize: 13, borderRadius: 9 }}
+              />
+              <span style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>–</span>
+              <DatePicker
+                value={customTo}
+                onChange={handleCustomTo}
+                placeholder="Sampai"
+                style={{ width: 138, height: 34, padding: '0 10px', fontSize: 13, borderRadius: 9 }}
+              />
+            </div>
+          )}
+        </div>
+
+        {loadError && (
+          <div role="alert" style={{ ...cardStyle, padding: 20, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
+            <div style={{ flex: '1 1 320px', minWidth: 0 }}>
+              <div style={{ fontSize: 15, fontWeight: 600, color: 'var(--color-text-primary)' }}>Angka dashboard gagal dimuat</div>
+              <div style={{ fontSize: 13, color: 'var(--color-text-secondary)', marginTop: 4, overflowWrap: 'anywhere' }}>{loadError}</div>
+            </div>
+            <button type="button" onClick={() => setReloadKey(k => k + 1)} style={{ ...ghostBtnStyle, height: 40, fontSize: 13 }}>Muat ulang</button>
+          </div>
+        )}
+
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'stretch' }}>
+          <section aria-labelledby="pace-h" style={{ ...cardStyle, flex: '2 1 560px', minWidth: 0, padding: 20, display: 'flex', flexDirection: 'column', gap: 18 }}>
+            <PaceCard
+              headingId="pace-h"
+              eyebrow={`${basisLabel} tim repeat, ${rangeLabel(revenuePeriod.from, revenuePeriod.to)}`}
+              month={targetMonth}
+              running={runningMonth}
+              target={target}
+              actual={totalRevenue}
+              prevActual={prevRevenue}
+              prevLabel={rangeLabel(prevPeriod.from, prevPeriod.to)}
+              closedThrough={revenuePeriod.to}
+              brandFilter={brand}
+              onFill={() => navigate('/pengaturan', { state: { tab: 'target_gmv' } })}
+            />
+
+            <div style={{ borderTop: '1px solid var(--color-border)', paddingTop: 16, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 16 }}>
+              <MoneyStat label="Net" value={net != null ? formatRupiah(net) : null} hint="GMV dikurangi retur, cancel, dan biaya blast WA. Modal produk dan ongkir belum dihitung." />
+              <MoneyStat label="AOV tim" value={teamAOV != null ? formatRupiah(teamAOV) : null} hint="Rata-rata nilai order semua CS periode ini." />
+              <MoneyStat label="Retur & cancel" value={returnedRevenue != null ? formatRupiah(returnedRevenue) : null} hint="Masih bisa naik selama paket belum sampai." />
+              <MoneyStat
+                label="Biaya blast"
+                value={blastCost != null ? formatRupiah(blastCost) : null}
+                hint={everproRange?.minDate && everproRange?.maxDate ? `Everpro, data ${formatDateShort(everproRange.minDate)} sampai ${formatDateShort(everproRange.maxDate)}.` : 'Belum ada data blast Everpro.'}
+              />
+              <MoneyStat label="ROAS blast" value={roas ? (roas.roas != null ? `${roas.roas.toFixed(1).replace('.', ',')}x` : '-') : null} hint={`Order dihitung kalau terjadi paling lama ${ROAS_WINDOW_DAYS} hari setelah blast.`} />
+            </div>
+            {everproRange?.maxDate && revenuePeriod.to > everproRange.maxDate && (
+              <Notice tone="danger">
+                Data blast Everpro baru sampai {formatDateShort(everproRange.maxDate)}, periode ini sampai {formatDateShort(revenuePeriod.to)}. Biaya blast dan ROAS belum lengkap.
+              </Notice>
+            )}
+            {roas && roas.uncategorizedBlastCount > 0 && (
+              <Notice tone="warning">
+                {roas.uncategorizedBlastCount} pesan broadcast "Survey..." belum ditag, jadi biayanya belum ikut. Tag di Pengaturan kalau seharusnya dihitung.
+              </Notice>
+            )}
+            <details>
+              <summary style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-primary)', cursor: 'pointer', width: 'fit-content' }}>Cara angka ini dihitung</summary>
+              <p style={{ fontSize: 13, lineHeight: 1.5, color: 'var(--color-text-secondary)', margin: '6px 0 0' }}>
+                Revenue tim repeat saja (order yang dipegang CS retention). Tanggal efektif memakai cutoff 14:00 WIB, jadi hari ini baru masuk setelah jam 14:00.
+                Order hari Minggu masuk ke hari Senin, jadi hari Minggu selalu Rp 0 dan tidak dihitung sebagai hari kerja.{' '}
+                {gmvBasis === 'omzet'
+                  ? 'Omzet kotor seperti spreadsheet: order yang retur atau cancel tetap dihitung.'
+                  : 'GMV versi Finance (harga End User per SKU, tanpa ongkir): order yang retur atau cancel tetap dihitung.'}
+                {' '}Ganti di Pengaturan, tab Target & GMV.
+              </p>
+            </details>
+          </section>
+
+          <section aria-labelledby="att-h" style={{ ...cardStyle, flex: '1 1 320px', minWidth: 0, padding: 20, display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <h2 id="att-h" style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 700, color: 'var(--color-text-primary)' }}>Perlu perhatian hari ini</h2>
+            {attention.map(item => <AttentionRow key={item.key} item={item} />)}
+          </section>
+        </div>
+
+        {/* Omzet harian live (fitur web 3 Des) tetap tampil di layar lebar v2. */}
+        {brand && <LeadDailyRevenueWidget brand={brand} gmvBasis={gmvBasis} />}
+
+        <section id="cs-table" aria-labelledby="cs-h" style={{ ...cardStyle, padding: '20px 20px 8px', scrollMarginTop: 16 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '4px 12px', marginBottom: 12 }}>
+            <h2 id="cs-h" style={{ margin: 0, fontSize: 13, fontWeight: 700, color: 'var(--color-text-primary)' }}>Performa per CS</h2>
+            <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
+              {targetMonth
+                ? `${basisLabel} dibanding target bulanan tiap CS. Yang paling tertinggal di atas.${runningMonth ? ' Garis tegak di bar = posisi yang harusnya dicapai hari ini.' : ''}`
+                : 'Target hanya untuk Bulan Ini dan Bulan Lalu, jadi urut dari omzet terbesar.'}
+            </span>
+          </div>
+          {csBreakdown === null || prevCsBreakdown === null ? (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingBottom: 12 }}>
+              {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} style={{ width: '100%', height: 28, borderRadius: 8 }} />)}
+            </div>
+          ) : csPerformance.length === 0 ? (
+            <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--color-text-secondary)' }}>
+              Belum ada order tim repeat {brandName} di {rangeLabel(revenuePeriod.from, revenuePeriod.to)}. Data masuk lewat sinkron SosCom.
+            </p>
+          ) : (
+            <CsPerformanceTable
+              rows={csPerformance}
+              prevLabel={rangeLabel(prevPeriod.from, prevPeriod.to)}
+              share={csPaceShare}
+              hasTarget={targetMonth != null}
+              returnByCs={returnByCs}
+              expandedCs={expandedCs}
+              loadingCs={loadingCs}
+              segmentsByCs={segmentsByCs}
+              onToggle={toggleCsExpand}
+              onOpen={cs => navigate(`/monitor-cs?mode=compare&cs=${encodeURIComponent(cs)}&month=${revenuePeriod.to.slice(0, 7)}`)}
+            />
+          )}
+        </section>
+
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'stretch' }}>
+          <section aria-labelledby="daily-h" style={{ ...cardStyle, flex: '3 1 520px', minWidth: 0, padding: 20, alignSelf: 'flex-start' }}>
+            <DailyGmvChart
+              headingId="daily-h"
+              points={dailyRevenue}
+              from={revenuePeriod.from}
+              to={revenuePeriod.to}
+              month={targetMonth}
+              running={runningMonth}
+              monthTarget={target?.amount ?? null}
+            />
+          </section>
+
+          <section aria-labelledby="act-h" style={{ ...cardStyle, flex: '2 1 560px', minWidth: 0, padding: '20px 20px 8px' }}>
+            <h2 id="act-h" style={{ margin: '0 0 4px', fontSize: 13, fontWeight: 700, color: 'var(--color-text-primary)' }}>Aktivitas CS, {rangeLabel(period.from, period.to)}</h2>
+            <p style={{ margin: '0 0 10px', fontSize: 12, color: 'var(--color-text-secondary)' }}>Angka dalam kurung = lewat blast Everpro. Update report lebih dari 7 hari lalu ditandai.</p>
+            {activity === null ? (
+              <Skeleton style={{ width: '100%', height: 160, borderRadius: 8 }} />
+            ) : activity.length === 0 ? (
+              <p style={{ margin: '0 0 12px', fontSize: 13, color: 'var(--color-text-secondary)' }}>Belum ada aktivitas CS tercatat di periode ini.</p>
+            ) : (
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', minWidth: 420, borderCollapse: 'collapse', fontSize: 13, fontVariantNumeric: 'tabular-nums' }}>
+                  <thead>
+                    <tr style={wideTheadRow}>
+                      <th style={{ ...wideTh, textAlign: 'left', paddingLeft: 0 }}>CS</th>
+                      <th style={wideTh}>Onboarding</th>
+                      <th style={wideTh}>Follow up</th>
+                      <th style={wideTh} title="Baris yang diisi manual di daily tracker">Manual</th>
+                      <th style={wideTh} title="Customer yang dikerjakan dari list To Do">To Do</th>
+                      <th style={{ ...wideTh, paddingRight: 0 }}>Report</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {activity.map(row => {
+                      const stale = daysSince(row.lastReportAt)
+                      const late = stale == null || stale > 7
+                      return (
+                        <tr key={row.cs}>
+                          <td style={{ ...wideTd, textAlign: 'left', paddingLeft: 0, fontWeight: 600 }}>{row.cs}</td>
+                          <td style={wideTd}>{row.onboarding} <span style={{ color: 'var(--color-text-secondary)' }}>({row.onboardingEverpro})</span></td>
+                          <td style={wideTd}>{row.followUp} <span style={{ color: 'var(--color-text-secondary)' }}>({row.followUpEverpro})</span></td>
+                          <td style={wideTd}>{row.manual}</td>
+                          <td style={wideTd}>{row.todo}</td>
+                          <td style={{ ...wideTd, paddingRight: 0, fontWeight: late ? 600 : 400, color: late ? 'var(--color-warning-text)' : 'var(--color-text-secondary)' }}>
+                            {stale == null ? 'Belum ada' : stale === 0 ? 'Hari ini' : `${stale} hari lalu`}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        </div>
+
+        <section aria-labelledby="ret-h" style={{ ...cardStyle, padding: 20, display: 'flex', flexWrap: 'wrap', gap: 24 }}>
+          <div style={{ flex: '1 1 300px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div>
+              <h2 id="ret-h" style={{ margin: 0, fontSize: 13, fontWeight: 700, color: 'var(--color-text-primary)' }}>Retensi, versi Finance</h2>
+              <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--color-text-secondary)' }}>Per bulan order pertama{fallbackHint(cltvQuality)}</p>
+            </div>
+            {cltvError ? (
+              <p style={{ margin: 0, fontSize: 13, color: 'var(--color-danger-text)' }}>CLTV gagal dimuat: {cltvError}</p>
+            ) : cltvLoading ? (
+              <Skeleton style={{ width: '100%', height: 64 }} />
+            ) : cltvEmpty ? (
+              <p style={{ margin: 0, fontSize: 13, color: 'var(--color-text-secondary)' }}>
+                {cltvRunning ? 'CLTV sedang dihitung, sekitar 20 detik.' : 'Belum ada data CLTV. Angka dihitung ulang tiap malam.'}
+              </p>
+            ) : (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 16 }}>
+                <MoneyStat
+                  label="CLTV 12 bulan"
+                  value={cltvSummary?.latest12m ? formatRupiah(cltvSummary.latest12m.cltv) : 'Belum matang'}
+                  hint={cltvSummary?.latest12m ? `Cohort ${monthLabel(cltvSummary.latest12m.month)}` : 'Belum ada cohort yang genap 12 bulan.'}
+                />
+                <MoneyStat
+                  label="Beli lagi dalam 3 bulan"
+                  value={cltvSummary?.latestRepeat3m ? `${(cltvSummary.latestRepeat3m.rate * 100).toFixed(1).replace('.', ',')}%` : '-'}
+                  hint={cltvSummary?.latestRepeat3m ? `Cohort ${monthLabel(cltvSummary.latestRepeat3m.month)}` : undefined}
+                />
+                <MoneyStat label="Nilai per pembelian" value={cltvSummary?.latest12m ? formatRupiah(cltvSummary.latest12m.aov) : '-'} />
+              </div>
+            )}
+            <button type="button" onClick={() => navigate('/cltv')} style={linkBtnStyle}>Buka halaman CLTV</button>
+          </div>
+
+          <div style={{ flex: '1 1 420px', minWidth: 0 }}>
+            <h3 style={{ margin: 0, fontSize: 13, fontWeight: 700, color: 'var(--color-text-primary)' }}>KPI konversi repeat per CS</h3>
+            <p style={{ margin: '4px 0 10px', fontSize: 12, color: 'var(--color-text-secondary)' }}>
+              Cohort closing Team New {monthLabel(cohortMonth)}, repeat kapan pun, dinilai terhadap ekspektasi usia cohort.
+              {kpiTotal ? ` Umur cohort ${kpiTotal.cohortAgeDays} hari, ekspektasi ${kpiTotal.expectedRate}%.` : ''}
+              {gradedKpi.length > 0 ? ` ${kpiOnTarget} dari ${gradedKpi.length} CS tercapai.` : ''}
+            </p>
+            {repeatKpi === null ? (
+              <Skeleton style={{ width: '100%', height: 120, borderRadius: 8 }} />
+            ) : gradedKpi.length === 0 ? (
+              <p style={{ margin: 0, fontSize: 13, color: 'var(--color-text-secondary)' }}>Belum ada cohort {monthLabel(cohortMonth)} untuk brand ini.</p>
+            ) : (
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', minWidth: 420, borderCollapse: 'collapse', fontSize: 13, fontVariantNumeric: 'tabular-nums' }}>
+                  <thead>
+                    <tr style={wideTheadRow}>
+                      <th style={{ ...wideTh, textAlign: 'left', paddingLeft: 0 }}>CS Retention</th>
+                      <th style={wideTh}>Cohort</th>
+                      <th style={wideTh}>Konversi</th>
+                      <th style={wideTh} title="Konversi CS ini dibagi cohort CS ini">Rate</th>
+                      <th style={wideTh}>Vs ekspektasi</th>
+                      <th style={{ ...wideTh, paddingRight: 0 }}>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[...gradedKpi.map(r => ({ row: r, total: false, name: r.csRetention })), ...(kpiTotal ? [{ row: kpiTotal, total: true, name: 'Total brand' }] : [])].map(({ row, total, name }) => {
+                      const onTarget = row.gradeable && row.ageAdjustedRate !== null && row.ageAdjustedRate >= 1
+                      const cell = total ? { ...wideTd, fontWeight: 700, borderTop: '2px solid var(--color-border-strong)' } : wideTd
+                      return (
+                        <tr key={total ? '__total' : name}>
+                          <td style={{ ...cell, textAlign: 'left', paddingLeft: 0, fontWeight: total ? 700 : 600 }}>{name}</td>
+                          <td style={cell}>{row.cohortCount.toLocaleString('id-ID')}</td>
+                          <td style={cell}>{row.converted.toLocaleString('id-ID')}</td>
+                          <td style={{ ...cell, fontWeight: 700 }}>{row.rate}%</td>
+                          <td style={{ ...cell, fontWeight: 700, color: row.ageAdjustedRate === null ? 'var(--color-text-secondary)' : onTarget ? 'var(--color-success-text)' : 'var(--color-warning-text)' }}>
+                            {row.ageAdjustedRate === null ? '-' : `${row.ageAdjustedRate.toFixed(2).replace('.', ',')}x`}
+                          </td>
+                          <td style={{ ...cell, paddingRight: 0 }}>
+                            {!row.gradeable
+                              ? <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>Terlalu muda</span>
+                              : <span style={{ fontSize: 12, fontWeight: 700, color: onTarget ? 'var(--color-success-text)' : 'var(--color-warning-text)' }}>{onTarget ? 'Tercapai' : 'Belum'}</span>}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {unmappedKpi && unmappedKpi.cohortCount > 0 && (
+              <p style={{ margin: '10px 0 0', fontSize: 12, color: 'var(--color-text-secondary)' }}>
+                {unmappedKpi.cohortCount.toLocaleString('id-ID')} customer cohort {monthLabel(cohortMonth)} belum punya pasangan CS Retention, jadi tidak masuk KPI siapa pun. Isi di Pengaturan, Mapping CS New.
+              </p>
+            )}
+            <button type="button" onClick={() => navigate('/konversi-repeat')} style={{ ...linkBtnStyle, marginTop: 10 }}>Buka halaman Konversi Repeat</button>
+          </div>
+        </section>
+      </div>
+    )
+  }
+
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 28 }}>
@@ -1228,3 +1571,410 @@ function TargetComparison({ month, preset, target, actual, prevActual, prevLabel
   )
 }
 
+// ── Layar lebar (Dashboard v2) ─────────────────────────────────────────────
+
+const wideTheadRow = { fontSize: 11, fontWeight: 600, letterSpacing: '0.05em', textTransform: 'uppercase', color: 'var(--color-text-secondary)' } as const
+const wideTh = { padding: '8px 10px', borderBottom: '1px solid var(--color-border)', textAlign: 'right', fontWeight: 600, whiteSpace: 'nowrap' } as const
+const wideTd = { padding: '10px', borderBottom: '1px solid var(--color-border)', textAlign: 'right', color: 'var(--color-text-primary)', verticalAlign: 'middle', whiteSpace: 'nowrap' } as const
+const linkBtnStyle = {
+  alignSelf: 'flex-start', border: 'none', background: 'transparent', padding: '6px 0', minHeight: 32,
+  color: 'var(--color-primary)', fontSize: 13, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
+} as const
+
+const TONE_TEXT = { danger: 'var(--color-danger-text)', warning: 'var(--color-warning-text)', success: 'var(--color-success-text)' } as const
+
+function signedRupiah(n: number): string {
+  return `${n >= 0 ? 'Plus' : 'Minus'} ${formatRupiah(Math.abs(n))}`
+}
+
+function MoneyStat({ label, value, hint }: { label: string, value: string | null, hint?: string }) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 0 }}>
+      <span style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.05em', textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>{label}</span>
+      {value != null
+        ? <span style={{ fontSize: 20, fontWeight: 700, color: 'var(--color-text-primary)', fontVariantNumeric: 'tabular-nums' }}>{value}</span>
+        : <Skeleton style={{ width: 110, height: 22 }} />}
+      {hint && <span style={{ fontSize: 12, lineHeight: 1.4, color: 'var(--color-text-secondary)' }}>{hint}</span>}
+    </div>
+  )
+}
+
+function Notice({ tone, children }: { tone: 'danger' | 'warning', children: ReactNode }) {
+  return (
+    <div style={{
+      display: 'flex', alignItems: 'flex-start', gap: 8, padding: '10px 12px', borderRadius: 11, fontSize: 13, lineHeight: 1.45,
+      background: tone === 'danger' ? 'var(--color-danger-subtle)' : 'var(--color-warning-subtle)', color: TONE_TEXT[tone],
+    }}>
+      <AlertTriangle size={14} aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }} />
+      <span>{children}</span>
+    </div>
+  )
+}
+
+interface AttentionItem {
+  key: string
+  /** null while loading, or when the count does not apply to this period. */
+  count: number | null
+  tone: 'danger' | 'warning'
+  title: string
+  sub: string
+  action: { label: string, go: () => void } | null
+}
+
+function AttentionRow({ item }: { item: AttentionItem }) {
+  const hot = item.count != null && item.count > 0
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', borderTop: '1px solid var(--color-border)' }}>
+      <span style={{
+        minWidth: 44, flexShrink: 0, fontSize: 20, fontWeight: 700, fontVariantNumeric: 'tabular-nums',
+        color: hot ? TONE_TEXT[item.tone] : 'var(--color-text-secondary)',
+      }}>{item.count == null ? '-' : item.count.toLocaleString('id-ID')}</span>
+      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+        <span style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-text-primary)' }}>{item.title}</span>
+        <span style={{ fontSize: 12, lineHeight: 1.4, color: 'var(--color-text-secondary)' }}>{item.sub}</span>
+      </div>
+      {hot && item.action && (
+        <button type="button" onClick={item.action.go} style={{ ...ghostBtnStyle, height: 34, padding: '0 12px', fontSize: 12, borderRadius: 9, flexShrink: 0 }}>
+          {item.action.label}
+        </button>
+      )}
+    </div>
+  )
+}
+
+/**
+ * The page's focal point: the month's GMV against its target, with a mark where the month should
+ * be by the last closed business day. Bulan Ini reads at pace, Bulan Lalu against the whole month,
+ * 30 hari terakhir has no target and keeps last month as its only comparison.
+ */
+function PaceCard({ headingId, eyebrow, month, running, target, actual, prevActual, prevLabel, closedThrough, brandFilter, onFill }: {
+  headingId: string
+  eyebrow: string
+  month: string | null
+  running: boolean
+  target: { amount: number | null, missing: TargetBrand[] } | null
+  actual: number | null
+  prevActual: number | null
+  prevLabel: string
+  closedThrough: string
+  brandFilter: TargetBrand | null
+  onFill: () => void
+}) {
+  const monthName = month ? MONTH_NAMES[Number(month.slice(5, 7)) - 1] : null
+  const t = target?.amount ?? null
+  const pace = month && t != null && running ? gmvPace(t, month, closedThrough) : null
+  const share = actual != null && t ? actual / t : null
+  const paceShare = pace && pace.total > 0 ? Math.min(pace.elapsed / pace.total, 1) : null
+  const daysLeft = month && running ? remainingBusinessDays(month, closedThrough) : 0
+  const vsPrev = actual != null && prevActual != null ? actual - prevActual : null
+
+  return (
+    <>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '6px 14px' }}>
+        <h2 id={headingId} style={{ margin: 0, flexBasis: '100%', fontSize: 11, fontWeight: 600, letterSpacing: '0.05em', textTransform: 'uppercase', color: 'var(--color-text-secondary)' }}>{eyebrow}</h2>
+        {actual != null
+          ? <span style={{ fontSize: 40, fontWeight: 700, letterSpacing: '-0.02em', lineHeight: 1.1, color: 'var(--color-text-primary)', fontVariantNumeric: 'tabular-nums' }}>{formatRupiah(actual)}</span>
+          : <Skeleton style={{ width: 260, height: 44 }} />}
+        {t != null && <span style={{ fontSize: 14, color: 'var(--color-text-secondary)' }}>dari target {monthName} {formatRupiah(t)}</span>}
+      </div>
+
+      {month && target && t == null && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 12 }}>
+          <span style={{ fontSize: 14, color: 'var(--color-text-primary)' }}>Target {monthName} belum diisi, jadi pace belum bisa dihitung.</span>
+          <button type="button" onClick={onFill} style={{ ...ghostBtnStyle, height: 36, fontSize: 13 }}>Isi target</button>
+        </div>
+      )}
+      {!month && (
+        <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>Target hanya untuk periode Bulan Ini dan Bulan Lalu.</span>
+      )}
+
+      {t != null && share != null && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div style={{ position: 'relative', height: paceShare != null ? 34 : 12 }}>
+            {paceShare != null && (
+              <span style={{
+                position: 'absolute', top: 0, left: `${Math.min(Math.max(paceShare * 100, 9), 91)}%`, transform: 'translateX(-50%)',
+                fontSize: 11, fontWeight: 600, whiteSpace: 'nowrap', color: 'var(--color-text-primary)',
+              }}>Harusnya hari ini</span>
+            )}
+            <div
+              role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(Math.min(share, 1) * 100)}
+              aria-label={`Capaian target ${monthName}`}
+              style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 12, borderRadius: 6, background: 'var(--color-surface-alt)', border: '1px solid var(--color-border)', overflow: 'hidden' }}
+            >
+              <div style={{ width: `${Math.min(share, 1) * 100}%`, height: '100%', background: 'var(--color-primary)' }} />
+            </div>
+            {paceShare != null && (
+              <div aria-hidden="true" style={{ position: 'absolute', left: `${paceShare * 100}%`, bottom: -3, width: 2, height: 18, marginLeft: -1, borderRadius: 1, background: 'var(--color-text-primary)' }} />
+            )}
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 12, color: 'var(--color-text-secondary)' }}>
+            <span><b style={{ color: 'var(--color-text-primary)' }}>{Math.round(share * 100)}%</b> dari target</span>
+            <span>Target {monthName}</span>
+          </div>
+        </div>
+      )}
+
+      {pace && actual != null && t != null && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 24px', fontSize: 13, color: 'var(--color-text-primary)' }}>
+          <span style={{ fontWeight: 600, color: actual >= pace.expected ? TONE_TEXT.success : TONE_TEXT.danger }}>
+            {actual >= pace.expected ? 'Lebih' : 'Kurang'} {formatRupiah(Math.abs(actual - pace.expected))} dari pace
+          </span>
+          {daysLeft > 0 && t > actual && <span>Perlu <b style={{ fontVariantNumeric: 'tabular-nums' }}>{formatRupiah((t - actual) / daysLeft)}</b> per hari kerja</span>}
+          <span style={{ color: 'var(--color-text-secondary)' }}>Sisa {daysLeft} hari kerja</span>
+          {pace.elapsed > 0 && <span style={{ color: 'var(--color-text-secondary)' }}>Rata-rata sejauh ini {formatRupiah(actual / pace.elapsed)} per hari kerja</span>}
+        </div>
+      )}
+      {!running && month && t != null && actual != null && (
+        <div style={{ fontSize: 13, color: 'var(--color-text-primary)' }}>
+          Bulan sudah tutup. Capaian akhir <b>{Math.round((actual / t) * 100)}%</b> dari target,{' '}
+          <span style={{ fontWeight: 600, color: actual >= t ? TONE_TEXT.success : TONE_TEXT.danger }}>{signedRupiah(actual - t)}</span>.
+        </div>
+      )}
+
+      <div style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>
+        Vs {prevLabel}:{' '}
+        {vsPrev != null && prevActual != null ? (
+          <>
+            <span style={{ fontWeight: 600, color: vsPrev >= 0 ? TONE_TEXT.success : TONE_TEXT.danger }}>
+              {signedRupiah(vsPrev)}{prevActual > 0 ? ` (${formatPercent(vsPrev / prevActual)})` : ''}
+            </span>
+            {' '}dari {formatRupiah(prevActual)}
+          </>
+        ) : 'memuat'}
+      </div>
+      {!brandFilter && target && target.missing.length > 0 && t != null && (
+        <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
+          Target {target.missing.map(b => BRAND_NAMES[b]).join(' dan ')} {monthName} belum diisi, jadi target di atas hanya {(['amura', 'reglow'] as TargetBrand[]).filter(b => !target.missing.includes(b)).map(b => BRAND_NAMES[b]).join(' dan ')}.
+        </div>
+      )}
+    </>
+  )
+}
+
+function CsPerformanceTable({ rows, prevLabel, share, hasTarget, returnByCs, expandedCs, loadingCs, segmentsByCs, onToggle, onOpen }: {
+  rows: CsTargetRow[]
+  prevLabel: string
+  /** Share of the month due by the last closed day; null when the period has no target. */
+  share: number | null
+  hasTarget: boolean
+  returnByCs: Map<string, ReturnAlertPeriodRow>
+  expandedCs: string | null
+  loadingCs: string | null
+  segmentsByCs: Record<string, SegmentBreakdownRow[]>
+  onToggle: (cs: string) => void
+  onOpen: (cs: string) => void
+}) {
+  return (
+    <div style={{ overflowX: 'auto' }}>
+      <table style={{ width: '100%', minWidth: 860, borderCollapse: 'collapse', fontSize: 13, fontVariantNumeric: 'tabular-nums' }}>
+        <thead>
+          <tr style={wideTheadRow}>
+            <th style={{ ...wideTh, textAlign: 'left', paddingLeft: 0 }}>CS</th>
+            <th style={wideTh}>GMV</th>
+            <th style={wideTh}>Vs {prevLabel}</th>
+            {hasTarget && <th style={{ ...wideTh, textAlign: 'left', width: 260 }}>Capaian target</th>}
+            {hasTarget && <th style={wideTh}>Perlu per hari kerja</th>}
+            <th style={{ ...wideTh, paddingRight: 0 }} title="Return alert yang muncul di periode ini, dalam kurung yang belum disentuh">Return alert</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(row => {
+            const open = expandedCs === row.cs
+            const prevPct = row.prev > 0 ? row.vsPrev / row.prev : null
+            const capShare = row.monthTarget ? row.now / row.monthTarget : null
+            const onPace = row.vsTarget != null && row.vsTarget >= 0
+            const ret = returnByCs.get(row.cs)
+            return [
+              <tr key={row.cs}>
+                <td style={{ ...wideTd, textAlign: 'left', paddingLeft: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <button
+                      type="button"
+                      onClick={() => onToggle(row.cs)}
+                      aria-expanded={open}
+                      aria-label={`Segmen RFM pelanggan ${row.cs}`}
+                      title="Segmen RFM pelanggan"
+                      style={{ width: 32, height: 32, display: 'flex', alignItems: 'center', justifyContent: 'center', border: 'none', borderRadius: 8, background: 'transparent', color: 'var(--color-text-secondary)', cursor: 'pointer', flexShrink: 0 }}
+                    >{open ? <ChevronDown size={15} /> : <ChevronRight size={15} />}</button>
+                    <button
+                      type="button"
+                      onClick={() => onOpen(row.cs)}
+                      title="Bandingkan di Monitor CS"
+                      style={{ border: 'none', background: 'transparent', padding: '6px 0', cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, fontWeight: 600, color: 'var(--color-text-primary)', textAlign: 'left' }}
+                    >{row.cs}</button>
+                  </div>
+                </td>
+                <td style={{ ...wideTd, fontWeight: 600 }}>{formatRupiah(row.now)}</td>
+                <td style={{ ...wideTd, color: row.vsPrev >= 0 ? TONE_TEXT.success : TONE_TEXT.danger }}>
+                  {signedRupiah(row.vsPrev)} <span style={{ fontSize: 12 }}>{prevPct != null ? `(${formatPercent(prevPct)})` : '(baru)'}</span>
+                </td>
+                {hasTarget && (
+                  <td style={{ ...wideTd, textAlign: 'left' }}>
+                    {capShare != null ? (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }} title={row.periodTarget != null ? `Seharusnya ${formatRupiah(row.periodTarget)}, target bulan ${formatRupiah(row.monthTarget ?? 0)}` : undefined}>
+                        <div style={{ position: 'relative', flex: 1, height: 8, borderRadius: 4, background: 'var(--color-surface-alt)', border: '1px solid var(--color-border)' }}>
+                          <div style={{ width: `${Math.min(capShare, 1) * 100}%`, height: '100%', borderRadius: 4, background: onPace ? 'var(--color-primary)' : 'var(--color-text-secondary)' }} />
+                          {share != null && share < 1 && (
+                            <div aria-hidden="true" style={{ position: 'absolute', left: `${share * 100}%`, top: -5, width: 2, height: 16, marginLeft: -1, borderRadius: 1, background: 'var(--color-text-primary)' }} />
+                          )}
+                        </div>
+                        <span style={{ width: 40, textAlign: 'right', fontWeight: 600 }}>{Math.round(capShare * 100)}%</span>
+                      </div>
+                    ) : <span style={{ color: 'var(--color-text-secondary)' }}>Belum ada target</span>}
+                  </td>
+                )}
+                {hasTarget && <td style={wideTd}>{row.needPerDay != null ? formatRupiah(row.needPerDay) : '-'}</td>}
+                <td style={{ ...wideTd, paddingRight: 0 }}>
+                  {ret && ret.total > 0 ? (
+                    <>
+                      <span style={{ fontWeight: 600 }}>{ret.total}</span>
+                      {ret.pending > 0 && <span style={{ color: TONE_TEXT.warning, fontWeight: 600 }}> ({ret.pending} belum)</span>}
+                    </>
+                  ) : <span style={{ color: 'var(--color-text-secondary)' }}>0</span>}
+                </td>
+              </tr>,
+              open && (
+                <tr key={`${row.cs}-seg`}>
+                  <td colSpan={hasTarget ? 6 : 4} style={{ padding: '4px 0 12px 36px', borderBottom: '1px solid var(--color-border)' }}>
+                    <div style={{ padding: '10px 12px', background: 'var(--color-bg)', border: '1px solid var(--color-border)', borderRadius: 11, maxWidth: 640 }}>
+                      {loadingCs === row.cs
+                        ? <Skeleton style={{ width: '100%', height: 90 }} />
+                        : <SegmentBreakdown rows={segmentsByCs[row.cs] ?? []} />}
+                    </div>
+                  </td>
+                </tr>
+              ),
+            ]
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function shortDate(iso: string): string {
+  return new Date(`${iso}T00:00:00`).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })
+}
+
+/**
+ * Daily GMV as bars against the target each business day needs. Sundays carry no revenue (their
+ * orders are booked on Monday), so their bar stays flat. In the running month the days still to
+ * come are drawn as outlines at the daily target, so the month's remaining shape is visible.
+ */
+function DailyGmvChart({ headingId, points, from, to, month, running, monthTarget }: {
+  headingId: string
+  points: DailyRevenuePoint[] | null
+  from: string
+  to: string
+  month: string | null
+  running: boolean
+  monthTarget: number | null
+}) {
+  const [asTable, setAsTable] = useState(false)
+  const dailyTarget = month && monthTarget ? monthTarget / businessDaysInMonth(month) : null
+  const monthName = month ? MONTH_NAMES[Number(month.slice(5, 7)) - 1] : null
+
+  const days = useMemo(() => {
+    if (!points) return []
+    const byDay = new Map(points.map(p => [p.day, p]))
+    let end = to
+    if (running && month) {
+      const [y, m] = month.split('-').map(Number)
+      end = `${month}-${String(new Date(y, m, 0).getDate()).padStart(2, '0')}`
+    }
+    const out: { day: string, gmv: number, orders: number, future: boolean, sunday: boolean }[] = []
+    for (let d = new Date(`${from}T00:00:00`); toLocalDateString(d) <= end; d.setDate(d.getDate() + 1)) {
+      const day = toLocalDateString(d)
+      const p = byDay.get(day)
+      out.push({ day, gmv: p?.gmv ?? 0, orders: p?.orders ?? 0, future: day > to, sunday: d.getDay() === 0 })
+    }
+    return out
+  }, [points, from, to, month, running])
+
+  const max = Math.max(...days.map(d => d.gmv), (dailyTarget ?? 0) * 1.15, 1)
+  const closed = days.filter(d => !d.future)
+  const total = closed.reduce((s, d) => s + d.gmv, 0)
+  const workDays = closed.filter(d => !d.sunday)
+  const metDays = dailyTarget ? workDays.filter(d => d.gmv >= dailyTarget).length : null
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+        <div>
+          <h2 id={headingId} style={{ margin: 0, fontSize: 13, fontWeight: 700, color: 'var(--color-text-primary)' }}>
+            {dailyTarget ? `GMV harian vs target per hari kerja, ${monthName}` : `GMV harian, ${rangeLabel(from, to)}`}
+          </h2>
+          {metDays != null && (
+            <p style={{ margin: '4px 0 0', fontSize: 12, color: 'var(--color-text-secondary)' }}>
+              {metDays} dari {workDays.length} hari kerja mencapai {formatRupiah(dailyTarget ?? 0)}.
+            </p>
+          )}
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          {dailyTarget && !asTable && (
+            <span style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--color-text-secondary)' }}>
+              <span aria-hidden="true" style={{ width: 16, borderTop: '2px dashed var(--color-text-primary)' }} />Target per hari kerja
+            </span>
+          )}
+          <button type="button" onClick={() => setAsTable(v => !v)} style={{ ...linkBtnStyle, alignSelf: 'auto' }}>
+            {asTable ? 'Lihat grafik' : 'Lihat tabel'}
+          </button>
+        </div>
+      </div>
+
+      {points === null ? (
+        <Skeleton style={{ width: '100%', height: 200, borderRadius: 10 }} />
+      ) : total === 0 ? (
+        <p style={{ margin: 0, fontSize: 13, color: 'var(--color-text-secondary)' }}>Belum ada order tim repeat di {rangeLabel(from, to)}.</p>
+      ) : asTable ? (
+        <div style={{ maxHeight: 220, overflowY: 'auto', border: '1px solid var(--color-border)', borderRadius: 11 }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13, fontVariantNumeric: 'tabular-nums' }}>
+            <thead>
+              <tr style={{ ...wideTheadRow, position: 'sticky', top: 0, background: 'var(--color-surface)' }}>
+                <th style={{ ...wideTh, textAlign: 'left', paddingLeft: 12 }}>Tanggal</th>
+                <th style={wideTh}>GMV</th>
+                <th style={{ ...wideTh, paddingRight: 12 }}>Order</th>
+              </tr>
+            </thead>
+            <tbody>
+              {closed.map(d => (
+                <tr key={d.day}>
+                  <td style={{ ...wideTd, textAlign: 'left', paddingLeft: 12 }}>{shortDate(d.day)}{d.sunday ? ', Minggu' : ''}</td>
+                  <td style={wideTd}>{formatRupiah(d.gmv)}</td>
+                  <td style={{ ...wideTd, paddingRight: 12 }}>{d.orders.toLocaleString('id-ID')}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div>
+          <div
+            role="img"
+            aria-label={`Grafik batang GMV harian ${rangeLabel(from, to)}, total ${formatRupiah(total)}${dailyTarget ? `, target ${formatRupiah(dailyTarget)} per hari kerja` : ''}. Pakai tombol Lihat tabel untuk angka per hari.`}
+            style={{ position: 'relative', height: 180, display: 'flex', alignItems: 'flex-end', gap: 3, borderBottom: '1px solid var(--color-border-strong)' }}
+          >
+            {dailyTarget && (
+              <div aria-hidden="true" style={{ position: 'absolute', left: 0, right: 0, bottom: `${(dailyTarget / max) * 100}%`, borderTop: '2px dashed var(--color-text-primary)', opacity: 0.7, pointerEvents: 'none' }} />
+            )}
+            {days.map(d => (
+              <div
+                key={d.day}
+                title={d.future ? `${shortDate(d.day)}: belum lewat` : `${shortDate(d.day)}: ${formatRupiah(d.gmv)}, ${d.orders} order`}
+                style={d.future
+                  ? { flex: 1, height: d.sunday || !dailyTarget ? 2 : `${(dailyTarget / max) * 100}%`, border: '1px dashed var(--color-border-strong)', borderBottom: 0, borderRadius: '3px 3px 0 0', boxSizing: 'border-box' }
+                  : { flex: 1, height: d.gmv > 0 ? `${Math.max((d.gmv / max) * 100, 1)}%` : 2, background: d.gmv > 0 ? 'var(--color-text-secondary)' : 'var(--color-border-strong)', borderRadius: '3px 3px 0 0' }}
+              />
+            ))}
+          </div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 6, fontSize: 12, color: 'var(--color-text-secondary)' }}>
+            <span>{shortDate(days[0]?.day ?? from)}</span>
+            {days.length > 2 && <span>{shortDate(days[Math.floor(days.length / 2)].day)}</span>}
+            <span>{shortDate(days[days.length - 1]?.day ?? to)}</span>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
