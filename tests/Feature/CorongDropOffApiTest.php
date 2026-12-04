@@ -109,7 +109,20 @@ class CorongDropOffApiTest extends TestCase
 
         $this->assertSame(['AM-A'], array_column($res->json('gates.0.sku.up'), 'sku'));
         $this->assertSame(['AM-B'], array_column($res->json('gates.0.sku.down'), 'sku'));
-        $this->assertSame(2, $res->json('gates.0.sku.hidden'));
+        // AM-C cukup besar tapi belum matang; AM-D terlalu kecil untuk disebut.
+        $this->assertSame([['sku' => 'AM-C', 'customers' => 70, 'jalan' => 40]], $res->json('gates.0.sku.hidden'));
+    }
+
+    public function test_sku_per_cs_dibanding_rata_rata_gerbang(): void
+    {
+        $this->row(1, 'naik', ['entry_skus' => '{AM-A}', 'cs' => 'Putri'], 20);
+        $this->row(1, 'drop', ['entry_skus' => '{AM-A}', 'cs' => 'Putri'], 10);
+        $this->row(1, 'drop', ['entry_skus' => '{AM-A}', 'cs' => 'Asiah'], 70);
+
+        $res = $this->actingAs($this->user('admin'))->getJson('/api/lead/corong-dropoff/sku?brand=amura&gate=1&cs=Putri')->assertOk();
+
+        // Gerbang 20 dari 100 = 20%; AM-A milik Putri 20 dari 30.
+        $res->assertJsonPath('up.0.sku', 'AM-A')->assertJsonPath('up.0.delta', 46.7)->assertJsonPath('up.0.customers', 30);
     }
 
     public function test_tanpa_brand_menjumlahkan_dua_brand(): void

@@ -210,6 +210,7 @@ Route::middleware(['role:admin', 'password.changed'])->group(function () {
     Route::get('/lead/derived/status', [LeadSettingsController::class, 'derivedStatus']);
     Route::get('/lead/corong-dropoff', [CorongDropOffController::class, 'show']);
     Route::get('/lead/corong-dropoff/drop-customers', [CorongDropOffController::class, 'dropCustomers']);
+    Route::get('/lead/corong-dropoff/sku', [CorongDropOffController::class, 'sku']);
     Route::get('/lead/pengajuan', [PengajuanController::class, 'leadIndex']);
     Route::post('/lead/pengajuan/{pengajuan}/review', [PengajuanController::class, 'leadReview']);
     Route::put('/lead/dead-customers/{dead}/status', [DeadCustomerController::class, 'leadUpdateStatus'])->whereNumber('dead');

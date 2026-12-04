@@ -161,23 +161,48 @@ class CorongDropOffController extends Controller
         return round(100 * $c['naik'] / $resolved, 1);
     }
 
+    /** Daftar SKU satu gerbang untuk satu CS; rata-rata pembandingnya tetap rata-rata gerbang semua CS. */
+    public function sku(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'gate' => ['required', 'integer', Rule::in(array_keys(self::GATES))],
+            'cs' => ['required', 'string', 'max:200'],
+        ]);
+        [$where, $bindings] = $this->filter($request);
+        $gate = (int) $data['gate'];
+        $counts = "count(*) AS masuk, count(*) FILTER (WHERE status = 'naik') AS naik,
+            count(*) FILTER (WHERE status = 'drop') AS drop, count(*) FILTER (WHERE status = 'jalan') AS jalan";
+        $all = DB::selectOne("SELECT {$counts} FROM funnel_gate_rows WHERE {$where} AND gate = ?", [...$bindings, $gate]);
+        $rows = DB::select("SELECT s.sku, {$counts} FROM funnel_gate_rows CROSS JOIN LATERAL unnest(entry_skus) AS s(sku)
+            WHERE {$where} AND gate = ? AND cs = ? GROUP BY s.sku", [...$bindings, $gate, $data['cs']]);
+
+        return response()->json($this->skuLists(collect($rows), $this->pct($this->counts($all))));
+    }
+
+    /**
+     * SKU tampil kalau naik + drop >= 30 dan paling banyak separuh customernya masih berjalan.
+     * "hidden" = SKU yang cukup besar (>= 30 customer) tapi belum matang, mis. SKU yang baru dijual.
+     */
     private function skuLists($rows, ?float $gatePct): array
     {
         $shown = [];
-        $hidden = 0;
+        $hidden = [];
         foreach ($rows as $r) {
             $c = $this->counts($r);
             $resolved = $c['naik'] + $c['drop'];
             $pct = $this->pct($c);
+            if ($pct === null && $c['masuk'] >= self::SKU_MIN_RESOLVED) {
+                $hidden[] = ['sku' => $r->sku, 'customers' => $c['masuk'], 'jalan' => $c['jalan']];
+            }
             if ($resolved < self::SKU_MIN_RESOLVED || $pct === null || $gatePct === null) {
-                $hidden++;
-
                 continue;
             }
             $shown[] = ['sku' => $r->sku, 'customers' => $c['masuk']] + $c + ['pct' => $pct, 'delta' => round($pct - $gatePct, 1)];
         }
         $up = collect($shown)->filter(fn ($s) => $s['delta'] > 0)->sortByDesc('delta')->take(self::SKU_LIST_SIZE)->values()->all();
         $down = collect($shown)->filter(fn ($s) => $s['delta'] < 0)->sortBy('delta')->take(self::SKU_LIST_SIZE)->values()->all();
+
+        $hidden = collect($hidden)->sortByDesc('customers')->take(5)->values()->all();
 
         return ['up' => $up, 'down' => $down, 'hidden' => $hidden];
     }
