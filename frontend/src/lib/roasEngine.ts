@@ -71,7 +71,10 @@ export interface RoasSummary {
 // with "Survey" fall outside that default and need a manual tag (e.g. utility/otp) to be billed.
 // This closes the "hundreds of untagged messages" backlog for ordinary marketing blasts while
 // still letting a manual tag override the default for any specific broadcast.
-const EFFECTIVE_CATEGORY = `COALESCE(bc.category, CASE WHEN eb.broadcast_name NOT LIKE 'Survey%' THEN 'marketing' ELSE NULL END)`
+// A blast with no broadcast name (Everpro callbacks can arrive without one) is not a "Survey..."
+// broadcast, so it is marketing too. Without the COALESCE, `NULL NOT LIKE` is NULL and every such
+// blast fell out of the cost as if it were an untagged survey.
+const EFFECTIVE_CATEGORY = `COALESCE(bc.category, CASE WHEN COALESCE(eb.broadcast_name, '') NOT LIKE 'Survey%' THEN 'marketing' ELSE NULL END)`
 //
 // Revenue: for each completed order, find its single most-recent qualifying blast to that
 // customer (any time before the order) — if that blast landed within `windowDays` of the order
