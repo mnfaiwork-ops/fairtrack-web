@@ -44,7 +44,7 @@ Agent yang men-deploy di server produksi (`ft.sinergisuperapp.com`): ikuti `depl
 ## Repo desktop (sumber paritas)
 
 - Lead: `~/ClaudeCode/ProjectInternal/fairtrack-lead` (tag `vX.Y.Z`). Web sudah sinkron sampai 1.23.0.
-- CS: `~/ClaudeCode/ProjectInternal/fairtrack-cs` (tag `v1.0.N`). Web sudah sinkron sampai 1.0.51.
+- CS: `~/ClaudeCode/ProjectInternal/fairtrack-cs` (tag `v1.0.N`). Web sudah sinkron sampai 1.0.52.
 - Keputusan Fai 3 Nov: kejar paritas tiap rilis desktop. Cara: `git diff vLAMA vBARU -- src/` lalu `git apply --3way` ke `frontend/` (Lead) atau `frontend/src/cs/` (CS). `App.tsx` tetap versi web.
 - Tata letak layar sempit halaman Lead (Dashboard, Monitor CS, Pelanggan, Laporan, CustomerDrawer, `lib/useNarrow.ts`) sudah di master desktop (merge `web-hp-layout`, 27 Nov, setelah tag v1.24.0). Saat sinkron rilis desktop berikutnya, pastikan perubahan itu tidak hilang.
 - Bagian desktop yang tidak dibawa: import file warehouse, `importCsDb`, `dbMerge`, `leadTransfer`, backup WAL, reset brand / reset semua.
