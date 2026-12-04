@@ -5,14 +5,17 @@ import { writeFile } from '@tauri-apps/plugin-fs'
 import { ChevronLeft, ChevronRight, Download, Phone } from 'lucide-react'
 import { qs } from '../web/api'
 import {
-  getEverproBlasts, getEverproSummary, getBlastedNotClosing, getBlastCsPrefixes,
-  type EverproBlastRow, type EverproSummary, type CrossReferenceRow, type EverproFilters,
+  getEverproBlasts, getEverproSummary, getEverproCampaigns, getBlastedNotClosing, getBlastCsPrefixes,
+  type EverproBlastRow, type EverproSummary, type EverproCampaignRow, type CrossReferenceRow, type EverproFilters,
 } from '../lib/everproQueries'
+import { computeRoas, getEverproDataRange, type RoasSummary } from '../lib/roasEngine'
 import { subscribeActiveBrand, getActiveBrand } from '../lib/brandStore'
 import Select from '../components/Select'
 import DatePicker from '../components/DatePicker'
 import EverproReadStatusPanel from '../components/EverproReadStatusPanel'
-import { Skeleton, SkeletonTableRows } from '../components/Skeleton'
+import { SkeletonTableRows } from '../components/Skeleton'
+import StatCard from '../components/StatCard'
+import Pager, { pageSlice } from '../components/Pager'
 import { cardStyle, ghostBtnStyle, inputStyle } from '../lib/styles'
 import ExportXlsxButton from '../components/ExportXlsxButton'
 import CardTable from '../components/mobile/CardTable'
@@ -27,17 +30,14 @@ const STATUS_META: Record<string, { bg: string, color: string }> = {
 
 type Mode = 'semua' | 'status-baca' | 'belum-closing'
 
+// Same attribution window as the Dashboard's Everpro ROAS and Kirimdev Blast, so the numbers compare.
+const ROAS_WINDOW_DAYS = 14
+const fmt = (n: number | undefined) => (n ?? 0).toLocaleString('id-ID')
+const num = { padding: '10px', textAlign: 'right' } as const
+const today = () => new Date().toLocaleDateString('sv-SE')
+
 function formatCurrency(n: number): string {
   return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n)
-}
-
-function StatCard({ label, value, loading }: { label: string, value: number, loading?: boolean }) {
-  return (
-    <div style={{ ...cardStyle, padding: 16 }}>
-      <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.05em', textTransform: 'uppercase', color: 'var(--color-text-secondary)', marginBottom: 6 }}>{label}</div>
-      {loading ? <Skeleton style={{ width: 48, height: 24 }} /> : <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--color-text-primary)' }}>{value}</div>}
-    </div>
-  )
 }
 
 export default function EverproBlast() {
@@ -47,6 +47,12 @@ export default function EverproBlast() {
   const [dateTo, setDateTo] = useState('')
   const [broadcastName, setBroadcastName] = useState('')
   const [status, setStatus] = useState('')
+  const [cs, setCs] = useState('')
+  const [campaigns, setCampaigns] = useState<EverproCampaignRow[]>([])
+  const [campaignPage, setCampaignPage] = useState(1)
+  const [roas, setRoas] = useState<RoasSummary | null>(null)
+  const [roasPeriod, setRoasPeriod] = useState<{ from: string, to: string } | null>(null)
+  const [roasLoading, setRoasLoading] = useState(true)
   const [rows, setRows] = useState<EverproBlastRow[]>([])
   const [summary, setSummary] = useState<EverproSummary>({ total: 0, terkirim: 0, gagal: 0, cocok: 0 })
   const [loading, setLoading] = useState(true)
@@ -64,17 +70,37 @@ export default function EverproBlast() {
   // "Semua Blast" tab above — the full set stays in `crossRef` for the Export button.
   const [crossRefPage, setCrossRefPage] = useState(1)
 
-  async function load() {
+  useEffect(() => {
     if (!activeBrand) return
+    let cancelled = false
     setLoading(true)
-    const filters: EverproFilters = { dateFrom: dateFrom || undefined, dateTo: dateTo || undefined, broadcastName: broadcastName || undefined, status: status || undefined, brand: activeBrand }
-    setRows(await getEverproBlasts(filters))
-    setSummary(await getEverproSummary(filters))
-    setPage(1)
-    setLoading(false)
-  }
+    const filters: EverproFilters = { dateFrom: dateFrom || undefined, dateTo: dateTo || undefined, broadcastName: broadcastName || undefined, status: status || undefined, csPrefix: cs || undefined, brand: activeBrand }
+    ;(async () => {
+      const [r, sm, c] = await Promise.all([getEverproBlasts(filters), getEverproSummary(filters), getEverproCampaigns(filters)])
+      if (cancelled) return
+      setRows(r); setSummary(sm); setCampaigns(c)
+      setPage(1); setCampaignPage(1); setLoading(false)
+    })()
+    return () => { cancelled = true }
+  }, [dateFrom, dateTo, broadcastName, status, cs, activeBrand])
 
-  useEffect(() => { load() }, [dateFrom, dateTo, broadcastName, status, activeBrand])
+  // ROAS reads every blast and order in the period (over 10 s for all Amura data), so it loads on
+  // its own and the tables above do not wait for it. It only follows brand and dates.
+  useEffect(() => {
+    if (!activeBrand) return
+    let cancelled = false
+    setRoasLoading(true)
+    ;(async () => {
+      const range = await getEverproDataRange(activeBrand)
+      // With no dates picked, ROAS covers all Everpro data FT holds for this brand, like Kirimdev Blast.
+      const from = dateFrom || range.minDate || today()
+      const to = dateTo || today()
+      const ro = await computeRoas({ from, to, windowDays: ROAS_WINDOW_DAYS, brand: activeBrand })
+      if (cancelled) return
+      setRoas(ro); setRoasPeriod({ from, to }); setRoasLoading(false)
+    })()
+    return () => { cancelled = true }
+  }, [dateFrom, dateTo, activeBrand])
 
   useEffect(() => {
     if (!activeBrand) return
@@ -105,6 +131,18 @@ export default function EverproBlast() {
     if (!dest) return
     const out = XLSX.write(wb, { type: 'array', bookType: 'xlsx' })
     await writeFile(dest, new Uint8Array(out))
+  }
+
+  async function handleExportCampaigns() {
+    const ws = XLSX.utils.json_to_sheet(campaigns.map(c => ({
+      Kampanye: c.campaign ?? '(tanpa nama broadcast)', CS: c.cs_name ?? '', Kategori: c.category ?? 'belum ditag', 'Tanggal Kirim': c.send_date ?? '',
+      Total: c.total, Read: c.read, 'Delivered (belum read)': c.delivered, 'Success (belum delivered)': c.success, Gagal: c.failed, 'Cocok ke Customer': c.matched,
+    })))
+    const wb = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(wb, ws, 'Kampanye')
+    const dest = await save({ defaultPath: 'everpro_kampanye.xlsx', filters: [{ name: 'Excel', extensions: ['xlsx'] }] })
+    if (!dest) return
+    await writeFile(dest, new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx' })))
   }
 
   async function handleExportCrossRef() {
@@ -142,6 +180,10 @@ export default function EverproBlast() {
 
       {mode === 'semua' && <>
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+        <Select value={cs} onChange={setCs} style={{ height: 38, width: 180 }}>
+          <option value="">Semua CS</option>
+          {crossRefCsOptions.map(c => <option key={c} value={c}>{c}</option>)}
+        </Select>
         <DatePicker value={dateFrom} onChange={setDateFrom} placeholder="Dari tanggal" style={{ height: 38, width: 155 }} />
         <span style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>s/d</span>
         <DatePicker value={dateTo} onChange={setDateTo} placeholder="Sampai tanggal" style={{ height: 38, width: 155 }} />
@@ -154,6 +196,7 @@ export default function EverproBlast() {
           <option value="failed">Failed</option>
         </Select>
         <div style={{ display: 'flex', gap: 8, marginLeft: 'auto', flexWrap: 'wrap' }}>
+          <ExportXlsxButton onExport={handleExportCampaigns} disabled={campaigns.length === 0} label={`Kampanye (${campaigns.length})`} style={{ height: 38, cursor: campaigns.length === 0 ? 'not-allowed' : 'pointer' }} />
           <button
             type="button"
             disabled={!activeBrand}
@@ -184,14 +227,80 @@ export default function EverproBlast() {
         </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 14 }}>
-        <StatCard label="Total Blast" value={summary.total} loading={loading} />
-        <StatCard label="Terkirim" value={summary.terkirim} loading={loading} />
-        <StatCard label="Gagal" value={summary.gagal} loading={loading} />
-        <StatCard label="Cocok ke Customer" value={summary.cocok} loading={loading} />
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 14 }}>
+        <StatCard label="Total Blast" value={fmt(summary.total)} loading={loading} />
+        <StatCard label="Terkirim" value={fmt(summary.terkirim)} loading={loading} />
+        <StatCard label="Gagal" value={fmt(summary.gagal)} loading={loading} />
+        <StatCard label="Cocok ke Customer" value={fmt(summary.cocok)} loading={loading} />
+      </div>
+
+      <div style={{ ...cardStyle, padding: 16 }}>
+        <div style={{ fontSize: 14, fontWeight: 700, color: 'var(--color-text-primary)' }}>ROAS Everpro</div>
+        <div style={{ fontSize: 11, color: 'var(--color-text-muted)', margin: '4px 0 12px' }}>
+          {roasPeriod && !roasLoading ? `Blast ${roasPeriod.from} s.d. ${roasPeriod.to}. ` : ''}
+          Order dihitung kalau blast Everpro terakhir sebelum order jatuh dalam {ROAS_WINDOW_DAYS} hari. Tarif per pesan memakai Pengaturan &gt; Biaya Blast. Angkanya sama dengan ROAS blast di Dashboard untuk periode yang sama; filter CS, broadcast, dan status tidak ikut.
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 14 }}>
+          <StatCard label="Biaya Blast" value={formatCurrency(roas?.cost ?? 0)} sub={`${fmt(roas?.billedBlastCount)} pesan ditagih`} loading={roasLoading} />
+          <StatCard label="Omzet Teratribusi" value={formatCurrency(roas?.revenue ?? 0)} sub={`${fmt(roas?.attributedOrderCount)} order`} loading={roasLoading} />
+          <StatCard label="ROAS" value={roas?.roas == null ? '-' : `${roas.roas.toFixed(1)}x`} loading={roasLoading} />
+        </div>
+        {!roasLoading && (roas?.uncategorizedBlastCount ?? 0) > 0 && (
+          <div style={{ fontSize: 11, color: 'var(--color-warning)', marginTop: 10 }}>
+            {fmt(roas?.uncategorizedBlastCount)} pesan broadcast "Survey..." belum masuk biaya. Tag di Pengaturan kalau seharusnya dihitung.
+          </div>
+        )}
       </div>
 
       <div style={{ ...cardStyle, padding: 4 }}>
+        <div style={{ padding: '12px 10px 4px', fontSize: 14, fontWeight: 700, color: 'var(--color-text-primary)' }}>Kampanye</div>
+        <div style={{ fontSize: 11, color: 'var(--color-text-muted)', padding: '0 10px 8px' }}>
+          Satu baris per nama broadcast Everpro. Klik kampanye untuk melihat penerimanya di Detail per Penerima.
+        </div>
+        {!loading && campaigns.length === 0 ? (
+          <div style={{ padding: 40, textAlign: 'center', color: 'var(--color-text-muted)', fontSize: 13 }}>Belum ada blast Everpro untuk filter ini.</div>
+        ) : (
+          <>
+            <div style={{ overflowX: 'auto' }}>
+              <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+                <thead>
+                  <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
+                    <th style={{ padding: '8px 10px', fontWeight: 600 }}>Kampanye</th>
+                    <th style={{ padding: '8px 10px', fontWeight: 600 }}>Kategori</th>
+                    {['Total', 'Read', 'Delivered', 'Success', 'Gagal', 'Cocok'].map(h => <th key={h} style={{ padding: '8px 10px', fontWeight: 600, textAlign: 'right' }}>{h}</th>)}
+                  </tr>
+                </thead>
+                <tbody>
+                  {loading ? <SkeletonTableRows cols={8} /> : pageSlice(campaigns, campaignPage).map(c => (
+                    <tr key={c.campaign ?? '(tanpa nama)'} style={{ borderTop: '1px solid var(--color-border)' }}>
+                      <td style={{ padding: '10px' }}>
+                        {c.campaign ? (
+                          <button type="button" onClick={() => setBroadcastName(c.campaign ?? '')} title="Tampilkan penerima kampanye ini" style={{ border: 'none', background: 'transparent', padding: 0, cursor: 'pointer', fontFamily: 'inherit', fontSize: 13, fontWeight: 600, color: 'var(--color-text-primary)', textAlign: 'left' }}>{c.campaign}</button>
+                        ) : <span style={{ fontWeight: 600, color: 'var(--color-text-secondary)' }}>(tanpa nama broadcast)</span>}
+                        <div style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>{[c.cs_name, c.send_date].filter(Boolean).join(' · ')}</div>
+                      </td>
+                      <td style={{ padding: '10px', color: 'var(--color-text-secondary)' }}>{c.category ?? 'belum ditag'}</td>
+                      <td style={num}>{fmt(c.total)}</td>
+                      <td style={num}>{fmt(c.read)}</td>
+                      <td style={num}>{fmt(c.delivered)}</td>
+                      <td style={num}>{fmt(c.success)}</td>
+                      <td style={num}>{fmt(c.failed)}</td>
+                      <td style={num}>{fmt(c.matched)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table></CardTable>
+            </div>
+            {!loading && <Pager page={campaignPage} total={campaigns.length} onPage={setCampaignPage} />}
+          </>
+        )}
+      </div>
+
+      <div style={{ ...cardStyle, padding: 4 }}>
+        <div style={{ padding: '12px 10px 4px', fontSize: 14, fontWeight: 700, color: 'var(--color-text-primary)' }}>Detail per Penerima</div>
+        <div style={{ fontSize: 11, color: 'var(--color-text-muted)', padding: '0 10px 8px' }}>
+          500 pesan terbaru sesuai filter, satu baris per penerima.
+        </div>
         {!loading && pagedRows.length === 0 ? (
           <div style={{ padding: 40, textAlign: 'center', color: 'var(--color-text-muted)', fontSize: 13 }}>Tidak ada data.</div>
         ) : (

@@ -74,7 +74,9 @@ export interface RoasSummary {
 // A blast with no broadcast name (Everpro callbacks can arrive without one) is not a "Survey..."
 // broadcast, so it is marketing too. Without the COALESCE, `NULL NOT LIKE` is NULL and every such
 // blast fell out of the cost as if it were an untagged survey.
-const EFFECTIVE_CATEGORY = `COALESCE(bc.category, CASE WHEN COALESCE(eb.broadcast_name, '') NOT LIKE 'Survey%' THEN 'marketing' ELSE NULL END)`
+// Exported for Everpro Blast's campaign table; expects the aliases `eb` (everpro_blasts) and
+// `bc` (everpro_broadcast_categories).
+export const EFFECTIVE_CATEGORY = `COALESCE(bc.category, CASE WHEN COALESCE(eb.broadcast_name, '') NOT LIKE 'Survey%' THEN 'marketing' ELSE NULL END)`
 //
 // Revenue: for each completed order, find its single most-recent qualifying blast to that
 // customer (any time before the order) — if that blast landed within `windowDays` of the order

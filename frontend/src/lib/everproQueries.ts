@@ -1,5 +1,6 @@
 import { getDB } from './db'
 import { everproWibSql, everproDisplaySql } from './everproDate'
+import { EFFECTIVE_CATEGORY } from './roasEngine'
 
 const wibNorm = everproWibSql
 const wibDisplay = everproDisplaySql
@@ -24,6 +25,9 @@ export interface EverproFilters {
   broadcastName?: string
   status?: string
   cs?: string
+  // CS from the broadcast name prefix ("Nurul - First Customer 31/08/2026"), same signal the
+  // Belum Closing tab uses: everpro_blasts has no CS column.
+  csPrefix?: string
   brand?: 'amura' | 'reglow'
 }
 
@@ -37,6 +41,7 @@ export async function getEverproBlasts(filters: EverproFilters = {}): Promise<Ev
   if (filters.broadcastName) { params.push(`%${filters.broadcastName}%`); conditions.push(`b.broadcast_name LIKE $${params.length}`) }
   if (filters.status) { params.push(filters.status); conditions.push(`b.blast_status = $${params.length}`) }
   if (filters.brand) { params.push(filters.brand); conditions.push(`c.brand = $${params.length}`) }
+  if (filters.csPrefix) { params.push(`${filters.csPrefix} - %`); conditions.push(`b.broadcast_name LIKE $${params.length}`) }
   if (filters.cs) {
     params.push(filters.cs, filters.cs)
     conditions.push(`EXISTS (
@@ -76,7 +81,9 @@ export async function getEverproSummary(filters: EverproFilters = {}): Promise<E
   const params: unknown[] = []
   if (filters.dateFrom) { params.push(filters.dateFrom); conditions.push(`${wibNorm('b.created_at_wib')} >= $${params.length}`) }
   if (filters.dateTo) { params.push(filters.dateTo); conditions.push(`date(${wibNorm('b.created_at_wib')}) <= $${params.length}`) }
+  if (filters.broadcastName) { params.push(`%${filters.broadcastName}%`); conditions.push(`b.broadcast_name LIKE $${params.length}`) }
   if (filters.brand) { params.push(filters.brand); conditions.push(`c.brand = $${params.length}`) }
+  if (filters.csPrefix) { params.push(`${filters.csPrefix} - %`); conditions.push(`b.broadcast_name LIKE $${params.length}`) }
   const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
 
   const [row] = await d.select<{ total: number, terkirim: number, gagal: number, cocok: number }[]>(
@@ -89,6 +96,56 @@ export async function getEverproSummary(filters: EverproFilters = {}): Promise<E
     params
   )
   return row ?? { total: 0, terkirim: 0, gagal: 0, cocok: 0 }
+}
+
+// ---- Kampanye ----
+//
+// One row per broadcast name, like Kirimdev Blast's campaign table. Kategori is the one the ROAS
+// cost uses (manual tag in Pengaturan, otherwise marketing unless the name starts with "Survey").
+export interface EverproCampaignRow {
+  campaign: string | null
+  cs_name: string | null
+  category: string | null
+  send_date: string | null
+  total: number
+  read: number
+  delivered: number
+  success: number
+  failed: number
+  matched: number
+}
+
+export async function getEverproCampaigns(filters: EverproFilters = {}): Promise<EverproCampaignRow[]> {
+  const d = getDB()
+  const conditions: string[] = []
+  const params: unknown[] = []
+  if (filters.dateFrom) { params.push(filters.dateFrom); conditions.push(`${wibNorm('eb.created_at_wib')} >= $${params.length}`) }
+  if (filters.dateTo) { params.push(filters.dateTo); conditions.push(`date(${wibNorm('eb.created_at_wib')}) <= $${params.length}`) }
+  if (filters.broadcastName) { params.push(`%${filters.broadcastName}%`); conditions.push(`eb.broadcast_name LIKE $${params.length}`) }
+  if (filters.status) { params.push(filters.status); conditions.push(`eb.blast_status = $${params.length}`) }
+  if (filters.brand) { params.push(filters.brand); conditions.push(`c.brand = $${params.length}`) }
+  if (filters.csPrefix) { params.push(`${filters.csPrefix} - %`); conditions.push(`eb.broadcast_name LIKE $${params.length}`) }
+  const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : ''
+
+  return d.select<EverproCampaignRow[]>(
+    `SELECT eb.broadcast_name AS campaign,
+       CASE WHEN INSTR(eb.broadcast_name, ' - ') > 0 THEN TRIM(SUBSTR(eb.broadcast_name, 1, INSTR(eb.broadcast_name, ' - ') - 1)) ELSE NULL END AS cs_name,
+       MAX(${EFFECTIVE_CATEGORY}) AS category,
+       MIN(date(${wibNorm('eb.created_at_wib')})) AS send_date,
+       COUNT(*) AS total,
+       SUM(CASE WHEN eb.blast_status = 'read' THEN 1 ELSE 0 END) AS read,
+       SUM(CASE WHEN eb.blast_status = 'delivered' THEN 1 ELSE 0 END) AS delivered,
+       SUM(CASE WHEN eb.blast_status = 'success' THEN 1 ELSE 0 END) AS success,
+       SUM(CASE WHEN eb.blast_status = 'failed' THEN 1 ELSE 0 END) AS failed,
+       SUM(CASE WHEN eb.customer_id IS NOT NULL THEN 1 ELSE 0 END) AS matched
+     FROM everpro_blasts eb
+     LEFT JOIN customers c ON c.id = eb.customer_id
+     LEFT JOIN everpro_broadcast_categories bc ON bc.broadcast_name = eb.broadcast_name
+     ${whereClause}
+     GROUP BY eb.broadcast_name
+     ORDER BY MAX(${wibNorm('eb.created_at_wib')}) DESC NULLS LAST`,
+    params
+  )
 }
 
 export interface CrossReferenceRow {
