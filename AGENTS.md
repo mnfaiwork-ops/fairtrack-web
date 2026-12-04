@@ -19,6 +19,8 @@ File ini berlaku untuk semua agent (Claude Code, Codex, Cursor). `CLAUDE.md` han
 
 Cron: `* * * * * php artisan schedule:run` di PC kantor (sync Soscom 30 menit, `fairtrack:derived-refresh` 02:00, `fairtrack:derived-run-requested` tiap menit).
 
+`fairtrack:derived-refresh` menghitung `rfm,cltv,btyd,funnel`. Bagian `funnel` mengisi tabel `funnel_gate_rows` untuk halaman Corong Drop-off. Hitung sendiri di verify: `php artisan fairtrack:derived-refresh --only=funnel` (opsional `--today=YYYY-MM-DD` untuk mengunci tanggal).
+
 ## Akses VPS produksi
 
 Alamat SSH disimpan di `~/.config/ftweb/vps.env` (izin 600, di luar repo; template `deploy/vps.env.example`). Login memakai SSH key, tanpa password di file. Pasang sekali dengan `deploy/vps-setup.sh <ip> <path-key> [user] [port]`, lalu pakai `deploy/vps.sh cek|ssh|run '<cmd>'`. Agent tidak mencetak isi file itu. Di server, ikuti `deploy/DEPLOY-AGENT.md`.
@@ -48,6 +50,7 @@ Agent yang men-deploy di server produksi (`ft.sinergisuperapp.com`): ikuti `depl
 - Keputusan Fai 3 Nov: kejar paritas tiap rilis desktop. Cara: `git diff vLAMA vBARU -- src/` lalu `git apply --3way` ke `frontend/` (Lead) atau `frontend/src/cs/` (CS). `App.tsx` tetap versi web.
 - Tata letak layar sempit halaman Lead (Dashboard, Monitor CS, Pelanggan, Laporan, CustomerDrawer, `lib/useNarrow.ts`) sudah di master desktop (merge `web-hp-layout`, 27 Nov, setelah tag v1.24.0). Saat sinkron rilis desktop berikutnya, pastikan perubahan itu tidak hilang.
 - Bagian desktop yang tidak dibawa: import file warehouse, `importCsDb`, `dbMerge`, `leadTransfer`, backup WAL, reset brand / reset semua.
+- Fitur khusus web (tidak ada di desktop, jangan tertimpa saat sinkron): Corong Drop-off (`/corong-drop-off`, spec `docs/superpowers/specs/2026-12-04-corong-drop-off-design.md`).
 
 ## Paritas Lead
 

@@ -198,6 +198,6 @@ INSERT ... SELECT b.*, (fu.customer_id IS NOT NULL), :as_of, now() FROM base b L
 
 ### Task 4: Catatan
 
-- [ ] `AGENTS.md`: tambah `funnel` di bagian Cron (`fairtrack:derived-refresh` 02:00 kini termasuk corong) dan catatan bahwa Corong Drop-off khusus web.
+- [x] `AGENTS.md`: tambah `funnel` di bagian Cron (`fairtrack:derived-refresh` 02:00 kini termasuk corong) dan catatan bahwa Corong Drop-off khusus web.
 - [ ] Vault Obsidian: progres, angka uji, temuan.
 - [ ] Commit `docs: catat corong drop-off`.
