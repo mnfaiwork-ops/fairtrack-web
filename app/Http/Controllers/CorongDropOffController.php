@@ -118,10 +118,13 @@ class CorongDropOffController extends Controller
     {
         $gate = $request->validate(['gate' => ['required', 'integer', Rule::in(array_keys(self::GATES))]])['gate'];
         [$where, $bindings] = $this->filter($request);
-        $ids = DB::table('funnel_gate_rows')->whereRaw($where, $bindings)->where('gate', (int) $gate)->where('status', 'drop')
-            ->orderBy('customer_id')->limit(self::EXPORT_LIMIT)->pluck('customer_id')->map(fn ($id) => (int) $id);
+        $query = DB::table('funnel_gate_rows')->whereRaw($where, $bindings)->where('gate', (int) $gate)->where('status', 'drop');
+        $total = (clone $query)->count();
+        // Batas export 100 rb baris; yang terakhir order paling lama dibuang lebih dulu.
+        $ids = $query->orderByDesc('entry_date')->orderBy('customer_id')->limit(self::EXPORT_LIMIT)
+            ->pluck('customer_id')->map(fn ($id) => (int) $id);
 
-        return response()->json(['ids' => $ids]);
+        return response()->json(['ids' => $ids, 'total' => $total]);
     }
 
     /** @return array{0:string, 1:list<string>, 2:?string} */

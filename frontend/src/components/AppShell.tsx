@@ -4,7 +4,7 @@ import {
   BarChart2, Upload, Users, ShieldAlert, PieChart, TrendingUp, MessageSquareMore, MessagesSquare,
   FileText, Settings, Sun, Moon, LogOut, Send, Contact, Search, PanelLeftClose, PanelLeftOpen,
   UserCog, CalendarCheck, AlertTriangle, Gauge, Repeat2, Filter, Map, Gem, Activity, LineChart, Package,
-  GitCompareArrows, ListChecks, FileCheck2, ChevronDown, UserX,
+  GitCompareArrows, ListChecks, FileCheck2, ChevronDown, UserX, TrendingDown,
 } from 'lucide-react'
 import { clearSession, getConfig, getCurrentUser, subscribeCurrentUser } from '../lib/db'
 import { api, qs } from '../web/api'
@@ -34,6 +34,7 @@ import AnalisisKombinasi from '../pages/AnalisisKombinasi'
 import FollowUpBulanan from '../pages/FollowUpBulanan'
 import BuyingPattern from '../pages/BuyingPattern'
 import KonversiRepeat from '../pages/KonversiRepeat'
+import CorongDropOff from '../pages/CorongDropOff'
 import Cltv from '../pages/Cltv'
 import Pengajuan from '../pages/Pengajuan'
 import Pengaturan from '../pages/Pengaturan'
@@ -95,6 +96,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/follow-up-bulanan': 'Follow Up Bulanan',
   '/buying-pattern': 'Buying Pattern',
   '/konversi-repeat': 'Konversi Repeat',
+  '/corong-drop-off': 'Corong Drop-off',
   '/cltv': 'CLTV',
   '/pengajuan': 'Pengajuan',
   '/pengaturan': 'Pengaturan',
@@ -168,6 +170,7 @@ export default function AppShell({ onLogout, onSwitchWorkspace }: { onLogout: ()
       { to: '/pengajuan', label: 'Pengajuan', icon: FileCheck2, badge: pendingPengajuanCount },
       { to: '/buying-pattern', label: 'Buying Pattern', icon: Repeat2 },
       { to: '/konversi-repeat', label: 'Konversi Repeat', icon: Filter },
+      { to: '/corong-drop-off', label: 'Corong Drop-off', icon: TrendingDown },
       { to: '/cltv', label: 'CLTV', icon: Gem },
     ] },
     { label: 'Marketing', items: [
@@ -250,6 +253,7 @@ export default function AppShell({ onLogout, onSwitchWorkspace }: { onLogout: ()
       <Route path="/dead-customer" element={<DeadCustomer />} />
       <Route path="/buying-pattern" element={<BuyingPattern />} />
       <Route path="/konversi-repeat" element={<KonversiRepeat />} />
+      <Route path="/corong-drop-off" element={<CorongDropOff />} />
       <Route path="/cltv" element={<Cltv />} />
       <Route path="/pengajuan" element={<Pengajuan />} />
       <Route path="/pelanggan" element={<Pelanggan />} />

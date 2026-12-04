@@ -10,6 +10,14 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-04-corong-drop-off-design.md`
 
+## Status (4 Des 2026, berhenti atas permintaan Fai)
+
+- Task 1-3 selesai dan di-commit: tabel + hitungan, endpoint (termasuk `/sku` per CS dan `total` di `/drop-customers`), halaman.
+- Uji: test PHP corong 18 lulus (`FunnelRefreshTest`, `CorongDropOffApiTest`), seluruh suite lulus setelah folder `public/images/avatars` dikembalikan ke milik `crm-sinergi`; test unit frontend 3 lulus; `tsc` dan build bersih.
+- Angka acuan di DB lokal `fairtrack_web` (SELECT read-only) cocok persis: 8.561 / 1.871 / 687 / 276 / 46, 21,9% / 53,6% / 75,2%, median 38, Rp218.002, onboarding 3.960 / 3.387 / 137 + 1.077 tidak dihitung. Data `fairtrack_web_verify` berbeda dari DB lokal, jadi angkanya lain.
+- Uji browser 1280 dan 390 px: semua kontrol jalan (gerbang, keyboard, periode, Custom, CS, poin, dialog blast + Escape + unduh), state galat/belum dihitung/memuat tampil, tanpa scroll samping.
+- Sisa: Task 4 (AGENTS.md), cek tampilan tema gelap, dan review Fai. Belum dicek ulang di browser: pesan batas 100 rb di list blast (kode sudah, build sudah).
+
 ## Global Constraints
 
 - Order valid: `customer_id` terisi, `coalesce(status_order,'')` bukan `cancelled`/`returned`/`request_return`, tanggal WIB ≤ `as_of`.

@@ -155,7 +155,7 @@ class CorongDropOffApiTest extends TestCase
         $admin = $this->user('admin');
 
         $this->actingAs($admin)->getJson('/api/lead/corong-dropoff/drop-customers?brand=amura&gate=1')
-            ->assertOk()->assertExactJson(['ids' => [1, 2]]);
+            ->assertOk()->assertExactJson(['ids' => [1, 2], 'total' => 2]);
         $this->actingAs($admin)->getJson('/api/lead/corong-dropoff/drop-customers?gate=9')->assertStatus(422);
         $this->as($this->user('cs'))->getJson('/api/lead/corong-dropoff/drop-customers?gate=1')->assertForbidden();
     }
