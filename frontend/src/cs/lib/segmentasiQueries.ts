@@ -2,7 +2,7 @@
 // diterjemahkan ke SQL di server (app/Cs/SegmentSql.php) dan pelanggannya dibatasi milik akun yang login.
 import { api, qs } from '../../web/api'
 import type { SegmentCondition } from './segmentEngine'
-import { SEGMENT_CRITERIA } from '../../lib/rfmSegment'
+import { segmentCriteria } from '../../lib/rfmSegment'
 
 export interface SegmentCount {
   segment: string
@@ -41,8 +41,8 @@ export interface SavedSegment {
 
 interface CountRow { rfm_segment: string | null, c: number, avg_spend: number, avg_orders: number }
 
-export function getSegmentCriteriaLabel(segment: string): string {
-  return (SEGMENT_CRITERIA as Record<string, string>)[segment] ?? ''
+export function getSegmentCriteriaLabel(segment: string, brand?: string | null): string {
+  return segmentCriteria(segment, brand)
 }
 
 function fetchCounts(brand?: string): Promise<CountRow[]> {

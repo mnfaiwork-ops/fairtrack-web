@@ -838,7 +838,7 @@ export default function Segmentasi() {
                                       {meta.label}
                                     </div>
                                     <div style={{ fontSize: 11, color: 'var(--color-text-secondary)', marginTop: 1 }}>
-                                      {getSegmentCriteriaLabel(r.segment)}
+                                      {getSegmentCriteriaLabel(r.segment, activeBrand)}
                                     </div>
                                   </div>
                                 </div>
@@ -974,7 +974,7 @@ export default function Segmentasi() {
                     Drilldown: {selectedMeta.label} — {num(drilldownRows.length)} Pelanggan
                   </h2>
                   <span style={{ fontSize: 12, color: selectedMeta.tintText, opacity: 0.85 }}>
-                    {getSegmentCriteriaLabel(selectedSegment)}
+                    {getSegmentCriteriaLabel(selectedSegment, activeBrand)}
                   </span>
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>

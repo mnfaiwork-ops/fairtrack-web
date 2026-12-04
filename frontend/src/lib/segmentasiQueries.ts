@@ -3,7 +3,7 @@ import { api } from '../web/api'
 import { compileConditionsToSQL, type SegmentCondition } from './segmentEngine'
 import { getDeadCustomerExcludeCondition, deadAutoExcludeClause } from './deadCustomerQueries'
 import { segmentLtvSql, type SegmentLtvRaw } from './segmentLtv'
-import { SEGMENT_CRITERIA } from './rfmSegment'
+import { segmentCriteria } from './rfmSegment'
 
 // Web (T11): desktop menghitung empat kolom CS di bawah dengan subquery berkorelasi per pelanggan.
 // Di Postgres itu 3-7 detik untuk segmen 134 rb baris (Amura lost). Di sini order milik segmen
@@ -112,8 +112,8 @@ export interface SavedSegment {
   updated_at: string | null
 }
 
-export function getSegmentCriteriaLabel(segment: string): string {
-  return (SEGMENT_CRITERIA as Record<string, string>)[segment] ?? ''
+export function getSegmentCriteriaLabel(segment: string, brand?: string | null): string {
+  return segmentCriteria(segment, brand)
 }
 
 export async function getSegmentCounts(brand?: string): Promise<SegmentCount[]> {

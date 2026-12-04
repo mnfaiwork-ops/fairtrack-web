@@ -82,7 +82,8 @@ async function runCalculateRFM(): Promise<void> {
   }))
 
   // R and M scores rank a customer against their own brand only, so a newer brand is not scored
-  // as "old" next to Amura's longer history. Segments do not use them.
+  // as "old" next to Amura's longer history. Segments do not use them; segments use the brand's
+  // own recency thresholds (rfmSegment.ts thresholdsFor).
   const recencyScores: number[] = new Array(aggs.length)
   const monetaryScores: number[] = new Array(aggs.length)
   const byBrand = new Map<string, number[]>()
@@ -111,7 +112,7 @@ async function runCalculateRFM(): Promise<void> {
     const rows = chunk.map((agg, j) => {
       const i = start + j
       const r = recencyScores[i], f = agg.frequency, m = monetaryScores[i]
-      const segment = assignSegment(agg.recencyDays, agg.frequency)
+      const segment = assignSegment(agg.recencyDays, agg.frequency, agg.brand)
       const base = values.length
       values.push(agg.customerId, r, f, m, segment, now_iso)
       return `($${base + 1},$${base + 2},$${base + 3},$${base + 4},$${base + 5},$${base + 6})`

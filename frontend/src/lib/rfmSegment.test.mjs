@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-import { assignSegment, daysSince, isFreshToday, quintileScores, SEGMENT_CRITERIA } from './rfmSegment.ts'
+import { assignSegment, daysSince, isFreshToday, quintileScores, segmentCriteria, thresholdsFor } from './rfmSegment.ts'
 
 test('order count sets the segment while the last order is 90 days old or newer', () => {
   assert.equal(assignSegment(0, 1), 'new_customer')
@@ -15,13 +15,32 @@ test('order count sets the segment while the last order is 90 days old or newer'
   assert.equal(assignSegment(90, 20), 'loyal')
 })
 
-test('day 91 is At-Risk and day 181 is Lost, whatever the order count', () => {
-  for (const orders of [1, 2, 4, 6, 20]) {
-    assert.equal(assignSegment(91, orders), 'at_risk')
-    assert.equal(assignSegment(180, orders), 'at_risk')
-    assert.equal(assignSegment(181, orders), 'lost')
-    assert.equal(assignSegment(1000, orders), 'lost')
+test('Amura: day 91 is At-Risk and day 181 is Lost, whatever the order count', () => {
+  for (const brand of ['amura', undefined, null, '']) {
+    for (const orders of [1, 2, 4, 6, 20]) {
+      assert.equal(assignSegment(91, orders, brand), 'at_risk')
+      assert.equal(assignSegment(180, orders, brand), 'at_risk')
+      assert.equal(assignSegment(181, orders, brand), 'lost')
+      assert.equal(assignSegment(1000, orders, brand), 'lost')
+    }
   }
+})
+
+test('Reglow: day 121 is At-Risk and day 241 is Lost, whatever the order count', () => {
+  for (const orders of [1, 2, 4, 6, 20]) {
+    assert.equal(assignSegment(121, orders, 'reglow'), 'at_risk')
+    assert.equal(assignSegment(240, orders, 'reglow'), 'at_risk')
+    assert.equal(assignSegment(241, orders, 'reglow'), 'lost')
+  }
+  assert.equal(assignSegment(120, 1, 'reglow'), 'new_customer')
+  assert.equal(assignSegment(100, 3, 'reglow'), 'developing')
+  assert.equal(assignSegment(110, 5, 'reglow'), 'active')
+  assert.equal(assignSegment(120, 6, 'reglow'), 'loyal')
+  assert.deepEqual(thresholdsFor('Reglow '), { atRiskAfterDays: 120, lostAfterDays: 240 })
+})
+
+test('an unknown brand falls back to the Amura thresholds', () => {
+  assert.deepEqual(thresholdsFor('brand-baru'), { atRiskAfterDays: 90, lostAfterDays: 180 })
 })
 
 test('daysSince counts calendar days and ignores the time of day', () => {
@@ -44,9 +63,16 @@ test('tied values share one quintile score', () => {
 
 test('every segment has a criteria label', () => {
   for (const seg of ['new_customer', 'developing', 'active', 'loyal', 'at_risk', 'lost', 'unsegmented']) {
-    assert.ok(SEGMENT_CRITERIA[seg], seg)
+    assert.ok(segmentCriteria(seg, 'amura'), seg)
+    assert.ok(segmentCriteria(seg), seg)
   }
-  assert.equal(SEGMENT_CRITERIA.at_risk, 'Terakhir beli 91-180 hari lalu')
+  assert.equal(segmentCriteria('at_risk', 'amura'), 'Terakhir beli 91-180 hari lalu')
+  assert.equal(segmentCriteria('at_risk', 'reglow'), 'Terakhir beli 121-240 hari lalu')
+  assert.equal(segmentCriteria('lost', 'reglow'), 'Terakhir beli >240 hari lalu')
+  assert.equal(segmentCriteria('new_customer', 'reglow'), '1x order · beli ≤120 hari')
+  assert.equal(segmentCriteria('at_risk'), 'Terakhir beli 91-180 hari lalu (Reglow 121-240)')
+  assert.equal(segmentCriteria('unsegmented'), 'Belum ada order valid')
+  assert.equal(segmentCriteria('bukan_segmen'), '')
 })
 
 test('a run counts as fresh only on the same local day', () => {
