@@ -9,6 +9,7 @@ import {
 import { cutoffMonthWindow, cutoffWindowLabel, type CutoffWindow } from '../lib/monthRange'
 import { getDB } from '../lib/db'
 import { subscribeActiveBrand, getActiveBrand } from '../lib/brandStore'
+import { useNarrow } from '../lib/useNarrow'
 import Select from '../components/Select'
 import { SkeletonTableRows } from '../components/Skeleton'
 import { cardStyle } from '../lib/styles'
@@ -55,6 +56,7 @@ function resolvePeriod(periodDays: string): { filter: Pick<ProductFilters, 'peri
 }
 
 export default function AnalisaProduk() {
+  const narrow = useNarrow()
   const [tab, setTab] = useState<typeof TABS[number]>('Peluang Repeat')
   const brand = useSyncExternalStore(subscribeActiveBrand, getActiveBrand)
   const [cs, setCs] = useState('')
@@ -337,14 +339,14 @@ export default function AnalisaProduk() {
                       </td>
                       <td style={{ padding: '12px' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                          <div style={{ width: 110, height: 8, borderRadius: 99, background: tier.bg, overflow: 'hidden', flexShrink: 0 }}>
+                          <div style={{ width: narrow ? 64 : 110, height: 8, borderRadius: 99, background: tier.bg, overflow: 'hidden', flexShrink: 0 }}>
                             <div style={{ width: `${Math.min(100, r.repeat_rate)}%`, height: '100%', borderRadius: 99, background: tier.bar }} />
                           </div>
                           <span className="font-mono" style={{ fontWeight: 700, color: tier.color, minWidth: 46 }}>
                             {r.repeat_rate}%
                           </span>
                           <span style={{
-                            fontSize: 10, fontWeight: 700, padding: '2px 6px', borderRadius: 4,
+                            fontSize: 10, fontWeight: 700, padding: '2px 6px', borderRadius: 4, whiteSpace: 'nowrap',
                             background: tier.bg, color: tier.color,
                           }}>
                             {tier.label}

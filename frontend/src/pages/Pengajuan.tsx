@@ -4,6 +4,7 @@ import { getActiveBrand, subscribeActiveBrand } from '../lib/brandStore'
 import { cardStyle, ghostBtnStyle, inputStyle, primaryBtnStyle } from '../lib/styles'
 import Select from '../components/Select'
 import CardTable from '../components/mobile/CardTable'
+import { useNarrow } from '../lib/useNarrow'
 import { SkeletonTableRows } from '../components/Skeleton'
 import {
   CATEGORY_LABEL,
@@ -31,6 +32,7 @@ const EMPTY_SUMMARY: PengajuanSummary = {
 
 export default function LeadPengajuan() {
   const brand = useSyncExternalStore(subscribeActiveBrand, getActiveBrand)
+  const narrow = useNarrow()
 
   const [period, setPeriod] = useState<PengajuanPeriod>('this_month')
   const [date, setDate] = useState(todayWibIso())
@@ -106,6 +108,133 @@ export default function LeadPengajuan() {
   }
 
   const latestPending = items.find(i => i.status === 'pending')
+
+  // Di HP daftar pengajuan naik ke bawah filter supaya pengajuan baru langsung terlihat;
+  // di layar lebar urutannya tetap seperti semula (daftar di paling bawah).
+  const listSection = (
+    <>
+      {narrow && (
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, padding: '0 4px' }}>
+          <div style={{ fontSize: 15, fontWeight: 700 }}>Pengajuan terbaru</div>
+          {summary.pending_count > 0 && (
+            <span style={{ fontSize: 12, fontWeight: 600, color: '#B45309' }}>{summary.pending_count} menunggu review</span>
+          )}
+        </div>
+      )}
+        {error && <div style={{ fontSize: 13, color: 'var(--color-danger)', fontWeight: 600 }}>{error}</div>}
+
+        {/* Daftar Pengajuan */}
+        <div style={{ ...cardStyle, padding: 4 }}>
+          {loading ? (
+            <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+              <tbody><SkeletonTableRows cols={8} /></tbody>
+            </table></CardTable>
+          ) : items.length === 0 ? (
+            <div style={{ padding: 40, textAlign: 'center', color: 'var(--color-text-muted)', fontSize: 13 }}>
+              Tidak ada pengajuan pada filter ini.
+            </div>
+          ) : (
+            <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
+              <thead>
+                <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
+                  <th style={{ padding: '8px 10px', fontWeight: 600 }}>Tgl Beli</th>
+                  <th style={{ padding: '8px 10px', fontWeight: 600 }}>CS Pengaju</th>
+                  <th style={{ padding: '8px 10px', fontWeight: 600 }}>Customer</th>
+                  <th style={{ padding: '8px 10px', fontWeight: 600 }}>Kategori</th>
+                  <th style={{ padding: '8px 10px', fontWeight: 600 }}>Nominal</th>
+                  <th style={{ padding: '8px 10px', fontWeight: 600 }}>Alasan & Produk</th>
+                  <th style={{ padding: '8px 10px', fontWeight: 600 }}>Status & Info</th>
+                  <th style={{ padding: '8px 10px', fontWeight: 600 }}>Aksi</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map(item => {
+                  const st = STATUS_META[item.status]
+                  return (
+                    <tr key={item.id} style={{ borderTop: '1px solid var(--color-border)', verticalAlign: 'top' }}>
+                      <td style={{ padding: '10px', whiteSpace: 'nowrap' }}>
+                        <div style={{ fontWeight: 600 }}>{item.purchase_date}</div>
+                        {item.order_no && (
+                          <div className="font-mono" style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>{item.order_no}</div>
+                        )}
+                        <div style={{ fontSize: 10, color: 'var(--color-text-muted)' }}>Ajuan: {item.created_at}</div>
+                      </td>
+                      <td style={{ padding: '10px', fontWeight: 600, whiteSpace: 'nowrap' }}>{item.cs_name}</td>
+                      <td style={{ padding: '10px' }}>
+                        <div style={{ fontWeight: 600 }}>{item.customer_name}</div>
+                        {item.customer_phone && (
+                          <div style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{item.customer_phone}</div>
+                        )}
+                      </td>
+                      <td style={{ padding: '10px', whiteSpace: 'nowrap' }}>{CATEGORY_LABEL[item.category]}</td>
+                      <td style={{ padding: '10px', fontWeight: 700, whiteSpace: 'nowrap' }}>{formatRupiah(item.amount)}</td>
+                      <td style={{ padding: '10px', maxWidth: 250 }}>
+                        {item.product_detail && (
+                          <div className="font-mono" style={{ fontSize: 11, color: 'var(--color-primary)', marginBottom: 2 }}>
+                            {item.product_detail}
+                          </div>
+                        )}
+                        <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{item.reason}</div>
+                      </td>
+                      <td style={{ padding: '10px', maxWidth: 210 }}>
+                        <span style={{
+                          display: 'inline-block', padding: '2px 8px', borderRadius: 999,
+                          fontSize: 11, fontWeight: 700, background: st.bg, color: st.fg,
+                        }}>
+                          {st.label}
+                        </span>
+                        {item.reviewed_by_name && (
+                          <div style={{ fontSize: 11, color: 'var(--color-text-muted)', marginTop: 4 }}>
+                            {item.reviewed_by_name} · {item.reviewed_at}
+                          </div>
+                        )}
+                        {item.review_note && (
+                          <div style={{ fontSize: 12, color: 'var(--color-text-primary)', marginTop: 4, fontStyle: 'italic' }}>
+                            "{item.review_note}"
+                          </div>
+                        )}
+                      </td>
+                      <td style={{ padding: '10px', whiteSpace: 'nowrap' }}>
+                        <div style={{ display: 'flex', gap: 6 }}>
+                          {item.status !== 'approved' && (
+                            <button
+                              type="button"
+                              onClick={() => openReview(item, 'approved')}
+                              style={{
+                                border: 'none', borderRadius: 7, padding: '5px 9px', cursor: 'pointer',
+                                background: 'rgba(16, 185, 129, 0.16)', color: '#059669',
+                                fontSize: 12, fontWeight: 700, fontFamily: 'inherit',
+                                display: 'inline-flex', alignItems: 'center', gap: 4,
+                              }}
+                            >
+                              <Check size={13} /> Setujui
+                            </button>
+                          )}
+                          {item.status !== 'rejected' && (
+                            <button
+                              type="button"
+                              onClick={() => openReview(item, 'rejected')}
+                              style={{
+                                border: 'none', borderRadius: 7, padding: '5px 9px', cursor: 'pointer',
+                                background: 'rgba(239, 68, 68, 0.14)', color: '#DC2626',
+                                fontSize: 12, fontWeight: 700, fontFamily: 'inherit',
+                                display: 'inline-flex', alignItems: 'center', gap: 4,
+                              }}
+                            >
+                              <X size={13} /> Tolak
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table></CardTable>
+          )}
+        </div>
+    </>
+  )
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -189,6 +318,8 @@ export default function LeadPengajuan() {
           />
         </div>
       </div>
+
+      {narrow && listSection}
 
       {/* Top KPI Cards */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))', gap: 12 }}>
@@ -275,118 +406,7 @@ export default function LeadPengajuan() {
         </CardTable>
       </div>
 
-      {error && <div style={{ fontSize: 13, color: 'var(--color-danger)', fontWeight: 600 }}>{error}</div>}
-
-      {/* Daftar Pengajuan */}
-      <div style={{ ...cardStyle, padding: 4 }}>
-        {loading ? (
-          <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
-            <tbody><SkeletonTableRows cols={8} /></tbody>
-          </table></CardTable>
-        ) : items.length === 0 ? (
-          <div style={{ padding: 40, textAlign: 'center', color: 'var(--color-text-muted)', fontSize: 13 }}>
-            Tidak ada pengajuan pada filter ini.
-          </div>
-        ) : (
-          <CardTable><table style={{ width: '100%', fontSize: 13, borderCollapse: 'collapse' }}>
-            <thead>
-              <tr style={{ textAlign: 'left', color: 'var(--color-text-secondary)' }}>
-                <th style={{ padding: '8px 10px', fontWeight: 600 }}>Tgl Beli</th>
-                <th style={{ padding: '8px 10px', fontWeight: 600 }}>CS Pengaju</th>
-                <th style={{ padding: '8px 10px', fontWeight: 600 }}>Customer</th>
-                <th style={{ padding: '8px 10px', fontWeight: 600 }}>Kategori</th>
-                <th style={{ padding: '8px 10px', fontWeight: 600 }}>Nominal</th>
-                <th style={{ padding: '8px 10px', fontWeight: 600 }}>Alasan & Produk</th>
-                <th style={{ padding: '8px 10px', fontWeight: 600 }}>Status & Info</th>
-                <th style={{ padding: '8px 10px', fontWeight: 600 }}>Aksi</th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map(item => {
-                const st = STATUS_META[item.status]
-                return (
-                  <tr key={item.id} style={{ borderTop: '1px solid var(--color-border)', verticalAlign: 'top' }}>
-                    <td style={{ padding: '10px', whiteSpace: 'nowrap' }}>
-                      <div style={{ fontWeight: 600 }}>{item.purchase_date}</div>
-                      {item.order_no && (
-                        <div className="font-mono" style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>{item.order_no}</div>
-                      )}
-                      <div style={{ fontSize: 10, color: 'var(--color-text-muted)' }}>Ajuan: {item.created_at}</div>
-                    </td>
-                    <td style={{ padding: '10px', fontWeight: 600, whiteSpace: 'nowrap' }}>{item.cs_name}</td>
-                    <td style={{ padding: '10px' }}>
-                      <div style={{ fontWeight: 600 }}>{item.customer_name}</div>
-                      {item.customer_phone && (
-                        <div style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>{item.customer_phone}</div>
-                      )}
-                    </td>
-                    <td style={{ padding: '10px', whiteSpace: 'nowrap' }}>{CATEGORY_LABEL[item.category]}</td>
-                    <td style={{ padding: '10px', fontWeight: 700, whiteSpace: 'nowrap' }}>{formatRupiah(item.amount)}</td>
-                    <td style={{ padding: '10px', maxWidth: 250 }}>
-                      {item.product_detail && (
-                        <div className="font-mono" style={{ fontSize: 11, color: 'var(--color-primary)', marginBottom: 2 }}>
-                          {item.product_detail}
-                        </div>
-                      )}
-                      <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>{item.reason}</div>
-                    </td>
-                    <td style={{ padding: '10px', maxWidth: 210 }}>
-                      <span style={{
-                        display: 'inline-block', padding: '2px 8px', borderRadius: 999,
-                        fontSize: 11, fontWeight: 700, background: st.bg, color: st.fg,
-                      }}>
-                        {st.label}
-                      </span>
-                      {item.reviewed_by_name && (
-                        <div style={{ fontSize: 11, color: 'var(--color-text-muted)', marginTop: 4 }}>
-                          {item.reviewed_by_name} · {item.reviewed_at}
-                        </div>
-                      )}
-                      {item.review_note && (
-                        <div style={{ fontSize: 12, color: 'var(--color-text-primary)', marginTop: 4, fontStyle: 'italic' }}>
-                          "{item.review_note}"
-                        </div>
-                      )}
-                    </td>
-                    <td style={{ padding: '10px', whiteSpace: 'nowrap' }}>
-                      <div style={{ display: 'flex', gap: 6 }}>
-                        {item.status !== 'approved' && (
-                          <button
-                            type="button"
-                            onClick={() => openReview(item, 'approved')}
-                            style={{
-                              border: 'none', borderRadius: 7, padding: '5px 9px', cursor: 'pointer',
-                              background: 'rgba(16, 185, 129, 0.16)', color: '#059669',
-                              fontSize: 12, fontWeight: 700, fontFamily: 'inherit',
-                              display: 'inline-flex', alignItems: 'center', gap: 4,
-                            }}
-                          >
-                            <Check size={13} /> Setujui
-                          </button>
-                        )}
-                        {item.status !== 'rejected' && (
-                          <button
-                            type="button"
-                            onClick={() => openReview(item, 'rejected')}
-                            style={{
-                              border: 'none', borderRadius: 7, padding: '5px 9px', cursor: 'pointer',
-                              background: 'rgba(239, 68, 68, 0.14)', color: '#DC2626',
-                              fontSize: 12, fontWeight: 700, fontFamily: 'inherit',
-                              display: 'inline-flex', alignItems: 'center', gap: 4,
-                            }}
-                          >
-                            <X size={13} /> Tolak
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table></CardTable>
-        )}
-      </div>
+      {!narrow && listSection}
 
       {/* Review Modal (sesuai desain Figcraft) */}
       {reviewTarget && (() => {

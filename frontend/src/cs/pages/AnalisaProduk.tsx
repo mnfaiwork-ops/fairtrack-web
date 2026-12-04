@@ -4,6 +4,7 @@ import {
   getRepeatProbability, getTopPerforming, getFastMoving, getSlowMoving, getProductBySegment,
   type RepeatProbabilityRow, type ProductRow, type FastMovingRow, type SlowMovingRow, type ProductSegmentMatrix,
 } from '../lib/analisisProdukQueries'
+import { useNarrow } from '../../lib/useNarrow'
 import Select from '../../components/Select'
 import { cardStyle } from '../../lib/styles'
 import CardTable from '../components/mobile/CardTable'
@@ -26,6 +27,7 @@ function rupiah(n: number): string {
 const TABS = ['Peluang Repeat', 'Top Performing', 'Fast Moving', 'Slow Moving', 'Per Segmen'] as const
 
 export default function AnalisaProduk() {
+  const narrow = useNarrow()
   const [tab, setTab] = useState<typeof TABS[number]>('Peluang Repeat')
   const [brand, setBrand] = useState<'amura' | 'reglow' | ''>('')
   const [periodDays, setPeriodDays] = useState('180')
@@ -86,11 +88,11 @@ export default function AnalisaProduk() {
         )}
       </div>
 
-      <div style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--color-border)' }}>
+      <div style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--color-border)', overflowX: 'auto' }}>
         {TABS.map(t => (
           <button key={t} onClick={() => setTab(t)} style={{
             border: 'none', background: 'transparent', cursor: 'pointer', fontFamily: 'inherit',
-            padding: '10px 16px', fontSize: 13, fontWeight: 600,
+            flexShrink: 0, whiteSpace: 'nowrap', padding: '10px 16px', fontSize: 13, fontWeight: 600,
             color: tab === t ? 'var(--color-primary)' : 'var(--color-text-secondary)',
             borderBottom: tab === t ? '2px solid var(--color-primary)' : '2px solid transparent',
           }}>{t}</button>
@@ -176,14 +178,14 @@ export default function AnalisaProduk() {
                       </td>
                       <td style={{ padding: '12px' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                          <div style={{ width: 110, height: 8, borderRadius: 99, background: tier.bg, overflow: 'hidden', flexShrink: 0 }}>
+                          <div style={{ width: narrow ? 64 : 110, height: 8, borderRadius: 99, background: tier.bg, overflow: 'hidden', flexShrink: 0 }}>
                             <div style={{ width: `${Math.min(100, r.repeat_rate)}%`, height: '100%', borderRadius: 99, background: tier.bar }} />
                           </div>
                           <span className="font-mono" style={{ fontWeight: 700, color: tier.color, minWidth: 46 }}>
                             {r.repeat_rate}%
                           </span>
                           <span style={{
-                            fontSize: 10, fontWeight: 700, padding: '2px 6px', borderRadius: 4,
+                            fontSize: 10, fontWeight: 700, padding: '2px 6px', borderRadius: 4, whiteSpace: 'nowrap',
                             background: tier.bg, color: tier.color,
                           }}>
                             {tier.label}

@@ -169,7 +169,7 @@ export default function ReturnAnalyticsPanel({ data, period, onDrillDown }: Prop
       {/* 2 Side-by-Side Analytics Tables: Per CS & Per Ekspedisi */}
       <div style={{
         display: 'grid',
-        gridTemplateColumns: narrow ? '1fr' : '1fr 1fr',
+        gridTemplateColumns: narrow ? 'minmax(0, 1fr)' : '1fr 1fr',
         gap: 16,
         alignItems: 'start',
       }}>
