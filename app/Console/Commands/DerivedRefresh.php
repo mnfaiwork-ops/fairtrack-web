@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Lead\FunnelRefresh;
 use App\Lead\LeadRowShape;
 use App\Lead\SqliteSql;
 use Illuminate\Console\Command;
@@ -16,15 +17,48 @@ use PDO;
  */
 class DerivedRefresh extends Command
 {
-    protected $signature = 'fairtrack:derived-refresh {--only=rfm,cltv,btyd : Bagian yang dihitung}';
+    protected $signature = 'fairtrack:derived-refresh
+        {--only=rfm,cltv,btyd,funnel : Bagian yang dihitung}
+        {--today= : Tanggal WIB YYYY-MM-DD yang dianggap hari ini (hanya bagian funnel, untuk uji angka)}';
 
-    protected $description = 'Hitung ulang RFM, CLTV, dan BTYD dengan engine Lead';
+    protected $description = 'Hitung ulang RFM, CLTV, BTYD, dan corong drop-off';
 
     public function handle(): int
     {
+        $parts = array_values(array_filter(array_map('trim', explode(',', (string) $this->option('only')))));
+        $nodeParts = array_values(array_diff($parts, ['funnel']));
+        $status = self::SUCCESS;
+        if ($nodeParts) {
+            $status = $this->runNode(implode(',', $nodeParts));
+        }
+        // Corong khusus web, jadi dihitung langsung di SQL, bukan lewat engine desktop di Node.
+        if (in_array('funnel', $parts, true)) {
+            $today = $this->option('today');
+            if ($today !== null && ! preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $today)) {
+                $this->error('--today harus YYYY-MM-DD');
+
+                return self::FAILURE;
+            }
+            try {
+                $started = microtime(true);
+                foreach (FunnelRefresh::run($today) as $brand => $rows) {
+                    $this->info("funnel {$brand}: {$rows} baris");
+                }
+                $this->info('funnel selesai '.round(microtime(true) - $started).' dtk');
+            } catch (\Throwable $e) {
+                $this->error('funnel gagal: '.mb_substr($e->getMessage(), 0, 500));
+                $status = self::FAILURE;
+            }
+        }
+
+        return $status;
+    }
+
+    private function runNode(string $only): int
+    {
         $pdo = $this->connection();
         $process = proc_open(
-            [(string) config('services.node_bin', 'node'), '--import', 'tsx', 'scripts/derived/refresh.ts', (string) $this->option('only')],
+            [(string) config('services.node_bin', 'node'), '--import', 'tsx', 'scripts/derived/refresh.ts', $only],
             [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => STDERR],
             $pipes,
             base_path('frontend')

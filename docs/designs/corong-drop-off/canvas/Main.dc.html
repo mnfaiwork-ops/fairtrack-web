@@ -1,0 +1,375 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Corong Drop-off, layar lebar</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F8FAFC}
+button{font-family:inherit}
+button:focus-visible,input:focus-visible{outline:2px solid #4F46E5;outline-offset:2px}
+.row:hover{background:#F1F5F9}
+</style>
+</helmet>
+<div style="min-height:100%;background:#F8FAFC;font-family:Inter,system-ui,sans-serif;color:#0F172A;font-variant-numeric:tabular-nums">
+<div style="max-width:1320px;margin:0 auto;padding:28px 24px 48px;box-sizing:border-box;display:flex;flex-direction:column;gap:20px">
+
+<div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-end;justify-content:space-between">
+<div style="display:flex;flex-direction:column;gap:6px;min-width:0">
+<div style="font-size:12px;font-weight:600;color:#64748B">CS &amp; Retensi</div>
+<h1 style="margin:0;font-size:24px;font-weight:700;letter-spacing:-0.01em">Corong Drop-off <span style="color:#15803D">Amura</span></h1>
+<p style="margin:0;font-size:13px;color:#475569">Customer dengan order pertama {{periodLabel}}, diikuti sampai hari ini. Drop = tidak order lagi lebih dari 90 hari. Data per 4 Des 2026, 02.00.</p>
+</div>
+<div style="display:flex;flex-direction:column;gap:8px;align-items:flex-end">
+<div role="group" aria-label="Periode order pertama" style="display:flex;gap:4px;padding:4px;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:10px">
+<sc-for list="{{periods}}" as="p" hint-placeholder-count="4">
+<button type="button" onClick="{{p.pick}}" aria-pressed="{{p.pressed}}" style="{{p.style}}">{{p.label}}</button>
+</sc-for>
+</div>
+<sc-if value="{{isCustom}}" hint-placeholder-val="{{true}}">
+<div style="display:flex;gap:8px;align-items:center;font-size:13px;color:#475569">
+<label for="dFrom">Order pertama dari</label><input id="dFrom" type="date" value="2026-06-01" style="height:36px;padding:0 8px;border:1px solid #CBD5E1;border-radius:8px;font:inherit;color:#0F172A">
+<label for="dTo">sampai</label><input id="dTo" type="date" value="2026-08-31" style="height:36px;padding:0 8px;border:1px solid #CBD5E1;border-radius:8px;font:inherit;color:#0F172A">
+</div>
+</sc-if>
+</div>
+</div>
+
+<sc-if value="{{notCustom}}" hint-placeholder-val="{{false}}">
+<div role="note" style="padding:10px 14px;background:#FFFBEB;border:1px solid #FDE68A;border-radius:10px;font-size:13px;color:#92400E">Contoh desain: angka di bawah tetap cohort order pertama 1 Jun–31 Agu 2026. Periode {{periodName}} diisi endpoint saat dibangun.</div>
+</sc-if>
+
+<section aria-labelledby="f-h" style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:14px">
+<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:baseline;justify-content:space-between">
+<h2 id="f-h" style="margin:0;font-size:14px;font-weight:700">Dari 8.561 customer baru, sampai mana mereka bertahan</h2>
+<p style="margin:0;font-size:12px;color:#64748B">Klik kebocoran di kanan untuk lihat CS dan produknya.</p>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start">
+
+<div style="flex:0 0 520px;max-width:100%;display:flex;flex-direction:column;align-items:center;gap:6px" aria-label="Corong tahap">
+<sc-for list="{{tiers}}" as="t" hint-placeholder-count="5">
+<div style="{{t.style}}">
+<span style="font-size:13px;font-weight:600">{{t.name}} <span style="font-weight:500;opacity:.85">· {{t.rule}}</span></span>
+<span style="font-size:26px;font-weight:700;line-height:1.1">{{t.count}}</span>
+<span style="font-size:12px;font-weight:500">{{t.share}}</span>
+</div>
+</sc-for>
+</div>
+
+<div style="flex:1 1 380px;min-width:0;display:flex;flex-direction:column;gap:6px;padding-top:44px">
+<sc-for list="{{gates}}" as="g" hint-placeholder-count="4">
+<button type="button" onClick="{{g.pick}}" aria-pressed="{{g.pressed}}" style="{{g.cardStyle}}">
+<span style="display:flex;flex-wrap:wrap;gap:8px;align-items:baseline;justify-content:space-between">
+<span style="font-size:13px;font-weight:600">{{g.from}} → {{g.to}}</span>
+<span style="{{g.pctStyle}}">{{g.pctText}}</span>
+</span>
+<span style="display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;color:#475569"><span style="color:#C2410C;font-weight:600">Drop {{g.dropText}}</span><span>Naik {{g.naikText}}</span><span>Berjalan {{g.jalanText}}</span></span>
+<span style="display:flex;flex-wrap:wrap;gap:6px">
+<sc-for list="{{g.flags}}" as="f" hint-placeholder-count="1"><span style="{{f.style}}">{{f.text}}</span></sc-for>
+</span>
+</button>
+</sc-for>
+</div>
+</div>
+<p style="margin:0;font-size:12px;color:#64748B">Persen naik dihitung dari customer yang sudah jelas hasilnya (naik + drop). Gerbang dengan lebih dari separuh customer masih berjalan belum dinilai.</p>
+</section>
+
+<div style="display:flex;flex-wrap:wrap;gap:12px;align-items:baseline;justify-content:space-between;padding-top:4px">
+<h2 style="margin:0;font-size:18px;font-weight:700">Detail kebocoran: {{sel.from}} → {{sel.to}}</h2>
+<p style="margin:0;font-size:12px;color:#64748B">Semua bagian di bawah ikut gerbang yang dipilih di corong.</p>
+</div>
+
+<div style="display:flex;flex-wrap:wrap;gap:16px;align-items:stretch">
+<section aria-labelledby="t-h" style="flex:1 1 440px;min-width:0;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px">
+<div><h3 id="t-h" style="margin:0;font-size:14px;font-weight:700">Sempat disentuh CS atau tidak?</h3>
+<p style="margin:2px 0 0;font-size:12px;color:#64748B">Persen naik per kelompok. Ini hubungan, belum tentu sebab: CS bisa saja lebih rajin ke customer yang memang responsif.</p></div>
+<sc-for list="{{touch}}" as="grp" hint-placeholder-count="2">
+<div style="display:flex;flex-direction:column;gap:8px">
+<div style="font-size:12px;font-weight:600;color:#334155">{{grp.title}}</div>
+<sc-for list="{{grp.rows}}" as="r" hint-placeholder-count="2">
+<div style="display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr) 56px;gap:10px;align-items:center;font-size:13px">
+<span style="min-width:0">{{r.label}}<br><span style="font-size:12px;color:#64748B">{{r.sub}}</span></span>
+<span aria-hidden="true" style="position:relative;height:14px;background:#F1F5F9;border-radius:3px"><span style="position:absolute;left:0;top:0;bottom:0;width:{{r.w}};background:{{r.color}};border-radius:3px"></span></span>
+<b style="text-align:right">{{r.pct}}</b>
+</div>
+</sc-for>
+<sc-if value="{{grp.hasNote}}" hint-placeholder-val="{{false}}"><p style="margin:0;font-size:12px;color:#64748B">{{grp.note}}</p></sc-if>
+</div>
+</sc-for>
+</section>
+
+<section aria-labelledby="w-h" style="flex:1 1 440px;min-width:0;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px">
+<div><h3 id="w-h" style="margin:0;font-size:14px;font-weight:700">Kapan yang lanjut beli lagi?</h3>
+<p style="margin:2px 0 0;font-size:12px;color:#64748B">Jeda hari dari {{sel.entryText}} ke order berikutnya, {{timingTotal}} customer. Median {{timingMedian}} hari.</p></div>
+<div style="display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;align-items:end;height:150px">
+<sc-for list="{{bins}}" as="x" hint-placeholder-count="6">
+<div style="display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;height:100%">
+<span style="font-size:12px;font-weight:600">{{x.share}}</span>
+<span style="width:100%;height:{{x.h}};background:{{x.color}};border-radius:4px 4px 0 0"></span>
+</div>
+</sc-for>
+</div>
+<div style="display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;font-size:12px;color:#475569;text-align:center;border-top:1px solid #CBD5E1;padding-top:6px">
+<sc-for list="{{bins}}" as="x" hint-placeholder-count="6"><span>{{x.label}}<br><span style="color:#64748B">{{x.n}}</span></span></sc-for>
+</div>
+<sc-if value="{{hasObMarks}}" hint-placeholder-val="{{true}}"><p style="margin:0;font-size:12px;color:#334155;background:#F1F5F9;border-radius:8px;padding:8px 10px">Jadwal onboarding sekarang H+0, H+15, H+30 (batang biru tua). {{lateShare}} customer yang lanjut baru order setelah H+45, saat onboarding sudah selesai.</p></sc-if>
+</section>
+</div>
+
+<div style="display:flex;flex-wrap:wrap;gap:16px;align-items:stretch">
+<section aria-labelledby="tr-h" style="flex:999 1 560px;min-width:0;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px">
+<div><h3 id="tr-h" style="margin:0;font-size:14px;font-weight:700">Tren per bulan order pertama</h3>
+<p style="margin:2px 0 0;font-size:12px;color:#64748B">Persen naik dalam 90 hari sejak masuk tahap, hanya customer yang sudah lewat 90 hari, jadi tiap bulan dibandingkan dengan waktu yang sama. Bulan di periode terpilih diberi warna.</p></div>
+<div style="overflow-x:auto"><div style="min-width:520px;display:grid;grid-template-columns:repeat({{trendCols}},minmax(0,1fr));gap:8px;align-items:end;height:170px">
+<sc-for list="{{trend}}" as="x" hint-placeholder-count="10">
+<div style="display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;height:100%">
+<span style="font-size:12px;font-weight:600">{{x.pct}}</span>
+<span style="width:100%;height:{{x.h}};background:{{x.color}};border-radius:4px 4px 0 0"></span>
+<span style="font-size:12px;color:#334155">{{x.m}}</span>
+<span style="font-size:11px;color:#64748B">{{x.n}}</span>
+</div>
+</sc-for>
+</div></div>
+<p style="margin:0;font-size:12px;color:#64748B">Angka kecil di bawah bulan = jumlah customer. Bulan terakhir hanya sebagian customer yang sudah lewat 90 hari.</p>
+</section>
+
+<section aria-labelledby="o-h" style="flex:1 1 360px;min-width:0;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px">
+<div><h3 id="o-h" style="margin:0;font-size:14px;font-weight:700">Berapa nilainya</h3>
+<p style="margin:2px 0 0;font-size:12px;color:#64748B">Perkiraan satu order berikutnya, pakai rata-rata nilai order customer yang lanjut di gerbang ini ({{money.avg}}). Belum termasuk order setelahnya.</p></div>
+<sc-if value="{{money.ok}}" hint-placeholder-val="{{true}}">
+<div style="display:flex;flex-direction:column;gap:2px"><span style="font-size:12px;color:#475569">Order yang tidak terjadi dari {{money.drop}} customer drop</span><span style="font-size:28px;font-weight:700;color:#C2410C">{{money.lost}}</span></div>
+<div style="display:flex;flex-direction:column;gap:8px;border-top:1px solid #E2E8F0;padding-top:12px">
+<span style="font-size:12px;color:#475569">Kalau persen naik bertambah</span>
+<div role="group" aria-label="Tambahan poin" style="display:flex;gap:6px;flex-wrap:wrap">
+<sc-for list="{{steps}}" as="s" hint-placeholder-count="4"><button type="button" onClick="{{s.pick}}" aria-pressed="{{s.pressed}}" style="{{s.style}}">+{{s.p}} poin</button></sc-for>
+</div>
+<span style="font-size:14px">≈ <b>{{money.extraCust}}</b> customer lanjut, <b>{{money.extraVal}}</b></span>
+</div>
+<button type="button" onClick="{{blast}}" style="min-height:44px;padding:0 14px;border:0;border-radius:8px;background:#4F46E5;color:#FFFFFF;font-size:13px;font-weight:600;cursor:pointer">Buat list blast: {{money.drop}} customer drop</button>
+<sc-if value="{{blastNote}}" hint-placeholder-val="{{false}}"><p role="status" style="margin:0;font-size:12px;color:#3730A3">Di aplikasi: membuka Blast List Builder berisi customer drop gerbang ini.</p></sc-if>
+</sc-if>
+<sc-if value="{{money.no}}" hint-placeholder-val="{{false}}"><p style="margin:0;font-size:13px;color:#334155">Belum dihitung: gerbang ini belum bisa dinilai karena sebagian besar customer masih berjalan.</p></sc-if>
+</section>
+</div>
+
+<div style="display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start">
+
+<section aria-labelledby="cs-h" style="flex:999 1 560px;min-width:0;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;flex-direction:column;gap:2px">
+<h2 id="cs-h" style="margin:0;font-size:14px;font-weight:700">Per CS: {{sel.from}} → {{sel.to}}</h2>
+<p style="margin:0;font-size:12px;color:#64748B">{{sel.csRule}} Klik nama CS untuk menyaring produk.</p>
+</div>
+<div style="overflow-x:auto">
+<table style="width:100%;border-collapse:collapse;font-size:13px;min-width:560px">
+<thead><tr style="text-align:right;color:#475569;font-size:12px;border-bottom:1px solid #E2E8F0">
+<th scope="col" style="text-align:left;padding:8px 6px;font-weight:600">CS</th>
+<th scope="col" style="padding:8px 6px;font-weight:600">Masuk</th>
+<th scope="col" style="padding:8px 6px;font-weight:600">Naik</th>
+<th scope="col" style="padding:8px 6px;font-weight:600">Drop</th>
+<th scope="col" style="padding:8px 6px;font-weight:600">Berjalan</th>
+<th scope="col" style="padding:8px 6px;font-weight:600">% naik</th>
+<th scope="col" style="padding:8px 6px;font-weight:600;text-align:left;width:150px">vs rata-rata {{sel.pctText}}</th>
+</tr></thead>
+<tbody>
+<sc-for list="{{csRows}}" as="r" hint-placeholder-count="8">
+<tr class="row" style="{{r.rowStyle}}">
+<td style="padding:0"><button type="button" onClick="{{r.pick}}" aria-pressed="{{r.pressed}}" style="all:unset;box-sizing:border-box;display:block;width:100%;min-height:40px;padding:10px 6px;cursor:pointer;font-weight:500;{{r.nameStyle}}">{{r.name}}</button></td>
+<td style="padding:8px 6px;text-align:right">{{r.masuk}}</td>
+<td style="padding:8px 6px;text-align:right">{{r.naik}}</td>
+<td style="padding:8px 6px;text-align:right;color:#C2410C;font-weight:600">{{r.drop}}</td>
+<td style="padding:8px 6px;text-align:right;color:#475569">{{r.jalan}}</td>
+<td style="padding:8px 6px;text-align:right;font-weight:600">{{r.pct}}</td>
+<td style="padding:8px 6px"><div style="position:relative;height:8px;background:#F1F5F9;border-radius:3px"><span style="position:absolute;left:0;top:0;bottom:0;width:{{r.w}};background:{{r.barColor}};border-radius:3px"></span><span aria-hidden="true" style="position:absolute;top:-3px;bottom:-3px;left:{{avgPos}};width:2px;background:#0F172A"></span></div></td>
+</tr>
+</sc-for>
+</tbody>
+</table>
+</div>
+<p style="margin:0;font-size:12px;color:#64748B">Garis hitam = rata-rata gerbang. "–" = lebih dari separuh customer CS ini masih berjalan, atau masuk di bawah 30.</p>
+</section>
+
+<section aria-labelledby="p-h" style="flex:1 1 380px;min-width:0;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:14px">
+<div style="display:flex;flex-direction:column;gap:2px">
+<h2 id="p-h" style="margin:0;font-size:14px;font-weight:700">Produk di order masuk tahap</h2>
+<p style="margin:0;font-size:12px;color:#64748B">{{prodScope}} Peluang naik per SKU dibanding rata-rata {{sel.pctText}}. Tanpa SKU FREE- dan hadiah, minimal 30 customer yang sudah jelas hasilnya.</p>
+</div>
+<sc-if value="{{csPicked}}" hint-placeholder-val="{{false}}">
+<div role="note" style="display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 10px;background:#EEF2FF;border-radius:8px;font-size:12px;color:#3730A3"><span>Contoh desain: angka produk per CS dihitung endpoint. Yang tampil masih semua CS.</span><button type="button" onClick="{{clearCs}}" style="min-height:32px;padding:0 10px;border:1px solid #C7D2FE;background:#FFFFFF;border-radius:6px;color:#3730A3;font-size:12px;font-weight:600;cursor:pointer">Semua CS</button></div>
+</sc-if>
+<sc-if value="{{hasProducts}}" hint-placeholder-val="{{true}}">
+<div style="display:flex;flex-direction:column;gap:6px">
+<h3 style="margin:0;font-size:13px;font-weight:700;color:#1D4ED8">Bikin beli lagi</h3>
+<sc-for list="{{up}}" as="s" hint-placeholder-count="6">
+<div style="display:grid;grid-template-columns:110px minmax(0,1fr) 64px;gap:10px;align-items:center;font-size:13px;min-height:28px">
+<span style="font-family:'JetBrains Mono',monospace;font-size:12px">{{s.sku}}</span>
+<span style="display:flex;align-items:center;gap:8px;min-width:0"><span style="height:8px;width:{{s.w}};background:#2563EB;border-radius:3px;flex:none"></span><span style="font-size:12px;color:#475569;white-space:nowrap">{{s.pct}} · {{s.cust}} cust</span></span>
+<span style="text-align:right;font-weight:600;color:#1D4ED8">{{s.delta}}</span>
+</div>
+</sc-for>
+</div>
+<div style="display:flex;flex-direction:column;gap:6px;border-top:1px solid #E2E8F0;padding-top:12px">
+<h3 style="margin:0;font-size:13px;font-weight:700;color:#C2410C">Sebelum drop</h3>
+<sc-for list="{{down}}" as="s" hint-placeholder-count="3">
+<div style="display:grid;grid-template-columns:110px minmax(0,1fr) 64px;gap:10px;align-items:center;font-size:13px;min-height:28px">
+<span style="font-family:'JetBrains Mono',monospace;font-size:12px">{{s.sku}}</span>
+<span style="display:flex;align-items:center;gap:8px;min-width:0"><span style="height:8px;width:{{s.w}};background:#EA580C;border-radius:3px;flex:none"></span><span style="font-size:12px;color:#475569;white-space:nowrap">{{s.pct}} · {{s.cust}} cust</span></span>
+<span style="text-align:right;font-weight:600;color:#C2410C">{{s.delta}}</span>
+</div>
+</sc-for>
+</div>
+</sc-if>
+<sc-if value="{{noProducts}}" hint-placeholder-val="{{false}}"><p style="margin:0;font-size:13px;color:#334155">Belum ada SKU yang bisa dinilai di gerbang ini: sebagian besar customer masih berjalan.</p></sc-if>
+<sc-if value="{{hasHidden}}" hint-placeholder-val="{{false}}"><p style="margin:0;font-size:12px;color:#64748B;border-top:1px solid #E2E8F0;padding-top:10px">Belum dinilai (lebih dari separuh masih berjalan): {{hiddenText}}.</p></sc-if>
+</section>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":2500}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { gate: 1, period: 'custom', cs: null, step: 5, blast: false }; }
+  renderVals() {
+    var self = this;
+    var fmt = function (n) { return n.toLocaleString('id-ID'); };
+    var pctT = function (n) { return n == null ? '–' : n.toFixed(1).replace('.', ',') + '%'; };
+    var T = [
+      ['New', '1x order', 8561, '100% cohort', '#DDD6FE', '#3B0764', 520, 440],
+      ['Developing', 'order ke-2', 1871, '21,9% dari New', '#BFDBFE', '#172554', 440, 360],
+      ['Developing', 'order ke-3', 687, '8,0% dari New', '#DBEAFE', '#172554', 360, 290],
+      ['Active', 'order ke-4', 276, '3,2% dari New', '#A5F3FC', '#083344', 290, 230],
+      ['Loyal', 'order ke-6', 46, '0,5% dari New', '#BBF7D0', '#052E16', 230, 190]
+    ];
+    var tiers = T.map(function (t) { var inset = (t[6] - t[7]) / 2;
+      return { name: t[0], rule: t[1], count: fmt(t[2]), share: t[3],
+        style: 'box-sizing:border-box;width:' + t[6] + 'px;max-width:100%;height:78px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;text-align:center;background:' + t[4] + ';color:' + t[5] + ';clip-path:polygon(0 0,100% 0,calc(100% - ' + inset + 'px) 100%,' + inset + 'px 100%)' }; });
+    var G = [
+      { id: 1, from: 'New', to: 'Developing', masuk: 8561, naik: 1871, drop: 6690, jalan: 0, pct: 21.9,
+        csRule: 'CS retensi pasangan CS New di hari order ke-1, sama dengan KPI Konversi Repeat.',
+        cs: [['Nurul Khadijah',1965,431,1534,0,21.9],['Siti Asiah',1810,399,1411,0,22.0],['Dwi Lestari',1095,237,858,0,21.6],['Fetiya Rahmawati',1007,194,813,0,19.3],['Putri Fauziah',981,221,760,0,22.5],['Melisa',955,217,738,0,22.7],['Maudy Fitri Fazriani',741,171,570,0,23.1],['Mia',7,1,6,0,14.3]],
+        sku: [['AM-RNP-30',30,50.0],['AMPDRNBDL',52,36.5],['AM-EGC-100',637,33.6],['AM-SS50',1093,33.2],['AM-DC-10',678,32.2],['AM-NC-10',662,32.0],['AM-NG-20',4038,28.6],['AM-DSP-10',3506,22.1],['AMTS',2680,19.4],['AM-ESP-10',204,12.7]], hidden: [] },
+      { id: 2, from: '2x', to: '3x', masuk: 1871, naik: 687, drop: 594, jalan: 590, pct: 53.6,
+        csRule: 'CS retensi di order ke-2.',
+        cs: [['(belum ter-assign)',584,217,250,117,46.5],['Nurul Khadijah',312,118,87,107,57.6],['Siti Asiah',259,95,73,91,56.5],['Putri Fauziah',177,66,47,64,58.4],['Melisa',155,58,34,63,63.0],['Dwi Lestari',148,47,42,59,52.8],['Fetiya Rahmawati',119,42,42,35,50.0],['Maudy Fitri Fazriani',116,44,19,53,69.8],['Mia',1,0,0,1,null]],
+        sku: [['AM-HG-30',31,71.0],['AM-RNP-30',35,68.6],['AM-EGC-100',98,65.3],['AM-SS50',352,59.9],['AM-NG-20',817,56.7],['AM-DSP-10',565,56.1],['AM-DC-10',258,51.9],['AM-NC-10',251,50.2],['AMTS',263,47.5]], hidden: ['AM-TS-20 (164 dari 198 masih berjalan)'] },
+      { id: 3, from: '3x', to: 'Active', masuk: 687, naik: 276, drop: 91, jalan: 320, pct: 75.2,
+        csRule: 'CS retensi di order ke-3.',
+        cs: [['Nurul Khadijah',137,58,16,63,78.4],['Siti Asiah',124,46,17,61,73.0],['(belum ter-assign)',109,47,22,40,68.1],['Putri Fauziah',76,33,9,34,78.6],['Melisa',64,23,5,36,82.1],['Dwi Lestari',63,28,7,28,80.0],['Fetiya Rahmawati',59,19,10,30,65.5],['Maudy Fitri Fazriani',55,22,5,28,81.5]],
+        sku: [['AM-EGC-100',46,82.6],['AM-SS50',97,77.3],['AM-NG-20',239,75.7],['AM-DSP-10',153,74.5],['AM-NC-10',96,69.8],['AM-DC-10',89,68.5],['AMTS',47,59.6]], hidden: [] },
+      { id: 4, from: 'Active', to: 'Loyal', masuk: 276, naik: 46, drop: 11, jalan: 219, pct: null,
+        csRule: 'CS retensi di order ke-4.',
+        cs: [['Nurul Khadijah',60,8,1,51,88.9],['Siti Asiah',49,5,2,42,71.4],['Putri Fauziah',37,8,1,28,88.9],['(belum ter-assign)',33,5,4,24,55.6],['Melisa',28,8,2,18,80.0],['Maudy Fitri Fazriani',24,5,0,19,100],['Dwi Lestari',24,3,1,20,75.0],['Fetiya Rahmawati',21,4,0,17,100]],
+        sku: [], hidden: ['AM-NG-20 (148 dari 183 masih berjalan)'] }
+    ];
+
+    var X = {
+      1: { entryText: 'order ke-1', ob: true,
+        touch: [{ title: 'Onboarding order pertama', note: '1.077 customer tidak dihitung: onboarding di-skip karena sudah order lagi sebelum jadwal.',
+                  rows: [['Onboarding dijalankan', 3960, 804, 3156, 0], ['Jadwal ada, belum dijalankan', 3387, 208, 3179, 0], ['Tanpa jadwal onboarding', 137, 50, 87, 0]] },
+                { title: 'Catatan follow-up di daily tracker (dalam 90 hari)', note: '',
+                  rows: [['Ada follow-up', 3120, 838, 2282, 0], ['Tidak ada', 5441, 1033, 4408, 0]] }],
+        bins: [290, 413, 394, 277, 309, 188], med: 38,
+        trend: [['Des', 2860, 22.5], ['Jan', 2945, 24.3], ['Feb', 3262, 23.6], ['Mar', 4357, 20.4], ['Apr', 3429, 18.9], ['Mei', 3069, 19.4], ['Jun', 2709, 19.5], ['Jul', 3044, 20.2], ['Agu', 2808, 19.2], ['Sep', 497, 22.3]],
+        avg: 218002, drop: 6690, resolved: 8561 },
+      2: { entryText: 'order ke-2', ob: false,
+        touch: [{ title: 'Catatan follow-up di daily tracker (dalam 90 hari)', note: 'Onboarding hanya dijadwalkan untuk order pertama: 1.286 dari 1.871 customer di gerbang ini tanpa jadwal.',
+                  rows: [['Ada follow-up', 1039, 441, 364, 234], ['Tidak ada', 832, 246, 230, 356]] }],
+        bins: [115, 165, 165, 113, 94, 35], med: 36,
+        trend: [['Des', 825, 43.2], ['Jan', 853, 41.7], ['Feb', 934, 39.1], ['Mar', 1080, 37.4], ['Apr', 748, 37.7], ['Mei', 653, 40.1], ['Jun', 505, 44.2], ['Jul', 459, 43.6], ['Agu', 161, 42.2]],
+        avg: 233110, drop: 594, resolved: 1281 },
+      3: { entryText: 'order ke-3', ob: false,
+        touch: [{ title: 'Catatan follow-up di daily tracker (dalam 90 hari)', note: '',
+                  rows: [['Ada follow-up', 324, 181, 65, 78], ['Tidak ada', 363, 95, 26, 242]] }],
+        bins: [37, 95, 73, 34, 30, 7], med: 31,
+        trend: [['Des', 398, 47.5], ['Jan', 400, 51.8], ['Feb', 402, 52.5], ['Mar', 440, 51.8], ['Apr', 288, 56.6], ['Mei', 218, 60.1], ['Jun', 134, 53.0], ['Jul', 81, 59.3]],
+        avg: 247752, drop: 91, resolved: 367 },
+      4: { entryText: 'order ke-4', ob: false,
+        touch: [{ title: 'Catatan follow-up di daily tracker (dalam 90 hari)', note: '',
+                  rows: [['Ada follow-up', 97, 31, 9, 57], ['Tidak ada', 179, 15, 2, 162]] }],
+        bins: [24, 27, 39, 13, 5, 1], med: 31,
+        trend: [['Des', 214, 58.9], ['Jan', 219, 62.1], ['Feb', 209, 57.4], ['Mar', 202, 59.9], ['Apr', 126, 65.1], ['Mei', 93, 58.1], ['Jun', 30, 70.0]],
+        avg: null, drop: 11, resolved: 57 }
+    };
+    var rp = function (n) { return n >= 1e9 ? 'Rp' + (n / 1e9).toFixed(2).replace('.', ',') + ' M' : 'Rp' + (n / 1e6).toFixed(1).replace('.', ',') + ' jt'; };
+    var x = X[this.state.gate];
+    var gp = G.filter(function (g) { return g.id === self.state.gate; })[0].pct;
+    var touch = x.touch.map(function (grp) { return { title: grp.title, note: grp.note, hasNote: !!grp.note, rows: grp.rows.map(function (r) {
+      var res = r[2] + r[3], ok = res >= 30 && res >= r[1] / 2, p = ok ? 100 * r[2] / res : null;
+      return { label: r[0], sub: fmt(r[1]) + ' customer' + (ok ? '' : ' · belum dinilai'), pct: pctT(p), w: (p || 0) + '%',
+        color: p == null ? '#CBD5E1' : (gp != null && p >= gp ? '#2563EB' : '#EA580C') }; }) }; });
+    var BL = ['0-14', '15-30', '31-45', '46-60', '61-90', '90+'];
+    var bt = x.bins.reduce(function (a, b) { return a + b; }, 0), bm = Math.max.apply(null, x.bins);
+    var bins = x.bins.map(function (n, i) { return { label: BL[i] + ' hr', n: fmt(n), share: Math.round(100 * n / bt) + '%', h: Math.round(100 * n / bm) + '%',
+      color: (x.ob && i < 2) ? '#1E3A8A' : '#93C5FD' }; });
+    var tm = Math.max.apply(null, x.trend.map(function (t) { return t[2]; }));
+    var inP = { Jun: 1, Jul: 1, Agu: 1 };
+    var trend = x.trend.map(function (t, i) { var last = i === x.trend.length - 1; return { m: t[0] + (last ? '*' : ''), n: fmt(t[1]), pct: pctT(t[2]), h: Math.round(80 * t[2] / tm) + '%',
+      color: inP[t[0]] ? '#4F46E5' : '#C7D2FE' }; });
+    var step = this.state.step, extraCust = Math.round(x.resolved * step / 100);
+    var money = x.avg == null ? { ok: false, no: true, avg: '–', drop: fmt(x.drop) } : { ok: true, no: false, avg: 'Rp' + fmt(x.avg), drop: fmt(x.drop), lost: rp(x.drop * x.avg),
+      extraCust: fmt(extraCust), extraVal: rp(extraCust * x.avg) };
+    var steps = [1, 3, 5, 10].map(function (p) { var on = p === step; return { p: p, pressed: on ? 'true' : 'false',
+      style: 'min-height:40px;padding:0 12px;border-radius:8px;font-size:13px;font-weight:600;cursor:pointer;' + (on ? 'background:#EEF2FF;border:2px solid #4F46E5;color:#312E81' : 'background:#FFFFFF;border:1px solid #CBD5E1;color:#334155'),
+      pick: function () { self.setState({ step: p }); } }; });
+    var rated = G.filter(function (g) { return g.pct != null; });
+    var minPct = Math.min.apply(null, rated.map(function (g) { return g.pct; }));
+    var maxDrop = Math.max.apply(null, G.map(function (g) { return g.drop; }));
+    var flagStyle = 'padding:2px 8px;border-radius:6px;font-size:12px;font-weight:600;background:#FFF7ED;color:#9A3412;border:1px solid #FED7AA';
+    var waitStyle = 'padding:2px 8px;border-radius:6px;font-size:12px;font-weight:600;background:#F1F5F9;color:#334155;border:1px solid #CBD5E1';
+    var sel = G.filter(function (g) { return g.id === self.state.gate; })[0];
+    var gates = G.map(function (g) {
+      var on = g.id === self.state.gate, flags = [];
+      if (g.pct != null && g.pct === minPct) flags.push({ text: 'Persen naik terendah', style: flagStyle });
+      if (g.drop === maxDrop) flags.push({ text: 'Drop terbanyak', style: flagStyle });
+      if (g.pct == null) flags.push({ text: 'Belum bisa dinilai: ' + fmt(g.jalan) + ' dari ' + fmt(g.masuk) + ' masih berjalan', style: waitStyle });
+      return Object.assign({}, g, {
+        pick: function () { self.setState({ gate: g.id, cs: null, blast: false }); }, pressed: on ? 'true' : 'false',
+        cardStyle: 'all:unset;box-sizing:border-box;cursor:pointer;height:78px;display:flex;flex-direction:column;justify-content:center;gap:4px;padding:8px 14px;border-radius:10px;' + (on ? 'background:#EEF2FF;border:2px solid #4F46E5' : 'background:#FFFFFF;border:1px solid #E2E8F0;margin:1px'),
+        pctText: g.pct == null ? 'naik –' : pctT(g.pct) + ' naik',
+        pctStyle: 'font-size:18px;font-weight:700;' + (g.pct == null ? 'color:#475569' : ''),
+        dropText: fmt(g.drop), naikText: fmt(g.naik), jalanText: fmt(g.jalan), flags: flags
+      });
+    });
+    var avg = sel.pct;
+    var csRows = sel.cs.map(function (r) {
+      var small = r[1] < 30, unripe = (r[2] + r[3]) < r[1] / 2, un = r[0].charAt(0) === '(', on = self.state.cs === r[0];
+      var p = (small || unripe) ? null : r[5];
+      return { name: r[0] + (small ? ' · sampel kecil' : ''), masuk: fmt(r[1]), naik: fmt(r[2]), drop: fmt(r[3]), jalan: fmt(r[4]), pct: pctT(p),
+        w: (p == null ? 0 : Math.min(100, p)) + '%',
+        barColor: (avg == null || p == null) ? '#CBD5E1' : (p >= avg ? '#2563EB' : '#EA580C'),
+        nameStyle: un ? 'font-style:italic;color:#475569' : (small ? 'color:#475569' : ''),
+        rowStyle: 'border-bottom:1px solid #F1F5F9;' + (on ? 'background:#EEF2FF' : ''),
+        pressed: on ? 'true' : 'false', pick: function () { self.setState({ cs: on ? null : r[0] }); } };
+    });
+    var all = sel.sku.map(function (s) { return { sku: s[0], cust: fmt(s[1]), pct: pctT(s[2]), d: s[2] - (avg || 0) }; });
+    var up = all.filter(function (s) { return s.d >= 0; }), down = all.filter(function (s) { return s.d < 0; }).reverse();
+    var maxD = Math.max.apply(null, all.map(function (s) { return Math.abs(s.d); }).concat([1]));
+    var deco = function (s) { s.w = Math.max(4, 120 * Math.abs(s.d) / maxD) + 'px'; s.delta = (s.d >= 0 ? '+' : '−') + Math.abs(s.d).toFixed(1).replace('.', ',') + ' poin'; return s; };
+    var P = [['historis', 'Historis'], ['bulan-ini', 'Bulan ini'], ['bulan-lalu', 'Bulan lalu'], ['custom', 'Custom']];
+    var periods = P.map(function (p) { var on = self.state.period === p[0]; return { label: p[1], pressed: on ? 'true' : 'false',
+      style: 'min-height:36px;padding:0 14px;border:0;border-radius:7px;font-size:13px;font-weight:600;cursor:pointer;' + (on ? 'background:#4F46E5;color:#FFFFFF' : 'background:transparent;color:#334155'),
+      pick: function () { self.setState({ period: p[0] }); } }; });
+    return {
+      touch: touch, bins: bins, timingTotal: fmt(bt), timingMedian: x.med, hasObMarks: x.ob,
+      lateShare: Math.round(100 * (x.bins[3] + x.bins[4] + x.bins[5]) / bt) + '%',
+      trend: trend, trendCols: trend.length, money: money, steps: steps,
+      blast: function () { self.setState({ blast: true }); }, blastNote: this.state.blast,
+      periods: periods, isCustom: this.state.period === 'custom', notCustom: this.state.period !== 'custom',
+      periodName: P.filter(function (p) { return p[0] === self.state.period; })[0][1], periodLabel: '1 Jun – 31 Agu 2026',
+      tiers: tiers, gates: gates, sel: Object.assign({}, sel, { entryText: x.entryText, pctText: avg == null ? '(belum dinilai)' : pctT(avg) }),
+      csRows: csRows, avgPos: (avg || 0) + '%',
+      up: up.map(deco), down: down.map(deco), hasProducts: all.length > 0, noProducts: all.length === 0,
+      hasHidden: sel.hidden.length > 0, hiddenText: sel.hidden.join(', '),
+      csPicked: !!this.state.cs, prodScope: this.state.cs ? 'CS: ' + this.state.cs + '.' : 'Semua CS.',
+      clearCs: function () { self.setState({ cs: null }); }
+    };
+  }
+}
+</script>
+</body>
+</html>

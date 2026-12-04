@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Corong Drop-off, HP</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:inherit}
+</style>
+</helmet>
+<div style="width:390px;min-height:3500px;box-sizing:border-box;background:#F8FAFC;font-family:Inter,system-ui,sans-serif;color:#0F172A;font-variant-numeric:tabular-nums;padding:16px 14px 32px;display:flex;flex-direction:column;gap:14px">
+
+<div style="display:flex;flex-direction:column;gap:4px">
+<h1 style="margin:0;font-size:20px;font-weight:700">Corong Drop-off <span style="color:#15803D">Amura</span></h1>
+<p style="margin:0;font-size:12px;color:#475569">Order pertama 1 Jun – 31 Agu 2026, diikuti sampai hari ini. Drop = diam lebih dari 90 hari. Data per 4 Des, 02.00.</p>
+</div>
+
+<div role="group" aria-label="Periode order pertama" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:4px;background:#FFFFFF;border:1px solid #E2E8F0;border-radius:10px">
+<button type="button" aria-pressed="false" style="min-height:44px;border:0;border-radius:7px;background:transparent;color:#334155;font-size:13px;font-weight:600">Historis</button>
+<button type="button" aria-pressed="false" style="min-height:44px;border:0;border-radius:7px;background:transparent;color:#334155;font-size:13px;font-weight:600">Bulan ini</button>
+<button type="button" aria-pressed="false" style="min-height:44px;border:0;border-radius:7px;background:transparent;color:#334155;font-size:13px;font-weight:600">Bulan lalu</button>
+<button type="button" aria-pressed="true" style="min-height:44px;border:0;border-radius:7px;background:#4F46E5;color:#FFFFFF;font-size:13px;font-weight:600">Custom</button>
+</div>
+
+<section aria-labelledby="mf" style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;padding:14px 10px;display:flex;flex-direction:column;align-items:center;gap:6px">
+<h2 id="mf" style="margin:0 0 4px;align-self:flex-start;font-size:13px;font-weight:700">Dari 8.561 customer baru. Ketuk kebocoran untuk detail.</h2>
+<sc-for list="{{rows}}" as="r" hint-placeholder-count="9">
+<sc-if value="{{r.isTier}}" hint-placeholder-val="{{true}}">
+<div style="{{r.style}}"><span style="font-size:12px;font-weight:600">{{r.name}} · {{r.rule}}</span><span style="font-size:22px;font-weight:700;line-height:1.1">{{r.count}}</span><span style="font-size:11px;font-weight:600">{{r.share}}</span></div>
+</sc-if>
+<sc-if value="{{r.isGate}}" hint-placeholder-val="{{false}}">
+<button type="button" aria-pressed="{{r.pressed}}" style="{{r.style}}">
+<span style="display:flex;justify-content:space-between;gap:8px;font-size:12px"><b>{{r.label}}</b><b>{{r.pct}}</b></span>
+<span style="font-size:12px;color:#475569"><span style="color:#C2410C;font-weight:600">Drop {{r.drop}}</span> · berjalan {{r.jalan}}</span>
+<sc-if value="{{r.hasFlag}}" hint-placeholder-val="{{false}}"><span style="align-self:flex-start;padding:1px 7px;border-radius:6px;font-size:11px;font-weight:600;background:#FFF7ED;color:#9A3412;border:1px solid #FED7AA">{{r.flag}}</span></sc-if>
+</button>
+</sc-if>
+</sc-for>
+</section>
+
+<section aria-labelledby="mt" style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px">
+<h2 id="mt" style="margin:0;font-size:13px;font-weight:700">Sempat disentuh CS atau tidak?</h2>
+<p style="margin:0;font-size:12px;color:#64748B">Persen naik per kelompok. Hubungan, belum tentu sebab.</p>
+<div style="font-size:12px;font-weight:600;color:#334155">Onboarding order pertama</div>
+<div style="display:flex;flex-direction:column;gap:4px;font-size:13px"><span style="display:flex;justify-content:space-between;gap:8px"><span>Dijalankan <span style="font-size:12px;color:#64748B">· 3.960</span></span><b>20,3%</b></span><span aria-hidden="true" style="height:10px;background:#F1F5F9;border-radius:3px;display:block"><span style="display:block;height:100%;width:20.3%;background:#EA580C;border-radius:3px"></span></span></div>
+<div style="display:flex;flex-direction:column;gap:4px;font-size:13px"><span style="display:flex;justify-content:space-between;gap:8px"><span>Jadwal ada, belum dijalankan <span style="font-size:12px;color:#64748B">· 3.387</span></span><b>6,1%</b></span><span aria-hidden="true" style="height:10px;background:#F1F5F9;border-radius:3px;display:block"><span style="display:block;height:100%;width:6.1%;background:#EA580C;border-radius:3px"></span></span></div>
+<div style="display:flex;flex-direction:column;gap:4px;font-size:13px"><span style="display:flex;justify-content:space-between;gap:8px"><span>Tanpa jadwal <span style="font-size:12px;color:#64748B">· 137</span></span><b>36,5%</b></span><span aria-hidden="true" style="height:10px;background:#F1F5F9;border-radius:3px;display:block"><span style="display:block;height:100%;width:36.5%;background:#2563EB;border-radius:3px"></span></span></div>
+<p style="margin:0;font-size:12px;color:#64748B">1.077 di-skip karena sudah order lagi, tidak dihitung.</p>
+<div style="font-size:12px;font-weight:600;color:#334155;margin-top:4px">Follow-up di daily tracker (90 hari)</div>
+<div style="display:flex;flex-direction:column;gap:4px;font-size:13px"><span style="display:flex;justify-content:space-between;gap:8px"><span>Ada follow-up <span style="font-size:12px;color:#64748B">· 3.120</span></span><b>26,9%</b></span><span aria-hidden="true" style="height:10px;background:#F1F5F9;border-radius:3px;display:block"><span style="display:block;height:100%;width:26.9%;background:#2563EB;border-radius:3px"></span></span></div>
+<div style="display:flex;flex-direction:column;gap:4px;font-size:13px"><span style="display:flex;justify-content:space-between;gap:8px"><span>Tidak ada <span style="font-size:12px;color:#64748B">· 5.441</span></span><b>19,0%</b></span><span aria-hidden="true" style="height:10px;background:#F1F5F9;border-radius:3px;display:block"><span style="display:block;height:100%;width:19.0%;background:#EA580C;border-radius:3px"></span></span></div>
+</section>
+
+<section aria-labelledby="mw" style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px">
+<h2 id="mw" style="margin:0;font-size:13px;font-weight:700">Kapan yang lanjut beli lagi?</h2>
+<p style="margin:0;font-size:12px;color:#64748B">Hari dari order ke-1 ke order ke-2, 1.871 customer. Median 38 hari.</p>
+<div style="display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;align-items:end;height:120px">
+<div style="display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;height:100%"><span style="font-size:11px;font-weight:600">15%</span><span style="width:100%;height:70%;background:#1E3A8A;border-radius:3px 3px 0 0"></span></div>
+<div style="display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;height:100%"><span style="font-size:11px;font-weight:600">22%</span><span style="width:100%;height:100%;background:#1E3A8A;border-radius:3px 3px 0 0"></span></div>
+<div style="display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;height:100%"><span style="font-size:11px;font-weight:600">21%</span><span style="width:100%;height:95%;background:#93C5FD;border-radius:3px 3px 0 0"></span></div>
+<div style="display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;height:100%"><span style="font-size:11px;font-weight:600">15%</span><span style="width:100%;height:67%;background:#93C5FD;border-radius:3px 3px 0 0"></span></div>
+<div style="display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;height:100%"><span style="font-size:11px;font-weight:600">17%</span><span style="width:100%;height:75%;background:#93C5FD;border-radius:3px 3px 0 0"></span></div>
+<div style="display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;height:100%"><span style="font-size:11px;font-weight:600">10%</span><span style="width:100%;height:46%;background:#93C5FD;border-radius:3px 3px 0 0"></span></div>
+</div>
+<div style="display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px;font-size:11px;color:#475569;text-align:center;border-top:1px solid #CBD5E1;padding-top:4px"><span>0-14</span><span>15-30</span><span>31-45</span><span>46-60</span><span>61-90</span><span>90+</span></div>
+<p style="margin:0;font-size:12px;color:#334155;background:#F1F5F9;border-radius:8px;padding:8px 10px">Onboarding sekarang H+0, H+15, H+30 (biru tua). 41% yang lanjut baru order setelah H+45.</p>
+</section>
+
+<section aria-labelledby="mtr" style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px">
+<h2 id="mtr" style="margin:0;font-size:13px;font-weight:700">Tren per bulan order pertama</h2>
+<p style="margin:0;font-size:12px;color:#64748B">Naik dalam 90 hari. Geser ke samping untuk bulan lain.</p>
+<div style="overflow-x:auto"><div style="width:480px;display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:6px;align-items:end;height:130px">
+<div style="display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;height:100%"><span style="font-size:11px;font-weight:600">22,5</span><span style="width:100%;height:74%;background:#C7D2FE;border-radius:3px 3px 0 0"></span><span style="font-size:11px;color:#334155">Des</span></div>
+<div style="display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;height:100%"><span style="font-size:11px;font-weight:600">24,3</span><span style="width:100%;height:80%;background:#C7D2FE;border-radius:3px 3px 0 0"></span><span style="font-size:11px;color:#334155">Jan</span></div>
+<div style="display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;height:100%"><span style="font-size:11px;font-weight:600">23,6</span><span style="width:100%;height:78%;background:#C7D2FE;border-radius:3px 3px 0 0"></span><span style="font-size:11px;color:#334155">Feb</span></div>
+<div style="display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;height:100%"><span style="font-size:11px;font-weight:600">20,4</span><span style="width:100%;height:67%;background:#C7D2FE;border-radius:3px 3px 0 0"></span><span style="font-size:11px;color:#334155">Mar</span></div>
+<div style="display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;height:100%"><span style="font-size:11px;font-weight:600">18,9</span><span style="width:100%;height:62%;background:#C7D2FE;border-radius:3px 3px 0 0"></span><span style="font-size:11px;color:#334155">Apr</span></div>
+<div style="display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;height:100%"><span style="font-size:11px;font-weight:600">19,4</span><span style="width:100%;height:64%;background:#C7D2FE;border-radius:3px 3px 0 0"></span><span style="font-size:11px;color:#334155">Mei</span></div>
+<div style="display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;height:100%"><span style="font-size:11px;font-weight:600">19,5</span><span style="width:100%;height:64%;background:#4F46E5;border-radius:3px 3px 0 0"></span><span style="font-size:11px;color:#334155">Jun</span></div>
+<div style="display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;height:100%"><span style="font-size:11px;font-weight:600">20,2</span><span style="width:100%;height:67%;background:#4F46E5;border-radius:3px 3px 0 0"></span><span style="font-size:11px;color:#334155">Jul</span></div>
+<div style="display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;height:100%"><span style="font-size:11px;font-weight:600">19,2</span><span style="width:100%;height:63%;background:#4F46E5;border-radius:3px 3px 0 0"></span><span style="font-size:11px;color:#334155">Agu</span></div>
+<div style="display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;height:100%"><span style="font-size:11px;font-weight:600">22,3</span><span style="width:100%;height:73%;background:#C7D2FE;border-radius:3px 3px 0 0"></span><span style="font-size:11px;color:#334155">Sep*</span></div>
+</div></div>
+<p style="margin:0;font-size:12px;color:#64748B">*Sebagian bulan, baru 497 customer yang lewat 90 hari.</p>
+</section>
+
+<section aria-labelledby="mo" style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px">
+<h2 id="mo" style="margin:0;font-size:13px;font-weight:700">Berapa nilainya</h2>
+<p style="margin:0;font-size:12px;color:#64748B">Pakai rata-rata order ke-2 customer yang lanjut (Rp218.002).</p>
+<span style="font-size:12px;color:#475569">Order yang tidak terjadi dari 6.690 customer drop</span>
+<span style="font-size:24px;font-weight:700;color:#C2410C">Rp1,46 M</span>
+<div role="group" aria-label="Tambahan poin" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px">
+<button type="button" style="min-height:44px;border:1px solid #CBD5E1;border-radius:8px;background:#FFFFFF;font-size:13px;font-weight:600;color:#334155">+1</button>
+<button type="button" style="min-height:44px;border:1px solid #CBD5E1;border-radius:8px;background:#FFFFFF;font-size:13px;font-weight:600;color:#334155">+3</button>
+<button type="button" aria-pressed="true" style="min-height:44px;border:2px solid #4F46E5;border-radius:8px;background:#EEF2FF;font-size:13px;font-weight:600;color:#312E81">+5</button>
+<button type="button" style="min-height:44px;border:1px solid #CBD5E1;border-radius:8px;background:#FFFFFF;font-size:13px;font-weight:600;color:#334155">+10</button>
+</div>
+<span style="font-size:13px">+5 poin ≈ <b>428</b> customer lanjut, <b>Rp93,3 jt</b></span>
+<button type="button" style="min-height:44px;border:0;border-radius:8px;background:#4F46E5;color:#FFFFFF;font-size:13px;font-weight:600">Buat list blast: 6.690 customer drop</button>
+</section>
+
+<section aria-labelledby="mc" style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:4px">
+<h2 id="mc" style="margin:0;font-size:13px;font-weight:700">Per CS: New → Developing</h2>
+<p style="margin:0 0 6px;font-size:12px;color:#64748B">Rata-rata 21,9% naik. CS retensi pasangan CS New di hari order ke-1. Ketuk CS untuk saring produk.</p>
+<sc-for list="{{cs}}" as="r" hint-placeholder-count="8">
+<button type="button" style="all:unset;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;min-height:56px;padding:8px 4px;border-top:1px solid #F1F5F9;cursor:pointer">
+<span style="display:flex;justify-content:space-between;gap:8px;font-size:13px"><span style="{{r.nameStyle}}">{{r.name}}</span><b>{{r.pct}}</b></span>
+<span aria-hidden="true" style="position:relative;display:block;height:6px;background:#F1F5F9;border-radius:3px"><span style="position:absolute;left:0;top:0;bottom:0;width:{{r.w}};background:{{r.color}};border-radius:3px"></span><span style="position:absolute;top:-3px;bottom:-3px;left:21.9%;width:2px;background:#0F172A"></span></span>
+<span style="font-size:12px;color:#475569">Masuk {{r.masuk}} · naik {{r.naik}} · <span style="color:#C2410C">drop {{r.drop}}</span></span>
+</button>
+</sc-for>
+</section>
+
+<section aria-labelledby="mp" style="background:#FFFFFF;border:1px solid #E2E8F0;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px">
+<h2 id="mp" style="margin:0;font-size:13px;font-weight:700">Produk di order pertama</h2>
+<p style="margin:0;font-size:12px;color:#64748B">Semua CS. Tanpa FREE- dan hadiah, minimal 30 customer yang sudah jelas hasilnya.</p>
+<h3 style="margin:4px 0 0;font-size:13px;color:#1D4ED8">Bikin beli lagi</h3>
+<sc-for list="{{up}}" as="s" hint-placeholder-count="8">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:32px;font-size:13px"><span style="display:flex;flex-direction:column"><span style="font-family:'JetBrains Mono',monospace;font-size:12px">{{s.sku}}</span><span style="font-size:12px;color:#475569">{{s.pct}} · {{s.cust}} cust</span></span><b style="color:#1D4ED8">{{s.delta}}</b></div>
+</sc-for>
+<h3 style="margin:8px 0 0;font-size:13px;color:#C2410C;border-top:1px solid #E2E8F0;padding-top:10px">Sebelum drop</h3>
+<sc-for list="{{down}}" as="s" hint-placeholder-count="2">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:32px;font-size:13px"><span style="display:flex;flex-direction:column"><span style="font-family:'JetBrains Mono',monospace;font-size:12px">{{s.sku}}</span><span style="font-size:12px;color:#475569">{{s.pct}} · {{s.cust}} cust</span></span><b style="color:#C2410C">{{s.delta}}</b></div>
+</sc-for>
+</section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":3500}}'>
+class Component extends DCLogic {
+  renderVals() {
+    var fmt = function (n) { return n.toLocaleString('id-ID'); };
+    var T = [['New','1x order',8561,'100% cohort','#DDD6FE','#3B0764',340,288],['Developing','order ke-2',1871,'21,9% dari New','#BFDBFE','#172554',288,236],['Developing','order ke-3',687,'8,0% dari New','#DBEAFE','#172554',236,190],['Active','order ke-4',276,'3,2% dari New','#A5F3FC','#083344',190,150],['Loyal','order ke-6',46,'0,5% dari New','#BBF7D0','#052E16',150,124]];
+    var L = [['New → Developing','21,9% naik',6690,0,'Persen naik terendah · drop terbanyak'],['2x → 3x','53,6% naik',594,590,''],['3x → Active','75,2% naik',91,320,''],['Active → Loyal','naik –',11,219,'Belum bisa dinilai']];
+    var rows = [];
+    T.forEach(function (t, i) {
+      var inset = (t[6] - t[7]) / 2;
+      rows.push({ isTier: true, isGate: false, name: t[0], rule: t[1], count: fmt(t[2]), share: t[3],
+        style: 'box-sizing:border-box;width:' + t[6] + 'px;height:66px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:' + t[4] + ';color:' + t[5] + ';clip-path:polygon(0 0,100% 0,calc(100% - ' + inset + 'px) 100%,' + inset + 'px 100%)' });
+      if (L[i]) { var l = L[i], on = i === 0;
+        rows.push({ isTier: false, isGate: true, label: l[0], pct: l[1], drop: fmt(l[2]), jalan: fmt(l[3]), flag: l[4], hasFlag: !!l[4], pressed: on ? 'true' : 'false',
+          style: 'all:unset;box-sizing:border-box;width:100%;min-height:44px;display:flex;flex-direction:column;gap:3px;padding:8px 10px;border-radius:8px;cursor:pointer;' + (on ? 'background:#EEF2FF;border:2px solid #4F46E5' : 'background:#F8FAFC;border:1px dashed #CBD5E1') }); }
+    });
+    var C = [['Nurul Khadijah',1965,431,1534,21.9],['Siti Asiah',1810,399,1411,22.0],['Dwi Lestari',1095,237,858,21.6],['Fetiya Rahmawati',1007,194,813,19.3],['Putri Fauziah',981,221,760,22.5],['Melisa',955,217,738,22.7],['Maudy Fitri Fazriani',741,171,570,23.1],['Mia',7,1,6,null]];
+    var cs = C.map(function (r) { var small = r[1] < 30; return { name: r[0] + (small ? ' · sampel kecil' : ''), pct: r[4] == null ? '–' : r[4].toFixed(1).replace('.', ',') + '%',
+      masuk: fmt(r[1]), naik: fmt(r[2]), drop: fmt(r[3]), w: (r[4] || 0) + '%', color: r[4] >= 21.9 ? '#2563EB' : '#EA580C', nameStyle: small ? 'color:#475569' : 'font-weight:500' }; });
+    var S = [['AM-RNP-30',30,50.0],['AMPDRNBDL',52,36.5],['AM-EGC-100',637,33.6],['AM-SS50',1093,33.2],['AM-DC-10',678,32.2],['AM-NC-10',662,32.0],['AM-NG-20',4038,28.6],['AM-DSP-10',3506,22.1],['AMTS',2680,19.4],['AM-ESP-10',204,12.7]];
+    var all = S.map(function (s) { var d = s[2] - 21.9; return { sku: s[0], cust: fmt(s[1]), pct: s[2].toFixed(1).replace('.', ',') + '%', d: d, delta: (d >= 0 ? '+' : '−') + Math.abs(d).toFixed(1).replace('.', ',') + ' poin' }; });
+    return { rows: rows, cs: cs, up: all.filter(function (s) { return s.d >= 0; }), down: all.filter(function (s) { return s.d < 0; }).reverse() };
+  }
+}
+</script>
+</body>
+</html>
