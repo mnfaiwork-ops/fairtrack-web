@@ -25,6 +25,7 @@ use App\Http\Controllers\PengajuanController;
 use App\Http\Controllers\PosController;
 use App\Http\Controllers\PreferenceController;
 use App\Http\Controllers\ReturnAlertController;
+use App\Http\Controllers\ReturnDailyPerCsController;
 use App\Http\Controllers\ScheduleController;
 use App\Http\Controllers\SyncController;
 use App\Http\Controllers\TodoController;
@@ -211,6 +212,8 @@ Route::middleware(['role:admin', 'password.changed'])->group(function () {
     Route::get('/lead/corong-dropoff', [CorongDropOffController::class, 'show']);
     Route::get('/lead/corong-dropoff/drop-customers', [CorongDropOffController::class, 'dropCustomers']);
     Route::get('/lead/corong-dropoff/sku', [CorongDropOffController::class, 'sku']);
+    Route::get('/lead/return-daily-per-cs', [ReturnDailyPerCsController::class, 'show']);
+    Route::get('/lead/return-daily-per-cs/orders', [ReturnDailyPerCsController::class, 'orders']);
     Route::get('/lead/pengajuan', [PengajuanController::class, 'leadIndex']);
     Route::post('/lead/pengajuan/{pengajuan}/review', [PengajuanController::class, 'leadReview']);
     Route::put('/lead/dead-customers/{dead}/status', [DeadCustomerController::class, 'leadUpdateStatus'])->whereNumber('dead');

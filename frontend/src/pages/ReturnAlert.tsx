@@ -9,6 +9,7 @@ import Select from '../components/Select'
 import DatePicker from '../components/DatePicker'
 import { SkeletonCards, Skeleton } from '../components/Skeleton'
 import ReturnAnalyticsPanel from '../components/ReturnAnalyticsPanel'
+import ReturnDailyPerCs from '../components/ReturnDailyPerCs' // khusus web
 import { cardStyle, primaryBtnStyle, ghostBtnStyle, textareaStyle, labelStyle, inputStyle } from '../lib/styles'
 import ExportXlsxButton from '../components/ExportXlsxButton'
 
@@ -321,6 +322,7 @@ export default function ReturnAlert() {
         </div>
       </div>
 
+      {view === 'analytics' && activeBrand && <ReturnDailyPerCs brand={activeBrand} />}
       {view === 'analytics' ? (
         analyticsLoading ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>

@@ -50,7 +50,9 @@ Agent yang men-deploy di server produksi (`ft.sinergisuperapp.com`): ikuti `depl
 - Keputusan Fai 3 Nov: kejar paritas tiap rilis desktop. Cara: `git diff vLAMA vBARU -- src/` lalu `git apply --3way` ke `frontend/` (Lead) atau `frontend/src/cs/` (CS). `App.tsx` tetap versi web.
 - Tata letak layar sempit halaman Lead (Dashboard, Monitor CS, Pelanggan, Laporan, CustomerDrawer, `lib/useNarrow.ts`) sudah di master desktop (merge `web-hp-layout`, 27 Nov, setelah tag v1.24.0). Saat sinkron rilis desktop berikutnya, pastikan perubahan itu tidak hilang.
 - Bagian desktop yang tidak dibawa: import file warehouse, `importCsDb`, `dbMerge`, `leadTransfer`, backup WAL, reset brand / reset semua.
-- Fitur khusus web (tidak ada di desktop, jangan tertimpa saat sinkron): Corong Drop-off (`/corong-drop-off`, spec `docs/superpowers/specs/2026-12-04-corong-drop-off-design.md`).
+- Fitur khusus web (tidak ada di desktop, jangan tertimpa saat sinkron):
+  - Corong Drop-off (`/corong-drop-off`, spec `docs/superpowers/specs/2026-12-04-corong-drop-off-design.md`).
+  - Retur Harian per CS di tab Analitik Return Alert: `components/ReturnDailyPerCs.tsx`, `lib/returnDailyPerCs.ts`, endpoint `/api/lead/return-daily-per-cs` (`app/Lead/ReturnDailyPerCs.php`). Di `pages/ReturnAlert.tsx` ada satu import dan satu baris `<ReturnDailyPerCs …/>` bertanda "khusus web": pasang lagi kalau sinkron desktop menimpanya. Spec `docs/superpowers/specs/2026-12-05-retur-harian-per-cs-design.md`.
 
 ## Paritas Lead
 
