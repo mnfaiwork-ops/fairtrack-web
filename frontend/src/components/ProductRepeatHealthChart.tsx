@@ -9,9 +9,12 @@ const PAD_B = 26
 export default function ProductRepeatHealthChart({
   rows,
   max = 15,
+  labelOf = (sku: string) => sku,
 }: {
   rows: ProductRepeatHealthRow[]
   max?: number
+  /** Nama tampilan per kode SKU (nama produk kalau ada). */
+  labelOf?: (sku: string) => string
 }) {
   const top = rows.slice(0, max)
   if (top.length === 0) {
@@ -101,8 +104,9 @@ export default function ProductRepeatHealthChart({
             const sameW = Math.max((Math.min(r.same_sku_rate, maxRate) / maxRate) * plotW, r.same_sku_rate > 0 ? 2 : 0)
             const barColor = r.is_healthy ? '#10B981' : '#F59E0B'
             const sameColor = r.is_healthy ? '#047857' : '#B45309'
-            const label = r.sku.length > 22 ? `${r.sku.slice(0, 21)}…` : r.sku
-            const tooltip = `${r.sku}: ${r.repeat_rate}% repeat (${r.repeat_buyers}/${r.unique_buyers} pembeli) | Beli SKU sama: ${r.same_sku_rate}%${r.avg_days_to_repeat != null ? ` | Jeda: ${r.avg_days_to_repeat} hari` : ''}${r.top_next_sku ? ` | Next terbanyak: ${r.top_next_sku}` : ''}`
+            const full = labelOf(r.sku)
+            const label = full.length > 24 ? `${full.slice(0, 23)}…` : full
+            const tooltip = `${full === r.sku ? r.sku : `${full} (${r.sku})`}: ${r.repeat_rate}% repeat (${r.repeat_buyers}/${r.unique_buyers} pembeli) | Beli SKU sama: ${r.same_sku_rate}%${r.avg_days_to_repeat != null ? ` | Jeda: ${r.avg_days_to_repeat} hari` : ''}${r.top_next_sku ? ` | Next terbanyak: ${labelOf(r.top_next_sku)}` : ''}`
 
             return (
               <g key={r.sku}>
