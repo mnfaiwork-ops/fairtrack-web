@@ -29,6 +29,23 @@ export async function getSkuNameMap(brand: string): Promise<Map<string, string>>
   return map
 }
 
+/** Peta nama SKU dari kamus lokal saja (untuk halaman CS yang tidak memakai gateway SQL Lead). */
+export function getDictionarySkuNameMap(brand?: string | null): Map<string, string> {
+  const map = new Map<string, string>()
+  const sources = brand === 'amura'
+    ? [SKU_NAME_DICTIONARY.amura]
+    : brand === 'reglow'
+      ? [SKU_NAME_DICTIONARY.reglow]
+      : [SKU_NAME_DICTIONARY.amura, SKU_NAME_DICTIONARY.reglow]
+  for (const dict of sources) {
+    for (const [sku, name] of Object.entries(dict)) {
+      const key = sku.trim().toUpperCase()
+      if (!map.has(key)) map.set(key, name.trim())
+    }
+  }
+  return map
+}
+
 /** Nama SKU, atau null kalau belum ada di Pengaturan Harga SKU maupun katalog POS. */
 export function skuNameOf(map: Map<string, string>, sku: string): string | null {
   const key = sku.trim().toUpperCase()

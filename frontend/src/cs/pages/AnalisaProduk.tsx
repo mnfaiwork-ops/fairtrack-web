@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, Trophy } from 'lucide-react'
 import {
   getRepeatProbability, getTopPerforming, getFastMoving, getSlowMoving, getProductBySegment,
@@ -8,6 +8,8 @@ import { useNarrow } from '../../lib/useNarrow'
 import Select from '../../components/Select'
 import { cardStyle } from '../../lib/styles'
 import CardTable from '../components/mobile/CardTable'
+import { getDictionarySkuNameMap } from '../../lib/skuNames'
+import { SkuLabel, skuShort } from '../../components/SkuLabel'
 
 const SEGMENT_META: Record<string, { label: string, color: string }> = {
   new_customer: { label: 'New', color: '#8B5CF6' },
@@ -41,6 +43,7 @@ export default function AnalisaProduk() {
   const [loading, setLoading] = useState(true)
 
   const period = periodDays === 'all' ? undefined : Number(periodDays)
+  const skuNames = useMemo(() => getDictionarySkuNameMap(brand || undefined), [brand])
 
   useEffect(() => {
     setLoading(true)
@@ -116,7 +119,7 @@ export default function AnalisaProduk() {
                 SKU Peluang Repeat Tertinggi
               </span>
               <span style={{ fontSize: 19, fontWeight: 700, fontFamily: "'JetBrains Mono', monospace", color: 'var(--color-success-text)' }}>
-                {topSku.repeat_rate}% · {topSku.sku}
+                {topSku.repeat_rate}% · {skuShort(topSku.sku, skuNames)}
               </span>
               <span style={{ fontSize: 11, color: 'var(--color-text-secondary)' }}>
                 {topSku.unique_buyers} pembeli unik{topSku.avg_repeat_days != null ? ` · rata-rata repeat ${topSku.avg_repeat_days} hari` : ''}
@@ -172,7 +175,7 @@ export default function AnalisaProduk() {
                       : { label: 'Rendah', color: 'var(--color-warning-text)', bar: 'var(--color-warning)', bg: 'var(--color-warning-subtle)' }
                   return (
                     <tr key={r.sku} style={{ borderTop: '1px solid var(--color-border)' }}>
-                      <td className="font-mono" style={{ padding: '12px', fontWeight: 600, color: 'var(--color-text-primary)' }}>{r.sku}</td>
+                      <td style={{ padding: '12px' }}><SkuLabel sku={r.sku} names={skuNames} /></td>
                       <td className="font-mono" style={{ padding: '12px', color: 'var(--color-text-primary)' }}>
                         {r.unique_buyers} org <span style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>({r.repeat_buyers} repeat)</span>
                       </td>
@@ -197,7 +200,7 @@ export default function AnalisaProduk() {
                       </td>
                       <td style={{ padding: '12px', fontSize: 12, color: 'var(--color-text-secondary)' }}>
                         {r.top_next_skus.length > 0
-                          ? r.top_next_skus.map(n => `${n.sku} (${n.pct}%)`).join(' · ')
+                          ? r.top_next_skus.map(n => `${skuShort(n.sku, skuNames)} (${n.pct}%)`).join(' · ')
                           : '—'}
                       </td>
                     </tr>
@@ -222,7 +225,7 @@ export default function AnalisaProduk() {
                 {topPerforming.map((p, i) => (
                   <tr key={p.sku} style={{ borderTop: '1px solid var(--color-border)', background: i === 0 ? 'rgba(245,158,11,0.06)' : undefined }}>
                     <td style={{ padding: '10px' }}>{i === 0 ? <Trophy size={14} color="#F59E0B" /> : i + 1}</td>
-                    <td className="font-mono" style={{ padding: '10px' }}>{p.sku}</td>
+                    <td style={{ padding: '10px' }}><SkuLabel sku={p.sku} names={skuNames} /></td>
                     <td style={{ padding: '10px' }}>{p.total_qty}</td>
                     <td style={{ padding: '10px' }}>{rupiah(p.total_revenue)}</td>
                     <td style={{ padding: '10px', color: 'var(--color-text-secondary)' }}>{p.pct_of_revenue}%</td>
@@ -247,7 +250,7 @@ export default function AnalisaProduk() {
                 {fastMoving.map((p, i) => (
                   <tr key={p.sku} style={{ borderTop: '1px solid var(--color-border)' }}>
                     <td style={{ padding: '10px' }}>{i + 1}</td>
-                    <td className="font-mono" style={{ padding: '10px' }}>{p.sku}</td>
+                    <td style={{ padding: '10px' }}><SkuLabel sku={p.sku} names={skuNames} /></td>
                     <td style={{ padding: '10px' }}>{p.total_qty}</td>
                     <td style={{ padding: '10px' }}>{p.order_count}</td>
                     <td style={{ padding: '10px' }}>{p.avg_qty_per_order}</td>
@@ -270,7 +273,7 @@ export default function AnalisaProduk() {
               <tbody>
                 {slowMoving.map(p => (
                   <tr key={p.sku} style={{ borderTop: '1px solid var(--color-border)' }}>
-                    <td className="font-mono" style={{ padding: '10px' }}>{p.sku}</td>
+                    <td style={{ padding: '10px' }}><SkuLabel sku={p.sku} names={skuNames} /></td>
                     <td style={{ padding: '10px' }}>{p.qty_recent}</td>
                     <td style={{ padding: '10px', color: 'var(--color-text-secondary)' }}>{p.last_sold_at?.slice(0, 10) ?? '—'}</td>
                     <td style={{ padding: '10px' }}>
@@ -297,7 +300,7 @@ export default function AnalisaProduk() {
                 <tbody>
                   {matrixSkus.map(sku => (
                     <tr key={sku} style={{ borderTop: '1px solid var(--color-border)' }}>
-                      <td className="font-mono" style={{ padding: '10px' }}>{sku}</td>
+                      <td style={{ padding: '10px' }}><SkuLabel sku={sku} names={skuNames} /></td>
                       {SEGMENT_ORDER.map(s => {
                         const qty = matrix[sku][s] ?? 0
                         const opacity = qty > 0 ? 0.15 + 0.65 * (qty / matrixMax) : 0
