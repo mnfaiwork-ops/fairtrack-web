@@ -51,6 +51,11 @@ class LeadShellController extends Controller
             ->when($brand, fn ($q) => $q->where('brand', $brand))
             ->count();
 
+        $newIssues = DB::table('issue_reports')
+            ->where('status', 'baru')
+            ->when($brand, fn ($q) => $q->where('brand', $brand))
+            ->count();
+
         $deadCustomers = DB::table('dead_customers as dc')
             ->join('customers as c', 'c.id', '=', 'dc.customer_id')
             ->where('dc.status', 'belum_ditindak')
@@ -63,6 +68,7 @@ class LeadShellController extends Controller
             'unassigned' => DB::table('customers')->whereNull('brand')->count(),
             'pending_pengajuan' => $pendingPengajuan,
             'dead_customers' => $deadCustomers,
+            'new_issues' => $newIssues,
         ]);
     }
 }

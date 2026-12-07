@@ -225,6 +225,33 @@ class NotificationController extends Controller
             ];
         }
 
+        // 5. Tanggapan Lead atas laporan issue milik CS (7 hari terakhir)
+        $issues = DB::select(
+            "SELECT id, order_no, customer_name, status, handled_by_name, lead_note,
+                    to_char(handled_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI') AS handled_wib
+             FROM issue_reports
+             WHERE cs_user_id = ? AND status <> 'baru' AND handled_at >= ?
+             ORDER BY handled_at DESC
+             LIMIT 10",
+            [$user->id, $now->copy()->subDays(7)]
+        );
+        foreach ($issues as $r) {
+            $done = $r->status === 'selesai';
+            $notePart = trim((string) ($r->lead_note ?? '')) !== '' ? ' · Catatan: '.trim((string) $r->lead_note) : '';
+            $items[] = [
+                'key' => "issue:{$r->id}:{$r->status}:{$r->handled_wib}",
+                'kind' => 'issue_update',
+                'severity' => $done ? 'success' : 'warning',
+                'sound' => 'reminder',
+                'badge' => $done ? 'LAPORAN ISSUE SELESAI' : 'LAPORAN ISSUE DITINJAU',
+                'title' => "Laporan issue order {$r->order_no} ".($done ? 'selesai' : 'sedang ditinjau'),
+                'body' => "Pelanggan {$r->customer_name} · oleh ".($r->handled_by_name ?: 'Lead').$notePart,
+                'action_label' => 'Lihat Laporan Issue',
+                'action_path' => '/laporan-issue',
+                'timestamp' => $r->handled_wib ?: $now->format('Y-m-d H:i'),
+            ];
+        }
+
         return $items;
     }
 
@@ -369,6 +396,32 @@ class NotificationController extends Controller
                 'body' => "Total {$totalAmt} · Terbaru dari {$latest->cs_name} ({$latestCat} untuk {$latest->customer_name}).",
                 'action_label' => 'Tinjau Pengajuan',
                 'action_path' => '/pengajuan',
+                'timestamp' => $now->format('Y-m-d H:i'),
+            ];
+        }
+
+        // 4. Laporan issue produk/pengiriman baru dari CS
+        $newIssues = DB::table('issue_reports')
+            ->where('status', 'baru')
+            ->when($brand, fn ($q) => $q->where('brand', $brand))
+            ->orderByDesc('id')
+            ->get(['id', 'cs_name', 'customer_name', 'issue_type', 'sku', 'order_no']);
+
+        if ($newIssues->isNotEmpty()) {
+            $count = $newIssues->count();
+            $latest = $newIssues->first();
+            $what = $latest->issue_type === 'produk' ? 'issue produk' : 'issue pengiriman';
+            $skuPart = $latest->sku ? " {$latest->sku}" : '';
+            $items[] = [
+                'key' => 'issue_new:'.($brand ?? 'all').":{$latest->id}:{$count}",
+                'kind' => 'issue_new',
+                'severity' => 'danger',
+                'sound' => 'urgent',
+                'badge' => 'LAPORAN ISSUE BARU',
+                'title' => "{$count} laporan issue produk/pengiriman belum ditinjau",
+                'body' => "Terbaru dari {$latest->cs_name}: {$what}{$skuPart}, order {$latest->order_no} ({$latest->customer_name}).",
+                'action_label' => 'Buka Laporan Issue',
+                'action_path' => '/laporan-issue',
                 'timestamp' => $now->format('Y-m-d H:i'),
             ];
         }

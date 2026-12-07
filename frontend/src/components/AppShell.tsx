@@ -4,7 +4,7 @@ import {
   BarChart2, Upload, Users, ShieldAlert, PieChart, TrendingUp, MessageSquareMore, MessagesSquare,
   FileText, Settings, Sun, Moon, LogOut, Send, Contact, Search, PanelLeftClose, PanelLeftOpen,
   UserCog, CalendarCheck, AlertTriangle, Gauge, Repeat2, Filter, Map, Gem, Activity, LineChart, Package,
-  GitCompareArrows, ListChecks, FileCheck2, ChevronDown, UserX, TrendingDown,
+  GitCompareArrows, ListChecks, FileCheck2, ChevronDown, UserX, TrendingDown, PackageX,
 } from 'lucide-react'
 import { clearSession, getConfig, getCurrentUser, subscribeCurrentUser } from '../lib/db'
 import { api, qs } from '../web/api'
@@ -37,6 +37,7 @@ import KonversiRepeat from '../pages/KonversiRepeat'
 import CorongDropOff from '../pages/CorongDropOff'
 import Cltv from '../pages/Cltv'
 import Pengajuan from '../pages/Pengajuan'
+import LaporanIssue from '../pages/LaporanIssue'
 import Pengaturan from '../pages/Pengaturan'
 import Unassigned from '../pages/Unassigned'
 import { FairTrackLogo } from './FairTrackLogo'
@@ -99,6 +100,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/corong-drop-off': 'Corong Drop-off',
   '/cltv': 'CLTV',
   '/pengajuan': 'Pengajuan',
+  '/laporan-issue': 'Laporan Issue',
   '/pengaturan': 'Pengaturan',
   '/unassigned': 'Belum Ter-assign',
   '/kpi-watch': 'KPI Watch',
@@ -113,6 +115,7 @@ export default function AppShell({ onLogout, onSwitchWorkspace }: { onLogout: ()
   const [unassignedCount, setUnassignedCount] = useState(0)
   const [returnAlertCount, setReturnAlertCount] = useState(0)
   const [deadCustomerCount, setDeadCustomerCount] = useState(0)
+  const [newIssueCount, setNewIssueCount] = useState(0)
   const [pendingPengajuanCount, setPendingPengajuanCount] = useState(0)
   const [profileOpen, setProfileOpen] = useState(false)
   const currentUser = useSyncExternalStore(subscribeCurrentUser, getCurrentUser)
@@ -128,7 +131,7 @@ export default function AppShell({ onLogout, onSwitchWorkspace }: { onLogout: ()
       setDisplayName(session ?? 'Lead')
       // Web: tiga badge dihitung server dengan query yang sama (getActiveCount,
       // getReturnAlertCount, customer tanpa brand).
-      const counts = await api.get<{ duplicates: number, return_alerts: number, unassigned: number, pending_pengajuan?: number, dead_customers?: number }>(
+      const counts = await api.get<{ duplicates: number, return_alerts: number, unassigned: number, pending_pengajuan?: number, dead_customers?: number, new_issues?: number }>(
         `/lead/shell-counts${qs({ brand: activeBrand })}`
       )
       setDuplicateCount(counts.duplicates)
@@ -136,6 +139,7 @@ export default function AppShell({ onLogout, onSwitchWorkspace }: { onLogout: ()
       setUnassignedCount(counts.unassigned)
       setPendingPengajuanCount(counts.pending_pengajuan ?? 0)
       setDeadCustomerCount(counts.dead_customers ?? 0)
+      setNewIssueCount(counts.new_issues ?? 0)
     })()
   }, [location.pathname, activeBrand])
 
@@ -168,6 +172,7 @@ export default function AppShell({ onLogout, onSwitchWorkspace }: { onLogout: ()
       { to: '/return-alert', label: 'Return Alert', icon: AlertTriangle, badge: returnAlertCount },
       { to: '/dead-customer', label: 'Dead Customer', icon: UserX, badge: deadCustomerCount },
       { to: '/pengajuan', label: 'Pengajuan', icon: FileCheck2, badge: pendingPengajuanCount },
+      { to: '/laporan-issue', label: 'Laporan Issue', icon: PackageX, badge: newIssueCount },
       { to: '/buying-pattern', label: 'Buying Pattern', icon: Repeat2 },
       { to: '/konversi-repeat', label: 'Konversi Repeat', icon: Filter },
       { to: '/corong-drop-off', label: 'Corong Drop-off', icon: TrendingDown },
@@ -256,6 +261,7 @@ export default function AppShell({ onLogout, onSwitchWorkspace }: { onLogout: ()
       <Route path="/corong-drop-off" element={<CorongDropOff />} />
       <Route path="/cltv" element={<Cltv />} />
       <Route path="/pengajuan" element={<Pengajuan />} />
+      <Route path="/laporan-issue" element={<LaporanIssue />} />
       <Route path="/pelanggan" element={<Pelanggan />} />
       <Route path="/geo-location" element={<GeoLocation />} />
       <Route path="/blast-list-builder" element={<BlastListBuilder />} />

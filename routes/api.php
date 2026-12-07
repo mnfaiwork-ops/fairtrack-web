@@ -19,6 +19,7 @@ use App\Http\Controllers\LeadQueryController;
 use App\Http\Controllers\LeadSettingsController;
 use App\Http\Controllers\LeadShellController;
 use App\Http\Controllers\LeadWriteController;
+use App\Http\Controllers\IssueReportController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OwnerTokenController;
 use App\Http\Controllers\PengajuanController;
@@ -52,6 +53,7 @@ Route::pattern('segment', '[0-9]+');
 Route::pattern('todoCustomer', '[0-9]+');
 Route::pattern('token', '[0-9]+');
 Route::pattern('pengajuan', '[0-9]+');
+Route::pattern('issue', '[0-9]+');
 
 Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:login');
 
@@ -173,6 +175,10 @@ Route::middleware(['role:cs', 'password.changed', 'brand.scope'])->group(functio
     Route::get('/cs/pengajuan/customers/{customer}/orders', [PengajuanController::class, 'csCustomerOrders']);
     Route::post('/cs/pengajuan', [PengajuanController::class, 'csStore']);
     Route::delete('/cs/pengajuan/{pengajuan}', [PengajuanController::class, 'csDestroy']);
+    Route::get('/cs/issues', [IssueReportController::class, 'csIndex']);
+    Route::get('/cs/issues/orders', [IssueReportController::class, 'csOrders']);
+    Route::post('/cs/issues', [IssueReportController::class, 'csStore']);
+    Route::delete('/cs/issues/{issue}', [IssueReportController::class, 'csDestroy']);
 });
 
 Route::middleware(['role:admin', 'password.changed'])->group(function () {
@@ -216,6 +222,8 @@ Route::middleware(['role:admin', 'password.changed'])->group(function () {
     Route::get('/lead/return-daily-per-cs/orders', [ReturnDailyPerCsController::class, 'orders']);
     Route::get('/lead/pengajuan', [PengajuanController::class, 'leadIndex']);
     Route::post('/lead/pengajuan/{pengajuan}/review', [PengajuanController::class, 'leadReview']);
+    Route::get('/lead/issues', [IssueReportController::class, 'leadIndex']);
+    Route::put('/lead/issues/{issue}', [IssueReportController::class, 'leadUpdate']);
     Route::put('/lead/dead-customers/{dead}/status', [DeadCustomerController::class, 'leadUpdateStatus'])->whereNumber('dead');
     Route::delete('/lead/dead-customers/{dead}', [DeadCustomerController::class, 'leadDestroy'])->whereNumber('dead');
     Route::get('/config/{key}', [ConfigController::class, 'show']);

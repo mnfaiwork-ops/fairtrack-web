@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
-import { AlertTriangle, BarChart2, ChevronLeft, ChevronRight, ClipboardList, FileCheck2, Gem, Images, ListTodo, LogOut, MessageCircle, MessageSquareText, Moon, PieChart, FileText, TrendingUp, Repeat, Settings, ShoppingCart, Sun, UserCheck, Users, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, BarChart2, ChevronLeft, ChevronRight, ClipboardList, FileCheck2, Gem, Images, ListTodo, LogOut, MessageCircle, MessageSquareText, Moon, PackageX, PieChart, FileText, TrendingUp, Repeat, Settings, ShoppingCart, Sun, UserCheck, Users, type LucideIcon } from 'lucide-react'
 import { clearSession, getCurrentUser, subscribeCurrentUser } from '../lib/db'
 import { getActiveBrand, subscribeActiveBrand } from '../lib/brandStore'
 import { FairTrackLogo } from '../components/FairTrackLogo'
@@ -26,6 +26,7 @@ import Segmentasi from './pages/Segmentasi'
 import AnalisaProduk from './pages/AnalisaProduk'
 import Laporan from './pages/Laporan'
 import Pengajuan from './pages/Pengajuan'
+import LaporanIssue from './pages/LaporanIssue'
 import { resetAllDrafts } from './lib/draftRegistry'
 import { getActivityCountForDate, todayStr } from './lib/trackerQueries'
 import { getScheduleCounts } from './lib/scheduleQueries'
@@ -46,6 +47,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/laporan': 'Laporan',
   '/todo': 'To Do',
   '/pengajuan': 'Pengajuan',
+  '/laporan-issue': 'Laporan Issue',
   '/pos': 'POS',
   '/pesan-gabung': 'Gabung Pesan',
   '/gabung-gambar': 'Gabung Gambar',
@@ -140,6 +142,7 @@ export default function CsShell({ onLogout }: { onLogout: () => void, onSwitchWo
       { to: '/return-alert', label: 'Return Alert', icon: AlertTriangle, badge: countBadge(returnCount) },
       { to: '/todo', label: 'To Do', icon: ListTodo },
       { to: '/pengajuan', label: 'Pengajuan', icon: FileCheck2 },
+      { to: '/laporan-issue', label: 'Laporan Issue', icon: PackageX },
     ] },
     { label: 'Analisis', items: [
       { to: '/cltv', label: 'CLTV', icon: Gem },
@@ -207,6 +210,7 @@ export default function CsShell({ onLogout }: { onLogout: () => void, onSwitchWo
         <Route path="/data-pelanggan" element={<DataPelanggan />} />
         <Route path="/todo" element={<ToDo />} />
         <Route path="/pengajuan" element={<Pengajuan />} />
+        <Route path="/laporan-issue" element={<LaporanIssue />} />
         <Route path="/pos" element={<POS />} />
         <Route path="/pesan-gabung" element={<PesanGabung />} />
         <Route path="/gabung-gambar" element={<GabungGambar />} />
