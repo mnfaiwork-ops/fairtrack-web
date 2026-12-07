@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom'
 import { RefreshCw } from 'lucide-react'
 import { getDB } from '../lib/db'
 import { api } from '../web/api'
-import { BUSINESS_DAY } from '../lib/orderScopeSql'
 import { GMV_VALUE, type GmvBasis } from '../lib/gmvValue'
 import { getGmvTarget, type TargetBrand } from '../lib/gmvTargets'
 import { businessDaysInMonth } from '../lib/gmvPace'
@@ -101,13 +100,40 @@ function formatShortIndoDate(iso: string): string {
   })
 }
 
-function prevWorkdayIso(iso: string): string {
-  let prev = addDaysIso(iso, -1)
-  const [yy, ym, yd] = prev.split('-').map(Number)
-  if (new Date(yy, ym - 1, yd).getDay() === 0) {
-    prev = addDaysIso(prev, -1)
-  }
-  return prev
+function isSundayIso(iso: string): boolean {
+  const [y, m, d] = iso.split('-').map(Number)
+  return new Date(y, m - 1, d).getDay() === 0
+}
+
+function isMondayIso(iso: string): boolean {
+  const [y, m, d] = iso.split('-').map(Number)
+  return new Date(y, m - 1, d).getDay() === 1
+}
+
+const STAT_KEYS: (keyof DayStat)[] = [
+  'gmv', 'orders', 'codOrders', 'shipping', 'discShipping', 'netProduct',
+  'codFee', 'otherFee', 'totalBill', 'pendingOrders', 'pendingTotal',
+]
+
+function addStat(a: DayStat, b: DayStat): DayStat {
+  const out = { ...a }
+  for (const k of STAT_KEYS) out[k] = a[k] + b[k]
+  return out
+}
+
+/**
+ * Hari bisnis mentah widget ini: tutup 14:00 WIB tanpa geser Minggu, supaya closing hari Minggu
+ * bisa dilihat di hari Minggu. Senin lalu dihitung ulang = Minggu + Senin (keputusan Fai 7 Des
+ * 2026), jadi angka Senin sama dengan BUSINESS_DAY() di target, KPI, dan laporan lain.
+ */
+/** Senin mulai Sabtu 14:00 karena order Minggu ikut dihitung. */
+function windowLabel(day: string): string {
+  const start = addDaysIso(day, isMondayIso(day) ? -2 : -1)
+  return `${formatShortIndoDate(start)} ≥14:00 – ${formatShortIndoDate(day)} <14:00 WIB`
+}
+
+function WIDGET_DAY(): string {
+  return `date(order_at, CASE WHEN CAST(strftime('%H', order_at) AS INTEGER) >= 14 THEN '+1 day' ELSE '+0 days' END)`
 }
 
 export default function LeadDailyRevenueWidget({ brand, gmvBasis }: { brand: TargetBrand, gmvBasis: GmvBasis | null }) {
@@ -124,10 +150,14 @@ export default function LeadDailyRevenueWidget({ brand, gmvBasis }: { brand: Tar
     try {
       const db = getDB()
       const todayIso = getWibTodayIso()
-      const yestIso = prevWorkdayIso(todayIso)
-      const prevOfYestIso = prevWorkdayIso(yestIso)
-      const from10 = addDaysIso(todayIso, -10)
-      const bd = BUSINESS_DAY()
+      const yestIso = addDaysIso(todayIso, -1)
+      // Satu hari ekstra supaya Senin paling awal di rentang tetap mendapat order Minggu sebelumnya.
+      const from10 = addDaysIso(todayIso, -11)
+      const bd = WIDGET_DAY()
+      // Top CS hari ini: kalau hari ini Senin, order Minggu ikut dihitung.
+      const csFrom = isMondayIso(todayIso) ? yestIso : todayIso
+      // Saring order_at dulu supaya date() sqlite_compat tidak dihitung untuk semua order brand.
+      const scanFrom = addDaysIso(from10, -1)
       const gmvExpr = GMV_VALUE(gmvBasis ?? 'omzet')
       const validWhere = `brand = $1 AND cs_retention_name IS NOT NULL AND trim(cs_retention_name) != '' AND COALESCE(status_order, '') NOT IN ('cancelled','returned') AND COALESCE(status_fulfillment, '') NOT IN ('cancelled','request_cancel','request_return')`
       const pendingCond = `(LOWER(COALESCE(status_order, '')) = 'pending' OR COALESCE(trim(order_id), '') IN ('', '0'))`
@@ -160,10 +190,10 @@ export default function LeadDailyRevenueWidget({ brand, gmvBasis }: { brand: Tar
                   SUM(CASE WHEN ${pendingCond} THEN 1 ELSE 0 END) AS pending_orders,
                   COALESCE(SUM(CASE WHEN ${pendingCond} THEN COALESCE(total, 0) ELSE 0 END), 0) AS pending_total
              FROM orders
-            WHERE ${validWhere} AND ${bd} >= $2 AND ${bd} <= $3
+            WHERE ${validWhere} AND order_at >= $4 AND ${bd} >= $2 AND ${bd} <= $3
             GROUP BY bday
             ORDER BY bday DESC`,
-          [brand, from10, todayIso]
+          [brand, from10, todayIso, scanFrom]
         ),
         db.select<{ cs: string, gmv: number, orders: number, shipping: number }[]>(
           `SELECT cs_retention_name AS cs,
@@ -171,11 +201,11 @@ export default function LeadDailyRevenueWidget({ brand, gmvBasis }: { brand: Tar
                   COUNT(*) AS orders,
                   COALESCE(SUM(shipping_fee), 0) AS shipping
              FROM orders
-            WHERE ${validWhere} AND ${bd} = $2
+            WHERE ${validWhere} AND order_at >= $3 AND ${bd} >= $4 AND ${bd} <= $2
             GROUP BY cs
             ORDER BY gmv DESC
             LIMIT 5`,
-          [brand, todayIso]
+          [brand, todayIso, addDaysIso(csFrom, -1), csFrom]
         ),
         db.select<{ hh: number, gmv: number, orders: number, shipping: number }[]>(
           `SELECT CAST(substr(order_at, 12, 2) AS INTEGER) AS hh,
@@ -203,7 +233,7 @@ export default function LeadDailyRevenueWidget({ brand, gmvBasis }: { brand: Tar
         gmv: 0, orders: 0, codOrders: 0, shipping: 0, discShipping: 0,
         netProduct: 0, codFee: 0, otherFee: 0, totalBill: 0, pendingOrders: 0, pendingTotal: 0,
       }
-      const byDay = new Map<string, DayStat>(dailyRows.map(r => [r.bday, {
+      const rawByDay = new Map<string, DayStat>(dailyRows.map(r => [r.bday, {
         gmv: Number(r.gmv),
         orders: Number(r.orders),
         codOrders: Number(r.cod_orders ?? 0),
@@ -216,24 +246,35 @@ export default function LeadDailyRevenueWidget({ brand, gmvBasis }: { brand: Tar
         pendingOrders: Number(r.pending_orders ?? 0),
         pendingTotal: Number(r.pending_total ?? 0),
       }]))
+      // Minggu tampil sebagai hari sendiri, lalu dihitung lagi ke Senin berikutnya.
+      const byDay = new Map<string, DayStat>()
+      for (const [day, stat] of rawByDay) {
+        const sunday = rawByDay.get(addDaysIso(day, -1))
+        byDay.set(day, isMondayIso(day) && sunday ? addStat(stat, sunday) : stat)
+      }
+      for (const day of rawByDay.keys()) {
+        if (isSundayIso(day)) {
+          const monday = addDaysIso(day, 1)
+          if (!byDay.has(monday) && monday <= todayIso) byDay.set(monday, rawByDay.get(day)!)
+        }
+      }
       const todayStat = byDay.get(todayIso) ?? emptyStat
       const yestStat = byDay.get(yestIso) ?? emptyStat
 
-      const past7 = dailyRows.filter(r => r.bday < todayIso).slice(0, 7)
+      // Rata-rata tetap 7 hari kerja (Senin-Sabtu): Minggu sepi dan tidak punya target, jadi tidak ikut dibandingkan.
+      const past7 = [...byDay.entries()]
+        .filter(([day]) => day < todayIso && !isSundayIso(day))
+        .sort(([a], [b]) => (a < b ? 1 : -1))
+        .slice(0, 7)
+        .map(([, stat]) => stat)
       const p7Len = past7.length
-      const avg7d: DayStat = p7Len > 0 ? {
-        gmv: past7.reduce((s, r) => s + Number(r.gmv), 0) / p7Len,
-        orders: Math.round(past7.reduce((s, r) => s + Number(r.orders), 0) / p7Len),
-        codOrders: Math.round(past7.reduce((s, r) => s + Number(r.cod_orders ?? 0), 0) / p7Len),
-        shipping: past7.reduce((s, r) => s + Number(r.shipping ?? 0), 0) / p7Len,
-        discShipping: past7.reduce((s, r) => s + Number(r.disc_shipping ?? 0), 0) / p7Len,
-        netProduct: past7.reduce((s, r) => s + Number(r.net_product ?? 0), 0) / p7Len,
-        codFee: past7.reduce((s, r) => s + Number(r.cod_fee ?? 0), 0) / p7Len,
-        otherFee: past7.reduce((s, r) => s + Number(r.other_fee ?? 0), 0) / p7Len,
-        totalBill: past7.reduce((s, r) => s + Number(r.total_bill ?? 0), 0) / p7Len,
-        pendingOrders: Math.round(past7.reduce((s, r) => s + Number(r.pending_orders ?? 0), 0) / p7Len),
-        pendingTotal: past7.reduce((s, r) => s + Number(r.pending_total ?? 0), 0) / p7Len,
-      } : emptyStat
+      const avg7d: DayStat = { ...emptyStat }
+      if (p7Len > 0) {
+        for (const k of STAT_KEYS) {
+          const avg = past7.reduce((sum, st) => sum + st[k], 0) / p7Len
+          avg7d[k] = k === 'orders' || k === 'codOrders' || k === 'pendingOrders' ? Math.round(avg) : avg
+        }
+      }
 
       const workdaysMonth = Math.max(1, businessDaysInMonth(todayIso.slice(0, 7)))
       const dailyTarget = tgt.amount && tgt.amount > 0 ? tgt.amount / workdaysMonth : 0
@@ -256,8 +297,8 @@ export default function LeadDailyRevenueWidget({ brand, gmvBasis }: { brand: Tar
         todayIso,
         yesterdayIso: yestIso,
         todayLabel: formatIndoDay(todayIso),
-        todayWindowLabel: `${formatShortIndoDate(yestIso)} ≥14:00 – ${formatShortIndoDate(todayIso)} <14:00 WIB`,
-        yesterdayWindowLabel: `${formatShortIndoDate(prevOfYestIso)} ≥14:00 – ${formatShortIndoDate(yestIso)} <14:00 WIB`,
+        todayWindowLabel: windowLabel(todayIso),
+        yesterdayWindowLabel: windowLabel(yestIso),
         today: todayStat,
         yesterday: yestStat,
         avg7d,
@@ -332,7 +373,8 @@ export default function LeadDailyRevenueWidget({ brand, gmvBasis }: { brand: Tar
   const activeShippingPct = activeGmv > 0 ? (activeShipping / activeGmv) * 100 : 0
   const vsYestPct = data.yesterday.gmv > 0 ? ((data.today.gmv - data.yesterday.gmv) / data.yesterday.gmv) * 100 : null
   const vsAvg7Pct = data.avg7d.gmv > 0 ? ((activeGmv - data.avg7d.gmv) / data.avg7d.gmv) * 100 : null
-  const targetPct = data.dailyTarget > 0 ? (activeGmv / data.dailyTarget) * 100 : null
+  const activeIsSunday = mode !== 'avg7' && isSundayIso(mode === 'today' ? data.todayIso : data.yesterdayIso)
+  const targetPct = data.dailyTarget > 0 && !activeIsSunday ? (activeGmv / data.dailyTarget) * 100 : null
   const targetGap = data.dailyTarget > 0 ? data.dailyTarget - activeGmv : 0
   const maxCsGmv = Math.max(1, ...data.topCs.map(c => c.gmv))
   const maxHourGmv = Math.max(1, ...data.hourly.map(h => h.gmv))
@@ -528,6 +570,12 @@ export default function LeadDailyRevenueWidget({ brand, gmvBasis }: { brand: Tar
               <span>·</span>
               <span>Total Tagihan Customer: <strong style={{ color: 'var(--color-text-primary)' }}>{formatRupiah(activeTotalBill)}</strong></span>
             </div>
+
+            {activeIsSunday && (
+              <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
+                Minggu bukan hari kerja target. Omzet hari ini tetap tampil, tapi tidak dibandingkan dengan target harian.
+              </div>
+            )}
 
             {data.dailyTarget > 0 && targetPct !== null && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
