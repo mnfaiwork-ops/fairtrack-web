@@ -210,4 +210,64 @@ class CsDashboardApiTest extends TestCase
         $this->getJson('/api/cs/dashboard/summary')->assertOk()->assertExactJson(['closing_count' => 0, 'gmv' => 0, 'gmv_valid' => 0]);
         $this->assertSame([], $this->getJson('/api/cs/dashboard/segments')->json('rows'));
     }
+
+    public function test_daily_revenue_mengembalikan_breakdown_produk_ongkir_dan_biaya_lainnya(): void
+    {
+        $this->travelTo(\Carbon\Carbon::parse('2026-12-07 10:00:00', 'Asia/Jakarta'));
+
+        $this->order([
+            'order_at' => '2026-12-07 09:30:00+07',
+            'product_price' => 200000,
+            'discount' => 15000,
+            'shipping_fee' => 25000,
+            'discount_shipping_fee' => 5000,
+            'cod_fee' => 6000,
+            'other_fee' => 4000,
+            'total' => 215000,
+            'finance_value' => 185000,
+        ]);
+        $this->order([
+            'order_at' => '2026-12-07 11:00:00+07',
+            'product_price' => 100000,
+            'discount' => 0,
+            'shipping_fee' => 15000,
+            'discount_shipping_fee' => 0,
+            'cod_fee' => 0,
+            'other_fee' => 2000,
+            'total' => 117000,
+            'finance_value' => 100000,
+        ]);
+        // Order batal tidak boleh masuk breakdown
+        $this->order([
+            'order_at' => '2026-12-07 11:30:00+07',
+            'status_order' => 'cancelled',
+            'product_price' => 500000,
+            'shipping_fee' => 50000,
+            'other_fee' => 10000,
+            'total' => 560000,
+        ]);
+        // Order CS lain tidak boleh ikut
+        $this->order([
+            'order_at' => '2026-12-07 11:45:00+07',
+            'cs_retention_name' => 'Agita',
+            'product_price' => 900000,
+            'shipping_fee' => 30000,
+            'other_fee' => 9000,
+            'total' => 939000,
+        ]);
+
+        $this->actingAs($this->user());
+        $res = $this->getJson('/api/cs/dashboard/daily-revenue?brand=amura')->assertOk()->json();
+
+        $this->assertSame('2026-12-07', $res['today_iso']);
+        $this->assertSame(2, $res['today_orders']);
+        $this->assertEquals(285000, $res['today_gmv']);
+        $this->assertEquals(285000, $res['today_net_product']);
+        $this->assertEquals(40000, $res['today_shipping']);
+        $this->assertEquals(5000, $res['today_disc_shipping']);
+        $this->assertEquals(35000, $res['today_net_shipping']);
+        $this->assertEquals(6000, $res['today_cod_fee']);
+        $this->assertEquals(6000, $res['today_other_fee']);
+        $this->assertEquals(332000, $res['today_total_bill']);
+    }
 }

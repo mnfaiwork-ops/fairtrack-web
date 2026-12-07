@@ -7,6 +7,13 @@ interface CsDailyRevenue {
   yesterday_iso: string
   today_gmv: number
   today_orders: number
+  today_net_product: number
+  today_shipping: number
+  today_disc_shipping: number
+  today_net_shipping: number
+  today_cod_fee: number
+  today_other_fee: number
+  today_total_bill: number
   yesterday_gmv: number
   yesterday_orders: number
   daily_target: number
@@ -71,6 +78,37 @@ export default function CsDailyRevenueCard({ brand }: { brand: string }) {
               {vsYestPct >= 0 ? '▲ +' : '▼ '}{vsYestPct.toFixed(0)}% vs kemarin
             </span>
           )}
+        </span>
+      </div>
+
+      {/* Breakdown komponen order sah hari ini: Produk, Ongkir, COD Fee, Biaya Lainnya, Total Tagihan */}
+      <div style={{
+        display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px 12px',
+        padding: '8px 12px', borderRadius: 9,
+        background: 'var(--color-surface-alt)', border: '1px solid var(--color-border)',
+        fontSize: 11, color: 'var(--color-text-secondary)',
+      }}>
+        <span>
+          Total Produk: <strong style={{ color: 'var(--color-text-primary)' }}>{formatRupiah(data.today_net_product ?? 0)}</strong>
+        </span>
+        <span>·</span>
+        <span title={data.today_disc_shipping > 0 ? `Ongkir kotor ${formatRupiah(data.today_shipping)} − diskon ongkir ${formatRupiah(data.today_disc_shipping)}` : undefined}>
+          Total Ongkir: <strong style={{ color: 'var(--color-primary)' }}>{formatRupiah(data.today_net_shipping ?? 0)}</strong>
+          {data.today_disc_shipping > 0 && (
+            <span style={{ color: 'var(--color-text-muted)', marginLeft: 4 }}>(Disc {formatRupiah(data.today_disc_shipping)})</span>
+          )}
+        </span>
+        <span>·</span>
+        <span>
+          COD Fee: <strong style={{ color: 'var(--color-text-primary)' }}>{formatRupiah(data.today_cod_fee ?? 0)}</strong>
+        </span>
+        <span>·</span>
+        <span title="Pendapatan non-penjualan produk / biaya lainnya (other_fee) pada order sah hari ini">
+          Biaya Lainnya (+): <strong style={{ color: '#15803D' }}>+{formatRupiah(data.today_other_fee ?? 0)}</strong>
+        </span>
+        <span>·</span>
+        <span>
+          Total Tagihan: <strong style={{ color: 'var(--color-text-primary)' }}>{formatRupiah(data.today_total_bill ?? 0)}</strong>
         </span>
       </div>
 

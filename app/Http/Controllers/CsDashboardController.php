@@ -236,18 +236,39 @@ class CsDashboardController extends Controller
         $rows = DB::select(
             "SELECT {$day} AS bday,
                     COALESCE(SUM(CASE WHEN {$valid} THEN 1 ELSE 0 END), 0)::int AS orders,
-                    COALESCE(SUM({$gmv}), 0)::float AS gmv
+                    COALESCE(SUM({$gmv}), 0)::float AS gmv,
+                    COALESCE(SUM(CASE WHEN {$valid} THEN COALESCE(o.product_price, 0) - COALESCE(o.discount, 0) ELSE 0 END), 0)::float AS net_product,
+                    COALESCE(SUM(CASE WHEN {$valid} THEN COALESCE(o.shipping_fee, 0) ELSE 0 END), 0)::float AS shipping,
+                    COALESCE(SUM(CASE WHEN {$valid} THEN COALESCE(o.discount_shipping_fee, 0) ELSE 0 END), 0)::float AS disc_shipping,
+                    COALESCE(SUM(CASE WHEN {$valid} THEN COALESCE(o.cod_fee, 0) ELSE 0 END), 0)::float AS cod_fee,
+                    COALESCE(SUM(CASE WHEN {$valid} THEN COALESCE(o.other_fee, 0) ELSE 0 END), 0)::float AS other_fee,
+                    COALESCE(SUM(CASE WHEN {$valid} THEN COALESCE(o.total, 0) ELSE 0 END), 0)::float AS total_bill
                FROM orders o
               WHERE {$mine} AND {$day} IN (?, ?)
               GROUP BY 1",
             [...$bindings, $todayIso, $yestIso]
         );
+        $empty = [
+            'gmv' => 0.0, 'orders' => 0,
+            'net_product' => 0.0, 'shipping' => 0.0, 'disc_shipping' => 0.0,
+            'cod_fee' => 0.0, 'other_fee' => 0.0, 'total_bill' => 0.0,
+        ];
         $byDay = [];
         foreach ($rows as $r) {
-            $byDay[(string) $r->bday] = ['gmv' => (float) $r->gmv, 'orders' => (int) $r->orders];
+            $byDay[(string) $r->bday] = [
+                'gmv' => (float) $r->gmv,
+                'orders' => (int) $r->orders,
+                'net_product' => (float) $r->net_product,
+                'shipping' => (float) $r->shipping,
+                'disc_shipping' => (float) $r->disc_shipping,
+                'cod_fee' => (float) $r->cod_fee,
+                'other_fee' => (float) $r->other_fee,
+                'total_bill' => (float) $r->total_bill,
+            ];
         }
-        $today = $byDay[$todayIso] ?? ['gmv' => 0.0, 'orders' => 0];
-        $yesterday = $byDay[$yestIso] ?? ['gmv' => 0.0, 'orders' => 0];
+        $today = $byDay[$todayIso] ?? $empty;
+        $yesterday = $byDay[$yestIso] ?? $empty;
+        $todayNetShipping = max(0.0, $today['shipping'] - $today['disc_shipping']);
 
         $brand = $data['brand'] ?? $request->user()->brand_scope;
         $csName = CsScope::name($request->user());
@@ -266,6 +287,13 @@ class CsDashboardController extends Controller
             'yesterday_iso' => $yestIso,
             'today_gmv' => $today['gmv'],
             'today_orders' => $today['orders'],
+            'today_net_product' => $today['net_product'],
+            'today_shipping' => $today['shipping'],
+            'today_disc_shipping' => $today['disc_shipping'],
+            'today_net_shipping' => $todayNetShipping,
+            'today_cod_fee' => $today['cod_fee'],
+            'today_other_fee' => $today['other_fee'],
+            'today_total_bill' => $today['total_bill'],
             'yesterday_gmv' => $yesterday['gmv'],
             'yesterday_orders' => $yesterday['orders'],
             'daily_target' => $dailyTarget,
