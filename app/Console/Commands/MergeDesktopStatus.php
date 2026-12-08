@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Soscom\OrderMapper;
 use Illuminate\Console\Command;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
@@ -105,12 +106,16 @@ class MergeDesktopStatus extends Command
             }
         }
         $phones = [];
-        foreach (DB::table('customers')->select('id', 'customer_phone')->cursor() as $c) {
-            $phones[(string) $c->customer_phone] = $c->id;
+        foreach (DB::table('customers')->select('id', 'customer_phone')->orderBy('id')->cursor() as $c) {
+            $norm = OrderMapper::normalizePhone((string) ($c->customer_phone ?? ''));
+            if ($norm !== '') {
+                $phones[$norm] ??= (int) $c->id;
+            }
         }
         foreach ($source->table('customers')->select('id', 'customer_phone')->cursor() as $c) {
-            if (isset($phones[(string) $c->customer_phone])) {
-                $this->customerMap[$c->id] = $phones[(string) $c->customer_phone];
+            $norm = OrderMapper::normalizePhone((string) ($c->customer_phone ?? ''));
+            if ($norm !== '' && isset($phones[$norm])) {
+                $this->customerMap[$c->id] = $phones[$norm];
             }
         }
         foreach (DB::table('users')->whereNotNull('display_name')->get(['id', 'display_name']) as $u) {

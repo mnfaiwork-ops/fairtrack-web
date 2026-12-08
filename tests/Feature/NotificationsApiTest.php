@@ -147,4 +147,22 @@ class NotificationsApiTest extends TestCase
         $this->assertTrue($items->contains('kind', 'kpi_drop'));
         $this->assertTrue($items->contains('kind', 'target_lag'));
     }
+
+    public function test_jadwal_histori_lama_tidak_membanjiri_cp_reminder(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 12, 8, 14, 30, 0, 'Asia/Jakarta'));
+        $cs = $this->makeUser('rina2', 'Rina2', 'cs', 'amura');
+        $custId = DB::table('customers')->insertGetId(['brand' => 'amura', 'customer_name' => 'Lama', 'customer_phone' => '628199999999']);
+        $orderId = DB::table('orders')->insertGetId([
+            'brand' => 'amura', 'customer_id' => $custId, 'cs_retention_name' => 'Rina2',
+            'order_at' => '2024-05-01 10:00:00+07', 'total' => 100000,
+        ]);
+        DB::table('onboarding')->insert([
+            ['order_id' => $orderId, 'customer_id' => $custId, 'stage' => 0, 'scheduled_date' => '2024-05-02', 'status' => 'belum'],
+            ['order_id' => $orderId, 'customer_id' => $custId, 'stage' => 15, 'scheduled_date' => '2024-05-16', 'status' => 'belum'],
+        ]);
+
+        $items = collect($this->actingAs($cs)->getJson('/api/notifications')->assertOk()->json('items'));
+        $this->assertNull($items->firstWhere('kind', 'cp_reminder'));
+    }
 }

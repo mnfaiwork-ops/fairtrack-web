@@ -129,4 +129,16 @@ class MergeDesktopStatusCommandTest extends TestCase
         $this->assertSame('belum', DB::table('onboarding')->where('id', $id)->value('status'));
         $this->assertSame(0, DB::table('daily_tracker')->count());
     }
+
+    public function test_nomor_hp_beda_format_tetap_terpetakan(): void
+    {
+        // Customer di server berformat 628..., di file SQLite berformat 08...
+        $customer = DB::table('customers')->insertGetId(['customer_phone' => '628123456789', 'customer_name' => 'Siti', 'brand' => 'amura']);
+        $pdo = new \PDO('sqlite:'.$this->file);
+        $pdo->exec("INSERT INTO customers VALUES (501, '08123456789');");
+        $pdo->exec("INSERT INTO dead_customers VALUES (2, 501, 'nomor_salah', NULL, 'beda format', 'open', 'Dilla', '2026-10-23 08:00:00', '2026-10-23 08:00:00', NULL);");
+
+        $this->assertSame(0, Artisan::call('fairtrack:merge-desktop-status', ['path' => $this->file]));
+        $this->assertSame(1, DB::table('dead_customers')->where('customer_id', $customer)->count());
+    }
 }

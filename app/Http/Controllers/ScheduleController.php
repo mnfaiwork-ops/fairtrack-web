@@ -55,7 +55,7 @@ class ScheduleController extends Controller
                SELECT eb.broadcast_name, eb.created_at_wib FROM everpro_blasts eb
                 WHERE eb.to_number = c.customer_phone AND eb.blast_status IN ('success','delivered','read')
                   AND everpro_wib(eb.created_at_wib) BETWEEN substr(t.scheduled_date,1,10)::date - 3 AND substr(t.scheduled_date,1,10)::date + 3
-                ORDER BY eb.id LIMIT 1
+                ORDER BY everpro_wib(eb.created_at_wib) ASC NULLS LAST, eb.id ASC LIMIT 1
              ) ep ON true
              LEFT JOIN LATERAL (
                SELECT b.at, b.source FROM {$table} c3 CROSS JOIN LATERAL cp3_broadcast(c3.customer_id, c3.scheduled_date) b

@@ -31,6 +31,9 @@ class NotificationController extends Controller
         39 => 'CP5',
     ];
 
+    /** Samakan dengan ScheduleController::OVERDUE_DAYS agar jadwal histori lama tidak membanjiri notifikasi. */
+    private const CP_OVERDUE_DAYS = [0 => 5, 15 => 10, 35 => 7, 39 => 7];
+
     private const PENGAJUAN_CAT_LABELS = [
         'diskon_ongkir' => 'Diskon Ongkir',
         'diskon_produk' => 'Diskon Produk',
@@ -113,6 +116,13 @@ class NotificationController extends Controller
             $onboardingPending = 0;
             $followUpPending = 0;
 
+            $overdueCases = '';
+            $overdueBindings = [];
+            foreach (self::CP_OVERDUE_DAYS as $s => $days) {
+                $overdueCases .= " WHEN {$s} THEN ?::date - substr(t.scheduled_date, 1, 10)::date <= {$days}";
+                $overdueBindings[] = $today;
+            }
+
             foreach (['onboarding', 'follow_ups'] as $table) {
                 $rows = DB::select(
                     "SELECT t.stage, count(DISTINCT t.order_id) AS n
@@ -121,9 +131,10 @@ class NotificationController extends Controller
                      WHERE t.status = 'belum'
                        AND t.stage <> ?
                        AND substr(t.scheduled_date, 1, 10) <= ?
+                       AND (CASE t.stage{$overdueCases} ELSE true END)
                        AND {$scopeSql}
                      GROUP BY t.stage",
-                    [ScheduleGenerator::CP3_STAGE, $today, ...$scopeBindings]
+                    [ScheduleGenerator::CP3_STAGE, $today, ...$overdueBindings, ...$scopeBindings]
                 );
                 foreach ($rows as $r) {
                     $stage = (int) $r->stage;
