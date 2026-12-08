@@ -1,5 +1,7 @@
 # Impor data FairTrack Lead → FairTrack Web (Task 0.3)
 
+> **Penting — DB yang sudah berisi data (produksi):** `fairtrack:import-lead` di bawah ini **hanya** untuk database kosong (karena mempertahankan `id` asli SQLite dan memakai `insertOrIgnore`). Untuk menggabungkan histori FairTrack Lead ke server FairTrack Web yang sudah berisi data produksi (dengan aturan "web menang" dan ID baru dari sequence), gunakan `php artisan fairtrack:merge-lead-history <snapshot.db>` sesuai brief `docs/handoff/2026-12-08-brief-IT-transisi-histori-lead.md`.
+
 Data asli dijalankan di PC kantor / server, **bukan** di laptop pribadi (keputusan #15, NDA).
 
 ## Prasyarat

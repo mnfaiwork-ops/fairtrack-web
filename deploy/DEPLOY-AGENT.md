@@ -283,7 +283,9 @@ Deploy FairTrack Web <tanggal jam WIB>
 - Error di log: <ringkas atau "tidak ada">
 ```
 
-## 9. Pindah data dari PC kantor (hanya atas perintah Fai)
+## 9. Pindah data dari PC kantor (TIDAK BERLAKU untuk transisi histori Lead Des 2026)
+
+> **Catatan (8 Desember 2026):** Langkah timpa DB di bagian ini dan bagian C brief 30 November **tidak berlaku lagi** untuk transisi histori FairTrack Lead ke produksi (karena DB produksi sudah berisi data sync Soscom dan kerja CS aktif). Untuk membawa histori FairTrack Lead ke server produksi yang sudah berisi data, gunakan command `fairtrack:merge-lead-history` dan ikuti brief khusus di `docs/handoff/2026-12-08-brief-IT-transisi-histori-lead.md`.
 
 Data produksi awal ada di PC kantor (DB `fairtrack_web`). Langkah ini menimpa isi DB produksi, jadi hanya dijalankan setelah Fai menulis izin dan menentukan jamnya. Selama proses, PC kantor tidak boleh dipakai input oleh tim.
 
