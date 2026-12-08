@@ -3,6 +3,7 @@
 #   deploy/vps.sh cek          cek file, izin, dan koneksi SSH
 #   deploy/vps.sh ssh          buka shell di VPS
 #   deploy/vps.sh run '<cmd>'  jalankan satu perintah di VPS, dari VPS_APP_DIR
+#   deploy/vps.sh get <r> <l>  salin file dari VPS (<r>) ke lokal (<l>)
 set -euo pipefail
 
 ENV_FILE="${FTWEB_VPS_ENV:-/home/crm-sinergi/.config/ftweb/vps.env}"
@@ -23,5 +24,9 @@ case "${1:-}" in
   cek) "${SSH[@]}" "cd '$VPS_APP_DIR' && echo 'SSH ok' && git log --oneline -1" ;;
   ssh) "${SSH[@]/BatchMode=yes/BatchMode=no}" -t "cd '$VPS_APP_DIR'; exec \$SHELL -l" ;;
   run) shift; "${SSH[@]}" "cd '$VPS_APP_DIR' && $*" ;;
-  *) sed -n '2,5p' "$0"; exit 1 ;;
+  get)
+    [ $# -eq 3 ] || { echo "Pakai: deploy/vps.sh get <remote> <local>" >&2; exit 1; }
+    scp -i "$KEY" -P "${VPS_PORT:-22}" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o BatchMode=yes "$VPS_USER@$VPS_HOST:$2" "$3"
+    ;;
+  *) sed -n '2,6p' "$0"; exit 1 ;;
 esac
