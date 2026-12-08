@@ -36,8 +36,8 @@ APP_USER=sinergi
 DB_NAME=fairtrack_web
 DB_OWNER=fairtrack
 TGL=$(date +%Y%m%d)
-LEAD_DB=/root/ftw-transisi/lead.db
-REPORT_DIR=/root/ftw-transisi/reports-$TGL
+LEAD_DB=/srv/ftw-transisi/lead.db
+REPORT_DIR=/srv/ftw-transisi/reports-$TGL
 BACKUP_FILE=/root/backup-sebelum-transisi-$TGL.dump
 
 cd "$APP_DIR"
@@ -72,9 +72,9 @@ mkdir -p "$REPORT_DIR" && chmod 700 "$REPORT_DIR"
 ### Step 1 — Backup penuh DB produksi sebelum transisi
 
 ```bash
-sudo -u postgres pg_dump -Fc -d "$DB_NAME" -f "$BACKUP_FILE"
-chmod 600 "$BACKUP_FILE"
+sudo -u postgres pg_dump -Fc -d "$DB_NAME" | sudo sh -c "umask 077; cat > '$BACKUP_FILE'"
 ls -lh "$BACKUP_FILE"                          # pastikan ukuran wajar (puluhan/ratusan MB, tidak 0 byte)
+pg_restore --list "$BACKUP_FILE" >/dev/null && echo "OK: backup terbaca"
 ```
 
 ### Step 2 — Simpan angka acuan SEBELUM transisi (`before`)
@@ -119,8 +119,8 @@ time run php -d memory_limit=3G artisan fairtrack:merge-lead-history "$LEAD_DB" 
 ```
 
 **Titik berhenti (cek sebelum lanjut ke 4b):**
-- Pastikan exit code 0 dan tidak ada baris `PERINGATAN orders 2026-10/11/12` (> 0,5% order web).
-- Bandingkan angka dry-run dengan acuan gladi (wajar sedikit berbeda jika snapshot lebih baru):
+- Pastikan exit code 0 dan cek `new_orders_by_month_brand` di `$REPORT_DIR/dry.json`. **Jika ada order baru mulai Oktober 2026 (`>= 2026-10`) atau muncul `PERINGATAN`, berhenti dan kirim angkanya ke Fai sebelum eksekusi sungguhan.**
+- Bandingkan angka dry-run dengan acuan gladi (puncak RAM saat gladi: **233 MB**; angka wajar sedikit berbeda jika snapshot lebih baru):
   - `orders` baru ≈ 379 rb (hampir semuanya sebelum 30 Sep 2026)
   - `customers` baru ≈ 198 rb
   - `todos` baru ≈ 39, `todo_customers` baru ≈ 175 rb
@@ -206,7 +206,7 @@ run php artisan fairtrack:grant-lead-readonly
 ```
 
 **Kriteria lulus wajib:**
-1. `diff` Okt–Des kosong (**identik** sampai rupiah terakhir). Satu rupiah beda → **jalankan Rollback (bagian 4)**.
+1. `diff` Okt–Des kosong (**identik** sampai rupiah terakhir). Satu rupiah beda → **jangan langsung rollback**; kirim selisihnya ke Fai dulu dan tunggu keputusan dengan cron tetap mati. Rollback (bagian 4) dijalankan setelah disetujui Fai.
 2. `orders` ≈ 400 rb+, `customers` ≈ 215 rb+, `min_first_order_at` = `2022-12-31`, `repeat_customers` ≈ 68 rb.
 3. `dead_customers` ≈ 326, `todos` ≈ 39, `todo_customers` ≈ 175 rb.
 4. `everpro_dup_non_null` = **0**.
@@ -243,14 +243,14 @@ shred -u "$LEAD_DB"
 sudo -u postgres createdb -O "$DB_OWNER" "${DB_NAME}_rollback"
 sudo -u postgres pg_restore --no-owner --role="$DB_OWNER" -d "${DB_NAME}_rollback" "$BACKUP_FILE"
 
-# 3. Hentikan php-fpm sementara, tukar nama DB, nyalakan lagi
-systemctl stop php8.3-fpm 2>/dev/null || systemctl stop php8.2-fpm 2>/dev/null || systemctl stop php8.4-fpm
+# 3. Hentikan php8.5-fpm sementara (catatan: pd.amura.id & pd.reglow.id ikut mati sebentar), tukar nama DB, nyalakan lagi
+sudo systemctl stop php8.5-fpm
 sudo -u postgres psql -d postgres -c "
   SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '${DB_NAME}' AND pid <> pg_backend_pid();
   ALTER DATABASE \"${DB_NAME}\" RENAME TO \"${DB_NAME}_failed_${TGL}\";
   ALTER DATABASE \"${DB_NAME}_rollback\" RENAME TO \"${DB_NAME}\";
 "
-systemctl start php8.3-fpm 2>/dev/null || systemctl start php8.2-fpm 2>/dev/null || systemctl start php8.4-fpm
+sudo systemctl start php8.5-fpm
 
 # 4. Nyalakan cron lagi, proses queue tertunda, lalu laporkan ke Fai
 sudo -u "$APP_USER" crontab -e
