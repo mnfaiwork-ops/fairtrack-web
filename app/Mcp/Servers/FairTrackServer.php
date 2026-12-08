@@ -13,6 +13,7 @@ use App\Mcp\Tools\Read\GetSyncAndBroadcastStatusTool;
 use App\Mcp\Tools\Read\GetUnassignedOrdersTool;
 use App\Mcp\Tools\Read\ListAccountsTool;
 use App\Mcp\Tools\Read\QueryLeadReadonlyTool;
+use App\Mcp\Tools\Write\AssignCsTodosTool;
 use App\Mcp\Tools\Write\CreateAccountsTool;
 use App\Mcp\Tools\Write\ManageCsAliasTool;
 use App\Mcp\Tools\Write\ManageCsPairsTool;
@@ -40,7 +41,7 @@ use Laravel\Mcp\Server\Attributes\Version;
     - Tool baca (get_*, query_lead_readonly) berjalan lewat role PostgreSQL `fairtrack_lead_ro` (read-only).
     - Gunakan tool terstruktur terlebih dahulu sebelum memakai `query_lead_readonly`.
 
-    Tool tulis (set_sku_prices, set_targets, manage_cs_pairs, manage_cs_alias, create_accounts, reset_account_passwords, manage_pos_products, manage_pos_bundles):
+    Tool tulis (set_sku_prices, set_targets, manage_cs_pairs, manage_cs_alias, create_accounts, reset_account_passwords, manage_pos_products, manage_pos_bundles, assign_cs_todos):
     - Selalu panggil dulu tanpa apply (pratinjau), tunjukkan perubahan dan peringatan ke pengguna, lalu panggil lagi
       dengan apply=true hanya setelah pengguna menyetujui pratinjau itu.
     - Akun CS terhubung ke datanya lewat nama: display_name akun = nama CS retensi di order (tanpa beda huruf/spasi),
@@ -73,5 +74,6 @@ class FairTrackServer extends Server
         ResetAccountPasswordsTool::class,
         ManagePosProductsTool::class,
         ManagePosBundlesTool::class,
+        AssignCsTodosTool::class,
     ];
 }
