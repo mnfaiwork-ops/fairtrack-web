@@ -2,10 +2,10 @@
 
 namespace App\Console\Commands;
 
+use App\Support\LeadValueCaster;
 use Illuminate\Console\Command;
 use Illuminate\Database\Connection;
 use Illuminate\Support\Facades\DB;
-use RuntimeException;
 
 /**
  * ETL satu kali (Task 0.3): DB SQLite FairTrack Lead → Postgres FairTrack Web.
@@ -32,10 +32,7 @@ class ImportLead extends Command
         'customer_btyd_next',                 // staging hitung ulang BTYD (feat/btyd), data turunan
     ];
 
-    private const ISO_DATE = '/^\d{4}-\d{2}-\d{2}([ T]\d{2}:\d{2}(:\d{2}(\.\d+)?)?)?(Z|[+-]\d{2}(:?\d{2})?)?$/';
-
-    /** @var array<string, int> jumlah nilai tanggal tak terbaca per tabel.kolom */
-    private array $badDates = [];
+    private LeadValueCaster $caster;
 
     /** @var array<string, int> baris dilewati karena kolom wajib kosong, per tabel.kolom */
     private array $missingRequired = [];
@@ -45,6 +42,9 @@ class ImportLead extends Command
 
     public function handle(): int
     {
+        $this->caster = new LeadValueCaster;
+        $this->missingRequired = [];
+        $this->orphans = [];
         $path = (string) $this->argument('path');
         if (! is_file($path)) {
             $this->error("File tidak ditemukan: {$path}");
@@ -77,7 +77,7 @@ class ImportLead extends Command
                 $target->rollBack();
             } else {
                 // setval() tidak ikut rollback di Postgres, jadi hanya dijalankan saat impor sungguhan.
-                $this->resetSequences($target, array_column(array_filter($rows, fn ($r) => $r['inserted'] > 0), 'table'));
+                $this->caster->resetSequences($target, array_column(array_filter($rows, fn ($r) => $r['inserted'] > 0), 'table'));
                 $target->commit();
             }
         } catch (\Throwable $e) {
@@ -95,7 +95,7 @@ class ImportLead extends Command
     /** @return array{table:string, source:int, inserted:int, skipped:int, dropped:string} */
     private function importTable(Connection $source, Connection $target, string $table): array
     {
-        $targetCols = $this->targetColumns($target, $table);
+        $targetCols = $this->caster->targetColumns($target, $table);
         $sourceCols = collect($source->select("PRAGMA table_info(\"{$table}\")"))->pluck('name')->all();
         $columns = array_values(array_intersect($sourceCols, array_keys($targetCols)));
         $dropped = array_values(array_diff($sourceCols, array_keys($targetCols)));
@@ -117,7 +117,7 @@ class ImportLead extends Command
         foreach ($query->cursor() as $record) {
             $row = [];
             foreach ($columns as $col) {
-                $row[$col] = $this->cast($record->{$col}, $targetCols[$col], "{$table}.{$col}");
+                $row[$col] = $this->caster->cast($record->{$col}, $targetCols[$col], "{$table}.{$col}");
             }
             $total++;
             // FK yatim: kolom nullable → NULL; kolom wajib → baris dilewati.
@@ -187,137 +187,6 @@ class ImportLead extends Command
         return $out;
     }
 
-    /**
-     * @param  array{type:string, nullable:bool, default:mixed}  $col
-     */
-    private function cast(mixed $value, array $col, string $where): mixed
-    {
-        $type = $col['type'];
-        $isText = in_array($type, ['text', 'character varying', 'character'], true);
-
-        if ($value === '' && ! $isText) {
-            $value = null;
-        }
-        if ($value === null) {
-            return $this->nullOrDefault($col);
-        }
-
-        switch ($type) {
-            case 'boolean':
-                return in_array(strtolower((string) $value), ['1', 'true', 't', 'yes', 'y'], true);
-            case 'smallint':
-            case 'integer':
-            case 'bigint':
-                if (is_int($value) || (is_string($value) && preg_match('/^-?\d+$/', $value))) {
-                    return $value; // tanpa lewat float: bigint > 2^53 tetap presisi
-                }
-
-                return is_numeric($value) ? (int) round((float) $value) : $this->nullOrDefault($col);
-            case 'numeric':
-            case 'double precision':
-            case 'real':
-                return is_numeric($value) ? $value : $this->nullOrDefault($col);
-            case 'date':
-            case 'timestamp with time zone':
-            case 'timestamp without time zone':
-                $date = $this->normalizeDate(trim((string) $value));
-                if ($date !== null) {
-                    return $date;
-                }
-                $this->badDates[$where] = ($this->badDates[$where] ?? 0) + 1;
-                return $this->nullOrDefault($col);
-            default:
-                return is_scalar($value) ? (string) $value : $value;
-        }
-    }
-
-    /**
-     * ISO dibiarkan; format Indonesia DD/MM/YYYY [HH:MM[:SS]] (hari dulu) diubah ke ISO.
-     * Tanggal/jam mustahil (mis. 2026-02-30, 0000-00-00, 25:61) dianggap tak terbaca, supaya
-     * tidak membatalkan seluruh impor di Postgres.
-     */
-    private function normalizeDate(string $value): ?string
-    {
-        // Jam satu digit ('2026-09-01 8:03:14') ada di data asli; dipadatkan jadi '08:03:14'.
-        $value = preg_replace('/^(\d{4}-\d{2}-\d{2}[ T])(\d)(?=:)/', '${1}0$2', $value);
-        if (preg_match(self::ISO_DATE, $value)) {
-            $ok = preg_match('/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?/', $value, $m)
-                && checkdate((int) $m[2], (int) $m[3], (int) $m[1])
-                && $this->validTime($m[4] ?? 0, $m[5] ?? 0, $m[6] ?? 0);
-
-            return $ok ? $value : null;
-        }
-        if (preg_match('#^(\d{1,2})/(\d{1,2})/(\d{4})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?$#', $value, $m)
-            && checkdate((int) $m[2], (int) $m[1], (int) $m[3])
-            && $this->validTime($m[4] ?? 0, $m[5] ?? 0, $m[6] ?? 0)) {
-            $date = sprintf('%04d-%02d-%02d', $m[3], $m[2], $m[1]);
-
-            return isset($m[4]) ? sprintf('%s %02d:%02d:%02d', $date, $m[4], $m[5], $m[6] ?? 0) : $date;
-        }
-
-        return null;
-    }
-
-    private function validTime(int|string $h, int|string $i, int|string $s): bool
-    {
-        return (int) $h < 24 && (int) $i < 60 && (int) $s < 60;
-    }
-
-    /** @param  array{nullable:bool, default:mixed}  $col */
-    private function nullOrDefault(array $col): mixed
-    {
-        return $col['nullable'] ? null : $col['default'];
-    }
-
-    /** @return array<string, array{type:string, nullable:bool, default:mixed}> */
-    private function targetColumns(Connection $target, string $table): array
-    {
-        $cols = $target->select(
-            'SELECT column_name, data_type, is_nullable, column_default
-             FROM information_schema.columns
-             WHERE table_schema = current_schema() AND table_name = ?',
-            [$table],
-        );
-        $out = [];
-        foreach ($cols as $c) {
-            $out[$c->column_name] = [
-                'type' => $c->data_type,
-                'nullable' => $c->is_nullable === 'YES',
-                'default' => $this->parseDefault($c->column_default, $c->data_type, "{$table}.{$c->column_name}", $c->is_nullable === 'YES'),
-            ];
-        }
-
-        return $out;
-    }
-
-    /**
-     * Nilai pengganti untuk NULL di kolom NOT NULL: default kolom Postgres. SQLite membiarkan
-     * NULL di kolom ber-DEFAULT tanpa NOT NULL; skema Postgres lebih ketat.
-     */
-    private function parseDefault(?string $default, string $type, string $where, bool $nullable): mixed
-    {
-        if ($default === null) {
-            return null; // NOT NULL tanpa default: biar Postgres menolak, impor dibatalkan
-        }
-        if (preg_match("/^'(.*)'::/s", $default, $m)) {
-            return str_replace("''", "'", $m[1]);
-        }
-        if (in_array($default, ['true', 'false'], true)) {
-            return $default === 'true';
-        }
-        if (is_numeric($default)) {
-            return $default + 0;
-        }
-        if (preg_match('/^(now\(\)|CURRENT_TIMESTAMP)/i', $default)) {
-            return now()->toDateTimeString();
-        }
-        if (! $nullable && ! str_starts_with($default, 'nextval(')) {
-            throw new RuntimeException("Default kolom {$where} tidak dikenali: {$default}");
-        }
-
-        return null;
-    }
-
     /** Urutkan tabel target supaya tabel induk (FK) terisi lebih dulu. */
     private function targetTablesInFkOrder(Connection $target): array
     {
@@ -354,23 +223,6 @@ class ImportLead extends Command
         return $ordered;
     }
 
-    /** id dipertahankan dari SQLite, jadi sequence harus dinaikkan ke max(id). */
-    private function resetSequences(Connection $target, array $tables): void
-    {
-        $withId = collect($target->select(
-            "SELECT table_name FROM information_schema.columns WHERE table_schema = current_schema() AND column_name = 'id'"
-        ))->pluck('table_name')->all();
-        foreach (array_intersect($tables, $withId) as $table) {
-            $seq = $target->selectOne('SELECT pg_get_serial_sequence(?, ?) AS seq', [$table, 'id'])?->seq;
-            if ($seq) {
-                $target->statement(
-                    "SELECT setval(?, COALESCE((SELECT MAX(id) FROM \"{$table}\"), 1), (SELECT MAX(id) IS NOT NULL FROM \"{$table}\"))",
-                    [$seq],
-                );
-            }
-        }
-    }
-
     private function report(array $rows, array $sourceTables, array $targetTables): void
     {
         $this->info($this->option('dry-run') ? 'DRY RUN — semua perubahan di-rollback.' : 'Impor selesai.');
@@ -387,7 +239,7 @@ class ImportLead extends Command
         if ($unmapped) {
             $this->warn('Tabel sumber TANPA padanan di FairTrack Web (tidak diimpor): '.implode(', ', $unmapped));
         }
-        foreach ($this->badDates as $where => $n) {
+        foreach ($this->caster->badDates() as $where => $n) {
             $this->warn("Tanggal tak terbaca di {$where}: {$n} nilai → NULL/default");
         }
         foreach ($this->missingRequired as $where => $n) {
