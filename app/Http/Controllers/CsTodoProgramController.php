@@ -230,7 +230,7 @@ class CsTodoProgramController extends Controller
         }
 
         $rawRows = $q
-            ->selectRaw("tc.id, tc.todo_id, tc.customer_id, tc.sort_order, tc.context,
+            ->selectRaw("tc.id, tc.todo_id, tc.customer_id, tc.sort_order, tc.context, tc.note,
                 tc.script_code, COALESCE(tc.flow_status, 'belum') AS flow_status,
                 tc.next_step_no, tc.next_due_on, tc.customer_reply, tc.cs_note,
                 to_char(tc.contacted_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI:SS') AS contacted_at,
@@ -289,7 +289,7 @@ class CsTodoProgramController extends Controller
             ->join('customers as c', 'c.id', '=', 'tc.customer_id')
             ->where('tc.id', $todoCustomer)
             ->where('tc.todo_id', $todo->id)
-            ->selectRaw("tc.id, tc.todo_id, tc.customer_id, tc.sort_order, tc.context,
+            ->selectRaw("tc.id, tc.todo_id, tc.customer_id, tc.sort_order, tc.context, tc.note,
                 tc.script_code, COALESCE(tc.flow_status, 'belum') AS flow_status,
                 tc.next_step_no, tc.next_due_on, tc.customer_reply, tc.cs_note,
                 to_char(tc.contacted_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI:SS') AS contacted_at,
@@ -342,9 +342,14 @@ class CsTodoProgramController extends Controller
 
         $steps = $programSteps->map(function ($st) use ($scriptsByStep, $row, $csName, $sentAtByStep) {
             $script = $scriptsByStep[$st->step_no] ?? null;
-            $body = $script
-                ? TodoProgramSupport::renderScript($script->body, $row->customer_name, $csName)
-                : '';
+            if ($script) {
+                $body = TodoProgramSupport::renderScript($script->body, $row->customer_name, $csName);
+            } elseif ((int) $st->step_no === 1 && ! empty($row->note)) {
+                // Fallback untuk To Do dari MCP assign_cs_todos yang menaruh arahan/naskah di kolom note
+                $body = (string) $row->note;
+            } else {
+                $body = '';
+            }
 
             return [
                 'step_no' => (int) $st->step_no,

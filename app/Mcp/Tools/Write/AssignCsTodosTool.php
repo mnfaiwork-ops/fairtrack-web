@@ -6,6 +6,7 @@ use App\Cs\CsScope;
 use App\Mcp\Support\McpWrite;
 use App\Models\User;
 use App\Soscom\OrderMapper;
+use App\TodoProgram\TodoProgramSupport;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -259,11 +260,49 @@ class AssignCsTodosTool extends WriteTool
         // 8. Eksekusi insert dalam 1 transaksi bila apply=true
         if ($apply && $plans) {
             $now = now();
-            DB::transaction(function () use ($plans, $brand, $title, $description, $deadline, $priority, $sourceSegment, $now) {
+            DB::transaction(function () use ($plans, $brand, $title, $description, $deadline, $priority, $sourceSegment, $todayWib, $now) {
+                // Pastikan ada induk todo_programs agar To Do dari MCP langsung tampil di halaman To Do CS (ProgramTodo) & Control Room Lead.
+                $programId = DB::table('todo_programs')
+                    ->where('brand', $brand)
+                    ->where('name', $title)
+                    ->where('starts_on', $todayWib)
+                    ->value('id');
+
+                if ($programId === null) {
+                    $programId = DB::table('todo_programs')->insertGetId([
+                        'brand' => $brand,
+                        'name' => $title,
+                        'description' => $description,
+                        'source' => $sourceSegment ?: 'mcp:assign_cs_todos',
+                        'starts_on' => $todayWib,
+                        'deadline' => $deadline,
+                        'status' => 'aktif',
+                        'attribution_days' => 14,
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ]);
+                    DB::table('todo_program_steps')->insert(array_map(fn ($s) => [
+                        'program_id' => $programId,
+                        'step_no' => $s['step_no'],
+                        'label' => $s['label'],
+                        'offset_days' => $s['offset_days'],
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ], TodoProgramSupport::DEFAULT_STEPS));
+                    DB::table('todo_program_statuses')->insert(array_map(fn ($st) => [
+                        'program_id' => $programId,
+                        'key' => $st['key'],
+                        'label' => $st['label'],
+                        'sort' => $st['sort'],
+                        'is_terminal' => $st['is_terminal'],
+                    ], TodoProgramSupport::DEFAULT_STATUSES));
+                }
+
                 foreach ($plans as $plan) {
                     $todoId = $plan['existing_todo_id'];
                     if ($todoId === null) {
                         $todoId = DB::table('todos')->insertGetId([
+                            'program_id' => $programId,
                             'title' => $title,
                             'description' => $description,
                             'source_segment' => $sourceSegment,
@@ -281,14 +320,23 @@ class AssignCsTodosTool extends WriteTool
                         ]);
                     }
                     if ($plan['items']) {
-                        $rows = array_map(fn (array $it) => [
-                            'todo_id' => $todoId,
-                            'customer_id' => $it['customer_id'],
-                            'note' => $it['note'],
-                            'cs_name' => $plan['cs_name'],
-                            'source_key' => $plan['source_key'].':'.$it['customer_id'],
-                            'contacted_by' => null,
-                        ], $plan['items']);
+                        $maxSort = (int) (DB::table('todo_customers')->where('todo_id', $todoId)->max('sort_order') ?? 0);
+                        $rows = [];
+                        foreach ($plan['items'] as $it) {
+                            $maxSort++;
+                            $rows[] = [
+                                'todo_id' => $todoId,
+                                'customer_id' => $it['customer_id'],
+                                'note' => $it['note'],
+                                'cs_name' => $plan['cs_name'],
+                                'source_key' => $plan['source_key'].':'.$it['customer_id'],
+                                'contacted_by' => null,
+                                'sort_order' => $maxSort,
+                                'flow_status' => 'belum',
+                                'next_step_no' => 1,
+                                'updated_at' => $now,
+                            ];
+                        }
                         foreach (array_chunk($rows, 500) as $chunk) {
                             DB::table('todo_customers')->insertOrIgnore($chunk);
                         }

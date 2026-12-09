@@ -132,6 +132,16 @@ class AssignCsTodosToolTest extends TestCase
         $this->assertSame($dillaTodo->id, $resDilla[0]['id']);
         $this->assertSame(2, (int) $resDilla[0]['customer_count']);
 
+        // Juga langsung tampil di halaman To Do baru (ProgramTodo / /api/todo-programs) beserta note di Langkah 1
+        $progDilla = $this->getJson('/api/todo-programs')->assertOk()->json('programs');
+        $this->assertCount(1, $progDilla);
+        $progId = $progDilla[0]['id'];
+        $queueDilla = $this->getJson("/api/todo-programs/{$progId}/queue?tab=belum")->assertOk();
+        $this->assertSame(2, $queueDilla->json('total'));
+        $firstTcId = $queueDilla->json('rows.0.id');
+        $detailDilla = $this->getJson("/api/todo-programs/{$progId}/customers/{$firstTcId}")->assertOk();
+        $this->assertSame('Order 2x', $detailDilla->json('steps.0.body'));
+
         $this->flushSession();
         $resTiara = $this->actingAs($tiara)->getJson('/api/todos')->assertOk()->json('rows');
         $this->assertCount(1, $resTiara);
