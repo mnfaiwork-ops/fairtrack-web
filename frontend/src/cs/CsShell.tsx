@@ -16,6 +16,7 @@ import Onboarding from './pages/Onboarding'
 import FollowUp from './pages/FollowUp'
 // khusus web: ProgramTodo menggantikan halaman To Do di web (ToDo.tsx salinan desktop dibiarkan utuh)
 import ProgramTodo from './pages/ProgramTodo'
+import { listCsPrograms } from './lib/programTodo' // khusus web: badge To Do
 import ReturnAlert from './pages/ReturnAlert'
 import DataPelanggan from './pages/DataPelanggan'
 import Cltv from './pages/Cltv'
@@ -86,6 +87,7 @@ export default function CsShell({ onLogout }: { onLogout: () => void, onSwitchWo
   const [onboardingCount, setOnboardingCount] = useState(0)
   const [followUpCount, setFollowUpCount] = useState(0)
   const [returnCount, setReturnCount] = useState(0)
+  const [todoCount, setTodoCount] = useState(0) // khusus web: customer belum dichat di program jalan
   const location = useLocation()
   const activeBrand = useSyncExternalStore(subscribeActiveBrand, getActiveBrand)
   const user = useSyncExternalStore(subscribeCurrentUser, getCurrentUser)
@@ -101,6 +103,10 @@ export default function CsShell({ onLogout }: { onLogout: () => void, onSwitchWo
     getScheduleCounts('onboarding', { statuses: ['belum'], dateTo: today }).then(c => setOnboardingCount(c.all)).catch(console.error)
     getScheduleCounts('follow_ups', { statuses: ['belum'], dateTo: today }).then(c => setFollowUpCount(c.all)).catch(console.error)
     getReturnAlertCount({ isHandled: false, brand: activeBrand ?? undefined }).then(setReturnCount).catch(console.error)
+    // khusus web: badge To Do
+    listCsPrograms()
+      .then(r => setTodoCount(r.programs.filter(p => p.status === 'aktif' && !p.not_started).reduce((n, p) => n + p.needs_unsent, 0)))
+      .catch(console.error)
   }, [location.pathname, activeBrand])
 
   useEffect(() => {
@@ -141,7 +147,7 @@ export default function CsShell({ onLogout }: { onLogout: () => void, onSwitchWo
       },
       { to: '/follow-up-bulanan', label: 'Follow Up Bulanan', icon: Repeat },
       { to: '/return-alert', label: 'Return Alert', icon: AlertTriangle, badge: countBadge(returnCount) },
-      { to: '/todo', label: 'To Do', icon: ListTodo }, // khusus web (ProgramTodo)
+      { to: '/todo', label: 'To Do', icon: ListTodo, badge: countBadge(todoCount) }, // khusus web (ProgramTodo)
       { to: '/pengajuan', label: 'Pengajuan', icon: FileCheck2 },
       { to: '/laporan-issue', label: 'Laporan Issue', icon: PackageX },
     ] },
@@ -177,7 +183,7 @@ export default function CsShell({ onLogout }: { onLogout: () => void, onSwitchWo
         to: i.to,
         label: i.label,
         icon: i.icon,
-        badge: i.to === '/return-alert' ? (returnCount || undefined) : undefined,
+        badge: i.to === '/return-alert' ? (returnCount || undefined) : i.to === '/todo' ? (todoCount || undefined) : undefined, // /todo khusus web
       })),
   }))
   const mobileMenu = (
@@ -239,7 +245,7 @@ export default function CsShell({ onLogout }: { onLogout: () => void, onSwitchWo
       <main className="m-main">
         {pageRoutes}
       </main>
-      <LeadBottomNav otherBadge={returnCount} tabs={csMobileTabs} />
+      <LeadBottomNav otherBadge={returnCount + todoCount /* todoCount khusus web */} tabs={csMobileTabs} />
     </div>
   )
 
