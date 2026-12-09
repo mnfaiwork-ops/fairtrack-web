@@ -29,6 +29,8 @@ use App\Http\Controllers\ReturnAlertController;
 use App\Http\Controllers\ReturnDailyPerCsController;
 use App\Http\Controllers\ScheduleController;
 use App\Http\Controllers\SyncController;
+use App\Http\Controllers\CsTodoProgramController;
+use App\Http\Controllers\LeadTodoProgramController;
 use App\Http\Controllers\TodoController;
 use App\Http\Controllers\TrackerController;
 use App\Http\Controllers\WinbackController;
@@ -51,6 +53,7 @@ Route::pattern('list', '[0-9]+');
 Route::pattern('import', '[0-9]+');
 Route::pattern('segment', '[0-9]+');
 Route::pattern('todoCustomer', '[0-9]+');
+Route::pattern('program', '[0-9]+');
 Route::pattern('token', '[0-9]+');
 Route::pattern('pengajuan', '[0-9]+');
 Route::pattern('issue', '[0-9]+');
@@ -123,6 +126,14 @@ Route::middleware(['role:cs', 'password.changed', 'brand.scope'])->group(functio
     Route::get('/todos/{todo}/customers', [TodoController::class, 'customers']);
     Route::put('/todos/{todo}/status', [TodoController::class, 'updateStatus']);
     Route::post('/todo-customers/{todoCustomer}/contact', [TodoController::class, 'addContact']);
+
+    // Khusus web: To Do Program (T14)
+    Route::get('/todo-programs', [CsTodoProgramController::class, 'index']);
+    Route::get('/todo-programs/{program}/queue', [CsTodoProgramController::class, 'queue']);
+    Route::get('/todo-programs/{program}/customers/{todoCustomer}', [CsTodoProgramController::class, 'showCustomer']);
+    Route::post('/todo-programs/{program}/customers/{todoCustomer}/sent', [CsTodoProgramController::class, 'markSent']);
+    Route::post('/todo-programs/{program}/customers/{todoCustomer}/outcome', [CsTodoProgramController::class, 'saveOutcome']);
+    Route::post('/todo-programs/{program}/customers/{todoCustomer}/escalate', [CsTodoProgramController::class, 'escalate']);
 
     Route::get('/return-alerts', [ReturnAlertController::class, 'index']);
     Route::get('/return-alerts/count', [ReturnAlertController::class, 'count']);
@@ -220,6 +231,20 @@ Route::middleware(['role:admin', 'password.changed'])->group(function () {
     Route::get('/lead/corong-dropoff/sku', [CorongDropOffController::class, 'sku']);
     Route::get('/lead/return-daily-per-cs', [ReturnDailyPerCsController::class, 'show']);
     Route::get('/lead/return-daily-per-cs/orders', [ReturnDailyPerCsController::class, 'orders']);
+    // Khusus web: To Do Program Lead (T14)
+    Route::get('/lead/todo-programs', [LeadTodoProgramController::class, 'index']);
+    Route::get('/lead/todo-programs/cs-users', [LeadTodoProgramController::class, 'csUsers']);
+    Route::post('/lead/todo-programs/import/preview', [LeadTodoProgramController::class, 'importPreview']);
+    Route::post('/lead/todo-programs', [LeadTodoProgramController::class, 'store']);
+    Route::get('/lead/todo-programs/{program}/control-room', [LeadTodoProgramController::class, 'controlRoom']);
+    Route::get('/lead/todo-programs/{program}/customers', [LeadTodoProgramController::class, 'programCustomers']);
+    Route::post('/lead/todo-programs/{program}/reassign', [LeadTodoProgramController::class, 'reassign']);
+    Route::post('/lead/todo-programs/{program}/batch', [LeadTodoProgramController::class, 'appendBatch']);
+    Route::get('/lead/todo-programs/{program}/scripts', [LeadTodoProgramController::class, 'scripts']);
+    Route::put('/lead/todo-programs/{program}/scripts', [LeadTodoProgramController::class, 'updateScripts']);
+    Route::post('/lead/todo-programs/{program}/close', [LeadTodoProgramController::class, 'close']);
+    Route::put('/lead/todo-programs/{program}/attribution', [LeadTodoProgramController::class, 'updateAttribution']);
+    Route::get('/lead/todo-programs/{program}/export', [LeadTodoProgramController::class, 'exportData']);
     Route::get('/lead/pengajuan', [PengajuanController::class, 'leadIndex']);
     Route::post('/lead/pengajuan/{pengajuan}/review', [PengajuanController::class, 'leadReview']);
     Route::get('/lead/issues', [IssueReportController::class, 'leadIndex']);

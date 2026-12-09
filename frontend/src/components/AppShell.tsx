@@ -35,6 +35,9 @@ import FollowUpBulanan from '../pages/FollowUpBulanan'
 import BuyingPattern from '../pages/BuyingPattern'
 import KonversiRepeat from '../pages/KonversiRepeat'
 import CorongDropOff from '../pages/CorongDropOff'
+// khusus web
+import BuatProgram from '../pages/BuatProgram'
+import TodoControlRoom from '../pages/TodoControlRoom'
 import Cltv from '../pages/Cltv'
 import Pengajuan from '../pages/Pengajuan'
 import LaporanIssue from '../pages/LaporanIssue'
@@ -98,6 +101,8 @@ const PAGE_TITLES: Record<string, string> = {
   '/buying-pattern': 'Buying Pattern',
   '/konversi-repeat': 'Konversi Repeat',
   '/corong-drop-off': 'Corong Drop-off',
+  '/buat-program': 'Buat Program To Do', // khusus web
+  '/todo-control-room': 'To Do Control Room', // khusus web
   '/cltv': 'CLTV',
   '/pengajuan': 'Pengajuan',
   '/laporan-issue': 'Laporan Issue',
@@ -176,6 +181,8 @@ export default function AppShell({ onLogout, onSwitchWorkspace }: { onLogout: ()
       { to: '/buying-pattern', label: 'Buying Pattern', icon: Repeat2 },
       { to: '/konversi-repeat', label: 'Konversi Repeat', icon: Filter },
       { to: '/corong-drop-off', label: 'Corong Drop-off', icon: TrendingDown },
+      { to: '/todo-control-room', label: 'To Do Control Room', icon: ListChecks }, // khusus web
+      { to: '/buat-program', label: 'Buat Program To Do', icon: Upload }, // khusus web
       { to: '/cltv', label: 'CLTV', icon: Gem },
     ] },
     { label: 'Marketing', items: [
@@ -259,6 +266,9 @@ export default function AppShell({ onLogout, onSwitchWorkspace }: { onLogout: ()
       <Route path="/buying-pattern" element={<BuyingPattern />} />
       <Route path="/konversi-repeat" element={<KonversiRepeat />} />
       <Route path="/corong-drop-off" element={<CorongDropOff />} />
+      {/* khusus web */}
+      <Route path="/todo-control-room" element={<TodoControlRoom />} />
+      <Route path="/buat-program" element={<BuatProgram />} />
       <Route path="/cltv" element={<Cltv />} />
       <Route path="/pengajuan" element={<Pengajuan />} />
       <Route path="/laporan-issue" element={<LaporanIssue />} />

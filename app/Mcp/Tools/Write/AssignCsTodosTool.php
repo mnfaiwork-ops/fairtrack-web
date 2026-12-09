@@ -106,6 +106,8 @@ class AssignCsTodosTool extends WriteTool
             'dead' => ['count' => 0, 'sample_customer_ids' => []],
             'tanpa_cs' => ['count' => 0, 'sample_customer_ids' => []],
             'beda_brand' => ['count' => 0, 'sample_customer_ids' => []],
+            'order_bermasalah' => ['count' => 0, 'sample_customer_ids' => []],
+            'overlap_cp' => ['count' => 0, 'sample_customer_ids' => []],
         ];
         $addWarning = function (string $reason, ?int $customerId = null) use (&$warningCounts): void {
             $warningCounts[$reason]['count']++;
@@ -146,6 +148,17 @@ class AssignCsTodosTool extends WriteTool
             foreach ($deadIds as $deadId) {
                 unset($uniqueItems[$deadId]);
                 $addWarning('dead', $deadId);
+            }
+        }
+
+        // 3b. Peringatan informatif saat pratinjau: order terakhir bermasalah atau overlap CP (tidak memblokir)
+        if (! $apply && $uniqueItems) {
+            $cids = array_keys($uniqueItems);
+            foreach ($this->findProblemOrderCustomerIds($cids) as $pid) {
+                $addWarning('order_bermasalah', $pid);
+            }
+            foreach ($this->findOverlapCpCustomerIds($cids) as $cid) {
+                $addWarning('overlap_cp', $cid);
             }
         }
 
@@ -292,6 +305,8 @@ class AssignCsTodosTool extends WriteTool
             'dead' => 'Customer berstatus dead_customers dilewati (skip_dead=true)',
             'tanpa_cs' => 'Customer tanpa akun CS yang cocok',
             'beda_brand' => 'Customer ditolak karena brand_scope akun CS berbeda',
+            'order_bermasalah' => 'Peringatan: order terakhir berstatus problem/cancelled/request_return (tetap masuk jika apply=true)',
+            'overlap_cp' => 'Peringatan: customer punya antrean CP aktif <= 3 hari atau baru selesai <= 14 hari (tetap masuk jika apply=true)',
         ];
         foreach ($warningCounts as $reason => $info) {
             if ($info['count'] > 0) {
@@ -412,6 +427,58 @@ class AssignCsTodosTool extends WriteTool
         }
 
         return array_values(array_unique($dead));
+    }
+
+    /** @param list<int> $customerIds @return list<int> */
+    private function findProblemOrderCustomerIds(array $customerIds): array
+    {
+        $out = [];
+        foreach (array_chunk($customerIds, 1000) as $chunk) {
+            $marks = implode(',', array_fill(0, count($chunk), '?'));
+            $rows = DB::select(
+                "SELECT DISTINCT ON (customer_id) customer_id, status_order, status_fulfillment
+                 FROM orders
+                 WHERE customer_id IN ({$marks})
+                 ORDER BY customer_id, order_at DESC NULLS LAST, id DESC",
+                $chunk,
+            );
+            foreach ($rows as $r) {
+                if (in_array($r->status_fulfillment, ['problem', 'cancelled', 'request_return'], true)
+                    || $r->status_order === 'request_return') {
+                    $out[] = (int) $r->customer_id;
+                }
+            }
+        }
+
+        return $out;
+    }
+
+    /** @param list<int> $customerIds @return list<int> */
+    private function findOverlapCpCustomerIds(array $customerIds): array
+    {
+        $dueCutoff = now('Asia/Jakarta')->addDays(3)->toDateString();
+        $recentCutoff = now()->subDays(14);
+        $out = [];
+        foreach (array_chunk($customerIds, 1000) as $chunk) {
+            $rows = DB::table('follow_ups')
+                ->whereIn('customer_id', $chunk)
+                ->where(function ($sub) use ($dueCutoff, $recentCutoff) {
+                    $sub->where(function ($s1) use ($dueCutoff) {
+                        $s1->where(function ($s2) {
+                            $s2->whereNull('completed_at')->orWhereIn('status', ['pending', 'belum']);
+                        })->whereNotNull('scheduled_date')->where('scheduled_date', '<=', $dueCutoff);
+                    })->orWhere(function ($s3) use ($recentCutoff) {
+                        $s3->whereNotNull('completed_at')->where('completed_at', '>=', $recentCutoff);
+                    });
+                })
+                ->distinct()
+                ->pluck('customer_id');
+            foreach ($rows as $id) {
+                $out[] = (int) $id;
+            }
+        }
+
+        return array_values(array_unique($out));
     }
 
     /** @return array<string, User> */
