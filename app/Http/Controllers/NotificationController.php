@@ -307,8 +307,8 @@ class NotificationController extends Controller
                 'badge' => $isProgram ? 'PROGRAM TO DO BARU' : 'TO DO BARU',
                 'title' => "To Do baru: {$td->title}",
                 'body' => "{$td->pending_count} dari {$td->total_count} customer belum dichat{$deadlinePart}.",
-                'action_label' => $isProgram ? 'Buka Program To Do' : 'Buka To Do',
-                'action_path' => $isProgram ? '/program-todo' : '/todo',
+                'action_label' => 'Buka To Do',
+                'action_path' => '/todo',
                 'timestamp' => $td->created_wib ?: $now->format('Y-m-d H:i'),
             ];
         }

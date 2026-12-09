@@ -14,8 +14,7 @@ import AchievementCelebration from './components/AchievementCelebration'
 import DailyTracker from './pages/DailyTracker'
 import Onboarding from './pages/Onboarding'
 import FollowUp from './pages/FollowUp'
-import ToDo from './pages/ToDo'
-// khusus web
+// khusus web: ProgramTodo menggantikan halaman To Do di web (ToDo.tsx salinan desktop dibiarkan utuh)
 import ProgramTodo from './pages/ProgramTodo'
 import ReturnAlert from './pages/ReturnAlert'
 import DataPelanggan from './pages/DataPelanggan'
@@ -47,8 +46,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/segmentasi': 'Segmentasi',
   '/analisis-produk': 'Analisis Produk',
   '/laporan': 'Laporan',
-  '/todo': 'To Do',
-  '/program-todo': 'Program To Do', // khusus web
+  '/todo': 'To Do', // khusus web (ProgramTodo)
   '/pengajuan': 'Pengajuan',
   '/laporan-issue': 'Laporan Issue',
   '/pos': 'POS',
@@ -143,8 +141,7 @@ export default function CsShell({ onLogout }: { onLogout: () => void, onSwitchWo
       },
       { to: '/follow-up-bulanan', label: 'Follow Up Bulanan', icon: Repeat },
       { to: '/return-alert', label: 'Return Alert', icon: AlertTriangle, badge: countBadge(returnCount) },
-      { to: '/todo', label: 'To Do', icon: ListTodo },
-      { to: '/program-todo', label: 'Program To Do', icon: ListTodo }, // khusus web
+      { to: '/todo', label: 'To Do', icon: ListTodo }, // khusus web (ProgramTodo)
       { to: '/pengajuan', label: 'Pengajuan', icon: FileCheck2 },
       { to: '/laporan-issue', label: 'Laporan Issue', icon: PackageX },
     ] },
@@ -212,9 +209,9 @@ export default function CsShell({ onLogout }: { onLogout: () => void, onSwitchWo
         <Route path="/analisis-produk" element={<AnalisaProduk />} />
         <Route path="/laporan" element={<Laporan />} />
         <Route path="/data-pelanggan" element={<DataPelanggan />} />
-        <Route path="/todo" element={<ToDo />} />
-        {/* khusus web */}
-        <Route path="/program-todo" element={<ProgramTodo />} />
+        {/* khusus web: To Do CS memakai ProgramTodo */}
+        <Route path="/todo" element={<ProgramTodo />} />
+        <Route path="/program-todo" element={<Navigate to="/todo" replace />} />
         <Route path="/pengajuan" element={<Pengajuan />} />
         <Route path="/laporan-issue" element={<LaporanIssue />} />
         <Route path="/pos" element={<POS />} />
