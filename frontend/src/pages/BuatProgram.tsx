@@ -213,7 +213,17 @@ export default function BuatProgram() {
   }, [scripts])
 
   return (
-    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 24, alignItems: 'flex-start', color: '#0F172A', fontSize: 14 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 16, color: '#0F172A', fontSize: 14 }}>
+      <div>
+        <button
+          type="button"
+          onClick={() => navigate('/todo-control-room')}
+          style={{ border: 0, background: 'transparent', padding: 0, color: '#4F46E5', fontWeight: 600, fontSize: 13, cursor: 'pointer', fontFamily: 'inherit' }}
+        >
+          ← Kembali ke To Do Control Room
+        </button>
+      </div>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 24, alignItems: 'flex-start' }}>
       <ol style={{ flex: '1 1 220px', maxWidth: 260, margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 4 }}>
         {STEP_LABELS.map((label, idx) => {
           const num = idx + 1
@@ -739,6 +749,7 @@ export default function BuatProgram() {
           </section>
         )}
       </div>
+    </div>
     </div>
   )
 }

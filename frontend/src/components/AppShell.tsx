@@ -182,7 +182,6 @@ export default function AppShell({ onLogout, onSwitchWorkspace }: { onLogout: ()
       { to: '/konversi-repeat', label: 'Konversi Repeat', icon: Filter },
       { to: '/corong-drop-off', label: 'Corong Drop-off', icon: TrendingDown },
       { to: '/todo-control-room', label: 'To Do Control Room', icon: ListChecks }, // khusus web
-      { to: '/buat-program', label: 'Buat Program To Do', icon: Upload }, // khusus web
       { to: '/cltv', label: 'CLTV', icon: Gem },
     ] },
     { label: 'Marketing', items: [
