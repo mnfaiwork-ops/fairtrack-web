@@ -15,6 +15,8 @@ import DailyTracker from './pages/DailyTracker'
 import Onboarding from './pages/Onboarding'
 import FollowUp from './pages/FollowUp'
 import ToDo from './pages/ToDo'
+// khusus web
+import ProgramTodo from './pages/ProgramTodo'
 import ReturnAlert from './pages/ReturnAlert'
 import DataPelanggan from './pages/DataPelanggan'
 import Cltv from './pages/Cltv'
@@ -46,6 +48,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/analisis-produk': 'Analisis Produk',
   '/laporan': 'Laporan',
   '/todo': 'To Do',
+  '/program-todo': 'Program To Do', // khusus web
   '/pengajuan': 'Pengajuan',
   '/laporan-issue': 'Laporan Issue',
   '/pos': 'POS',
@@ -141,6 +144,7 @@ export default function CsShell({ onLogout }: { onLogout: () => void, onSwitchWo
       { to: '/follow-up-bulanan', label: 'Follow Up Bulanan', icon: Repeat },
       { to: '/return-alert', label: 'Return Alert', icon: AlertTriangle, badge: countBadge(returnCount) },
       { to: '/todo', label: 'To Do', icon: ListTodo },
+      { to: '/program-todo', label: 'Program To Do', icon: ListTodo }, // khusus web
       { to: '/pengajuan', label: 'Pengajuan', icon: FileCheck2 },
       { to: '/laporan-issue', label: 'Laporan Issue', icon: PackageX },
     ] },
@@ -209,6 +213,8 @@ export default function CsShell({ onLogout }: { onLogout: () => void, onSwitchWo
         <Route path="/laporan" element={<Laporan />} />
         <Route path="/data-pelanggan" element={<DataPelanggan />} />
         <Route path="/todo" element={<ToDo />} />
+        {/* khusus web */}
+        <Route path="/program-todo" element={<ProgramTodo />} />
         <Route path="/pengajuan" element={<Pengajuan />} />
         <Route path="/laporan-issue" element={<LaporanIssue />} />
         <Route path="/pos" element={<POS />} />

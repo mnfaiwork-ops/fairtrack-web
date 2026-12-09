@@ -263,6 +263,56 @@ class NotificationController extends Controller
             ];
         }
 
+        // 6. To Do / Program To Do baru milik CS (7 hari terakhir, masih ada customer belum dichat, terkunci ke brand_scope CS)
+        $csBrandScope = ($user->role === 'cs' && $user->brand_scope) ? $user->brand_scope : null;
+        $csBrandSql = $csBrandScope ? ' AND (t.brand IS NULL OR t.brand = ?) AND (p.brand IS NULL OR p.brand = ?)' : '';
+        $csBrandBindings = $csBrandScope ? [$csBrandScope, $csBrandScope] : [];
+        $newTodos = DB::select(
+            "SELECT t.id, t.program_id, t.title, t.deadline,
+                    to_char(t.created_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI') AS created_wib,
+                    count(tc.id) AS total_count,
+                    count(tc.id) FILTER (
+                        WHERE CASE WHEN t.program_id IS NOT NULL
+                            THEN COALESCE(tc.flow_status, 'belum') = 'belum'
+                            ELSE tc.contacted_at IS NULL
+                        END
+                    ) AS pending_count
+             FROM todos t
+             JOIN todo_customers tc ON tc.todo_id = t.id
+             LEFT JOIN todo_programs p ON p.id = t.program_id
+             WHERE t.user_id = ?
+               AND t.created_at >= ?
+               AND COALESCE(t.status, 'belum') <> 'selesai'
+               AND (t.program_id IS NULL OR p.status = 'aktif')
+               {$csBrandSql}
+             GROUP BY t.id, t.program_id, t.title, t.deadline, t.created_at
+             HAVING count(tc.id) FILTER (
+                 WHERE CASE WHEN t.program_id IS NOT NULL
+                     THEN COALESCE(tc.flow_status, 'belum') = 'belum'
+                     ELSE tc.contacted_at IS NULL
+                 END
+             ) > 0
+             ORDER BY t.created_at DESC
+             LIMIT 5",
+            [$user->id, $now->copy()->subDays(7), ...$csBrandBindings]
+        );
+        foreach ($newTodos as $td) {
+            $isProgram = $td->program_id !== null;
+            $deadlinePart = $td->deadline ? " · Deadline {$td->deadline}" : '';
+            $items[] = [
+                'key' => "todo_new:{$td->id}",
+                'kind' => 'todo_new',
+                'severity' => 'warning',
+                'sound' => 'reminder',
+                'badge' => $isProgram ? 'PROGRAM TO DO BARU' : 'TO DO BARU',
+                'title' => "To Do baru: {$td->title}",
+                'body' => "{$td->pending_count} dari {$td->total_count} customer belum dichat{$deadlinePart}.",
+                'action_label' => $isProgram ? 'Buka Program To Do' : 'Buka To Do',
+                'action_path' => $isProgram ? '/program-todo' : '/todo',
+                'timestamp' => $td->created_wib ?: $now->format('Y-m-d H:i'),
+            ];
+        }
+
         return $items;
     }
 
@@ -434,6 +484,73 @@ class NotificationController extends Controller
                 'action_label' => 'Buka Laporan Issue',
                 'action_path' => '/laporan-issue',
                 'timestamp' => $now->format('Y-m-d H:i'),
+            ];
+        }
+
+        // 5. Program To Do baru aktif (7 hari terakhir)
+        $progBrandSql = $brand ? ' AND p.brand = ?' : '';
+        $progBindings = [$now->copy()->subDays(7), ...($brand ? [$brand] : [])];
+        $newPrograms = DB::select(
+            "SELECT p.id, p.name, p.brand,
+                    to_char(p.created_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI') AS created_wib,
+                    count(DISTINCT t.id) AS cs_count,
+                    count(tc.id) AS total_customers,
+                    count(tc.id) FILTER (WHERE COALESCE(tc.flow_status, 'belum') <> 'belum') AS contacted_count
+             FROM todo_programs p
+             LEFT JOIN todos t ON t.program_id = p.id
+             LEFT JOIN todo_customers tc ON tc.todo_id = t.id
+             WHERE p.status = 'aktif'
+               AND p.created_at >= ?
+               {$progBrandSql}
+             GROUP BY p.id, p.name, p.brand, p.created_at
+             ORDER BY p.created_at DESC
+             LIMIT 5",
+            $progBindings
+        );
+        foreach ($newPrograms as $p) {
+            $items[] = [
+                'key' => "todo_program_new:{$p->id}",
+                'kind' => 'todo_program_new',
+                'severity' => 'warning',
+                'sound' => 'reminder',
+                'badge' => 'PROGRAM TO DO BARU',
+                'title' => "Program To Do baru: {$p->name}",
+                'body' => "{$p->cs_count} CS · {$p->total_customers} customer ({$p->contacted_count} sudah dichat).",
+                'action_label' => 'Buka Control Room',
+                'action_path' => '/todo-control-room',
+                'timestamp' => $p->created_wib ?: $now->format('Y-m-d H:i'),
+            ];
+        }
+
+        // 6. Batch To Do non-program baru (mis. dari MCP assign_cs_todos, 7 hari terakhir)
+        $todoBrandSql = $brand ? ' AND t.brand = ?' : '';
+        $todoBatches = DB::select(
+            "SELECT t.title, COALESCE(t.brand, '') AS brand,
+                    count(DISTINCT t.user_id) AS cs_count,
+                    count(tc.id) AS total_customers,
+                    to_char(max(t.created_at) AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI') AS created_wib
+             FROM todos t
+             JOIN todo_customers tc ON tc.todo_id = t.id
+             WHERE t.program_id IS NULL
+               AND t.created_at >= ?
+               {$todoBrandSql}
+             GROUP BY t.title, t.brand
+             ORDER BY max(t.created_at) DESC
+             LIMIT 3",
+            $progBindings
+        );
+        foreach ($todoBatches as $b) {
+            $items[] = [
+                'key' => 'todo_batch_new:'.$b->brand.':'.substr(md5((string) $b->title), 0, 12),
+                'kind' => 'todo_new',
+                'severity' => 'warning',
+                'sound' => 'reminder',
+                'badge' => 'TO DO BARU',
+                'title' => "To Do baru dibagikan: {$b->title}",
+                'body' => "{$b->cs_count} CS · {$b->total_customers} customer.",
+                'action_label' => 'Buka Monitor CS',
+                'action_path' => '/monitor-cs',
+                'timestamp' => $b->created_wib ?: $now->format('Y-m-d H:i'),
             ];
         }
 
