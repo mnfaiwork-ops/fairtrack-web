@@ -130,6 +130,7 @@ Route::middleware(['role:cs', 'password.changed', 'brand.scope'])->group(functio
     // Khusus web: To Do Program (T14 + T15)
     Route::get('/todo-programs', [CsTodoProgramController::class, 'index']);
     Route::get('/todo-programs/history', [CsTodoProgramController::class, 'history']);
+    Route::get('/todo-programs/insights', [CsTodoProgramController::class, 'insights']);
     Route::get('/todo-programs/{program}/queue', [CsTodoProgramController::class, 'queue']);
     Route::get('/todo-programs/{program}/customers/{todoCustomer}', [CsTodoProgramController::class, 'showCustomer']);
     Route::post('/todo-programs/{program}/customers/{todoCustomer}/sent', [CsTodoProgramController::class, 'markSent']);

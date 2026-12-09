@@ -30,6 +30,9 @@ export interface CsProgramSummary {
   closed_at: string | null
   created_at: string
   needs_today: number
+  needs_unsent: number
+  needs_due: number
+  needs_replied: number
   not_started: boolean
   steps: CsProgramStep[]
   statuses: CsProgramStatus[]
@@ -37,6 +40,7 @@ export interface CsProgramSummary {
     total: number
     contacted: number
     replied: number
+    replied_any: number
     reordered: number
     due_today: number
   }
@@ -58,6 +62,7 @@ export interface CsHistoryProgramItem {
   replied: number
   reordered: number
   reorder_gmv: number
+  reorder_customers: number
 }
 
 export interface CsHistoryResponse {
@@ -162,6 +167,24 @@ export function listCsPrograms(): Promise<{ programs: CsProgramSummary[]; histor
   return api.get('/todo-programs')
 }
 
+export interface ReorderPeriod {
+  from: string
+  to: string
+  customers: number
+  gmv: number
+}
+
+export interface CsHubInsights {
+  today: string
+  chatted_today: number
+  reorder: { current: ReorderPeriod; previous: ReorderPeriod; previous_full: ReorderPeriod }
+  reply_benchmark: { programs: number; avg_pct: number; min_pct: number; max_pct: number } | null
+}
+
+export function getCsHubInsights(): Promise<CsHubInsights> {
+  return api.get('/todo-programs/insights')
+}
+
 export function listCsHistoryPrograms(params: { page?: number; per_page?: number; q?: string }): Promise<CsHistoryResponse> {
   return api.get(`/todo-programs/history${qs({
     page: params.page ?? 1,
@@ -202,4 +225,41 @@ export function buildWaLink(phone: string | null | undefined, message: string): 
   const digits = String(phone ?? '').replace(/\D/g, '')
   const intl = digits.startsWith('62') ? digits : digits.startsWith('0') ? '62' + digits.slice(1) : '62' + digits
   return `https://wa.me/${intl}?text=${encodeURIComponent(message)}`
+}
+
+// Posisi terakhir CS per program (sessionStorage, khusus web T15). Dipakai antrean dan hub ("Lanjut dari #N").
+export interface SavedPosition {
+  tab: string
+  page: number
+  selectedId: number | null
+  rowNo?: number | null
+}
+
+function posKey(userId: number | string, programId: number): string {
+  return `ftweb.todo.pos.${userId}.${programId}`
+}
+
+export function readSavedPosition(userId: number | string, programId: number): SavedPosition | null {
+  try {
+    const raw = sessionStorage.getItem(posKey(userId, programId))
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<SavedPosition>
+    if (typeof parsed.tab !== 'string' || typeof parsed.page !== 'number') return null
+    return {
+      tab: parsed.tab,
+      page: Math.max(1, parsed.page),
+      selectedId: typeof parsed.selectedId === 'number' ? parsed.selectedId : null,
+      rowNo: typeof parsed.rowNo === 'number' ? parsed.rowNo : null,
+    }
+  } catch {
+    return null
+  }
+}
+
+export function writeSavedPosition(userId: number | string, programId: number, pos: SavedPosition): void {
+  try {
+    sessionStorage.setItem(posKey(userId, programId), JSON.stringify(pos))
+  } catch {
+    // Abaikan jika sessionStorage penuh/tidak tersedia
+  }
 }

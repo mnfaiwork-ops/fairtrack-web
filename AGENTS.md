@@ -53,7 +53,7 @@ Agent yang men-deploy di server produksi (`ft.sinergisuperapp.com`): ikuti `depl
 - Fitur khusus web (tidak ada di desktop, jangan tertimpa saat sinkron):
   - Corong Drop-off (`/corong-drop-off`, spec `docs/superpowers/specs/2026-12-04-corong-drop-off-design.md`).
   - Retur Harian per CS di tab Analitik Return Alert: `components/ReturnDailyPerCs.tsx`, `lib/returnDailyPerCs.ts`, endpoint `/api/lead/return-daily-per-cs` (`app/Lead/ReturnDailyPerCs.php`). Di `pages/ReturnAlert.tsx` ada satu import dan satu baris `<ReturnDailyPerCs …/>` bertanda "khusus web": pasang lagi kalau sinkron desktop menimpanya. Spec `docs/superpowers/specs/2026-12-05-retur-harian-per-cs-design.md`.
-  - To Do Program (CS) dan To Do Control Room (Lead) (kartu `docs/tasks/T14-todo-program.md`, `docs/tasks/T15-todo-multi-program.md`): `cs/pages/ProgramTodo.tsx`, `cs/lib/programTodo.ts`, `pages/TodoControlRoom.tsx`, `pages/BuatProgram.tsx`, `lib/todoProgram.ts`, endpoint `/api/todo-programs/...` (termasuk `/api/todo-programs/history`) dan `/api/lead/todo-programs/...`. Di `cs/CsShell.tsx` dan `components/AppShell.tsx` ada menu dan route bertanda `// khusus web`.
+  - To Do Program (CS) dan To Do Control Room (Lead) (kartu `docs/tasks/T14-todo-program.md`, `docs/tasks/T15-todo-multi-program.md`): `cs/pages/ProgramTodo.tsx`, `cs/pages/ProgramTodoHub.tsx` (hub daftar program saat URL tanpa `?program=`), `cs/lib/programTodo.ts`, `pages/TodoControlRoom.tsx`, `pages/BuatProgram.tsx`, `lib/todoProgram.ts`, endpoint `/api/todo-programs/...` (termasuk `/api/todo-programs/history` dan `/api/todo-programs/insights`) dan `/api/lead/todo-programs/...`. Di `cs/CsShell.tsx` dan `components/AppShell.tsx` ada menu dan route bertanda `// khusus web`.
 
 ## Paritas Lead
 

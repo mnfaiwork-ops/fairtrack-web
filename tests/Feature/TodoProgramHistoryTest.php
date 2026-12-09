@@ -202,6 +202,8 @@ class TodoProgramHistoryTest extends TestCase
             $this->assertCount(20, $page1->json('programs'));
             $this->assertSame($closedIds[21], $page1->json('programs.0.id'));
             $this->assertSame(185000, (int) $page1->json('programs.0.reorder_gmv'));
+            $this->assertSame(1, $page1->json('programs.0.reorder_customers'));
+            $this->assertSame(0, $page1->json('programs.1.reorder_customers'));
 
             // Pastikan flow_status TIDAK diubah (read-only)
             $tc22 = DB::table('todo_customers')

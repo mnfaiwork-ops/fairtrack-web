@@ -58,6 +58,17 @@ class OrderAttribution
      */
     public static function revenueByTodoIds(array $todoIds): array
     {
+        return array_map(fn ($r) => $r['revenue'], self::statsByTodoIds($todoIds));
+    }
+
+    /**
+     * Omzet dan jumlah customer yang order lagi dalam masa atribusi, per todo.
+     *
+     * @param  list<int>  $todoIds
+     * @return array<int, array{revenue: float, customers: int}>
+     */
+    public static function statsByTodoIds(array $todoIds): array
+    {
         if ($todoIds === []) {
             return [];
         }
@@ -77,7 +88,7 @@ class OrderAttribution
                 WHERE tc.todo_id IN ({$marks})
                 GROUP BY tc.id, tc.todo_id, tc.customer_id, p.brand, p.attribution_days
             )
-            SELECT fs.todo_id, COALESCE(SUM({$rev}), 0) AS revenue
+            SELECT fs.todo_id, COALESCE(SUM({$rev}), 0) AS revenue, count(DISTINCT fs.customer_id) AS customers
             FROM first_sent fs
             JOIN orders o ON o.customer_id = fs.customer_id AND o.brand = fs.brand
             WHERE {$valid}
@@ -89,7 +100,7 @@ class OrderAttribution
 
         $out = [];
         foreach ($rows as $r) {
-            $out[(int) $r->todo_id] = round((float) $r->revenue);
+            $out[(int) $r->todo_id] = ['revenue' => round((float) $r->revenue), 'customers' => (int) $r->customers];
         }
 
         return $out;

@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>To Do CS: halaman daftar program dan insight</title>
+<style>
+/* Token sama dengan .cs-shell FairTrack (slate + indigo #4F46E5), supaya halaman baru menyatu dengan To Do yang sudah ada. */
+*{box-sizing:border-box}
+body{margin:0;background:#E2E8F0;font-family:Inter,system-ui,sans-serif;color:#0F172A;font-size:14px}
+.page{max-width:1480px;margin:0 auto;padding:32px 28px 48px;display:flex;flex-direction:column;gap:36px}
+.intro h1{margin:0 0 6px;font-size:22px}
+.intro p{margin:0 0 6px;color:#334155;line-height:1.55;max-width:920px}
+.frame-wrap{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start}
+.frame-title{font-size:13px;font-weight:700;color:#334155;margin:0 0 8px}
+.frame-title span{font-weight:500;color:#64748B}
+.frame{background:#F8FAFC;border:1px solid #CBD5E1;border-radius:12px;overflow:hidden}
+.notes{flex:1 1 300px;min-width:260px;max-width:420px;background:#FFF;border:1px solid #CBD5E1;border-radius:12px;padding:16px 18px;font-size:13px;line-height:1.55;color:#334155}
+.notes h3{margin:0 0 8px;font-size:14px;color:#0F172A}
+.notes ol{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px}
+.n{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:#0F172A;color:#FFF;font-size:11px;font-weight:700;flex-shrink:0}
+.card{background:#FFF;border:1px solid #E2E8F0;border-radius:12px}
+.btn{height:40px;padding:0 16px;border-radius:8px;font-weight:600;font-size:14px;font-family:inherit;border:1px solid #CBD5E1;background:#FFF;color:#0F172A;cursor:pointer;white-space:nowrap}
+.btn-primary{background:#4F46E5;border-color:#4F46E5;color:#FFF}
+.btn:focus-visible,a:focus-visible,.row:focus-visible{outline:2px solid #4F46E5;outline-offset:2px}
+.link{color:#4338CA;font-weight:600;text-decoration:none}
+.muted{color:#64748B}
+.sub{color:#475569}
+.chip{display:inline-block;padding:3px 8px;border-radius:6px;font-size:12px;font-weight:600;white-space:nowrap}
+.c-today{background:#FEF3C7;color:#92400E}
+.c-amura{background:#F0FDF4;color:#15803D}
+.c-reglow{background:#FDF2F8;color:#9D174D}
+.c-idle{background:#F1F5F9;color:#475569}
+.bar{height:6px;border-radius:3px;background:#E2E8F0;overflow:hidden}
+.bar>div{height:100%;background:#4F46E5}
+.num{font-variant-numeric:tabular-nums}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;padding:9px 12px;color:#475569;font-weight:600;background:#F8FAFC;border-bottom:1px solid #E2E8F0}
+td{padding:10px 12px;border-bottom:1px solid #E2E8F0;vertical-align:top}
+th.r,td.r{text-align:right}
+.topbar{display:flex;align-items:center;gap:12px;padding:12px 24px;background:#FFF;border-bottom:1px solid #E2E8F0}
+.sec-h{display:flex;align-items:baseline;gap:10px;margin:0 0 10px}
+.sec-h h2{margin:0;font-size:16px}
+.row{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,1.6fr) 90px 90px minmax(0,1.2fr) auto;gap:16px;align-items:center;padding:14px 18px;border-top:1px solid #E2E8F0}
+.row:first-of-type{border-top:0}
+.row .name{font-weight:600}
+.row .meta{font-size:12px;color:#475569;margin-top:3px}
+.k{font-size:12px;color:#475569}
+.v{font-weight:700;font-size:15px}
+.dim{color:#64748B}
+.ph{border:1px dashed #CBD5E1;border-radius:12px;padding:40px;text-align:center;color:#64748B}
+.skel{height:12px;border-radius:4px;background:#E2E8F0}
+</style>
+</head>
+<body>
+<div class="page">
+
+<div class="intro">
+  <h1>To Do CS: daftar program dulu, baru masuk ke satu program</h1>
+  <p>Klik menu To Do sekarang membuka halaman daftar program. CS melihat apa yang harus dikerjakan hari ini di semua program, program yang sedang jalan, hasil kerjanya, dan program yang sudah ditutup Lead. Klik satu program membuka antrian seperti design To Do sekarang (frame B).</p>
+  <p class="muted">Semua nama program dan angka di mockup ini angka contoh, bukan data nyata. Nama customer tidak tampil di halaman ini.</p>
+</div>
+
+<!-- FRAME A: hub desktop -->
+<div class="frame-wrap">
+  <div style="flex:3 1 900px;min-width:0">
+    <p class="frame-title">A. To Do CS, desktop 1280 px <span>· halaman daftar program, URL /todo</span></p>
+    <div class="frame">
+      <div class="topbar">
+        <strong>FairTrack</strong><span class="muted">/ To Do</span>
+        <span class="chip c-amura">Amura</span>
+        <span class="muted" style="margin-left:auto">Masuk sebagai <strong style="color:#0F172A">[Nama CS]</strong></span>
+      </div>
+      <div style="padding:20px 24px;display:flex;flex-direction:column;gap:22px">
+
+        <!-- 1. Hari ini -->
+        <section class="card" style="padding:20px 22px;display:flex;flex-wrap:wrap;gap:18px 40px;align-items:center">
+          <div style="flex:1 1 380px;min-width:0">
+            <div style="display:flex;gap:8px;align-items:center"><span class="n">1</span><span class="sub" style="font-weight:600">Hari ini, Rabu 9 Des</span></div>
+            <p style="margin:8px 0 0;font-size:26px;font-weight:700;line-height:1.25"><span class="num">19</span> customer menunggu kamu</p>
+            <p style="margin:6px 0 0" class="sub">dari 2 program yang sedang jalan</p>
+          </div>
+          <dl style="display:flex;gap:28px;margin:0">
+            <div><dt class="k">Belum dichat</dt><dd class="v num" style="margin:2px 0 0">9</dd></div>
+            <div><dt class="k">Pesan 2 jatuh tempo</dt><dd class="v num" style="margin:2px 0 0">6</dd></div>
+            <div><dt class="k">Sudah balas, belum kamu jawab</dt><dd class="v num" style="margin:2px 0 0">4</dd></div>
+          </dl>
+          <button class="btn btn-primary">Kerjakan Follow Up First Customer (12)</button>
+        </section>
+
+        <!-- 2. Program jalan -->
+        <section>
+          <div class="sec-h"><h2>Program jalan</h2><span class="muted">3</span><span class="n" style="margin-left:4px">2</span></div>
+          <div class="card">
+            <div class="row" style="padding-top:10px;padding-bottom:10px;background:#F8FAFC;border-radius:12px 12px 0 0">
+              <span class="k">Program</span><span class="k">Sudah dichat</span><span class="k">Dibalas</span><span class="k">Order lagi</span><span class="k">Deadline</span><span></span>
+            </div>
+            <div class="row" tabindex="0">
+              <div><div class="name">Follow Up First Customer (New)</div><div class="meta">Batch 1 · dari Lead 9 Des</div></div>
+              <div><div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:5px"><span class="num">38 / 100</span><span class="dim num">38%</span></div><div class="bar"><div style="width:38%"></div></div></div>
+              <div class="num"><strong>14</strong> <span class="dim">37%</span></div>
+              <div class="num"><strong>2</strong></div>
+              <div><div>20 Des</div><div class="meta">11 hari lagi</div></div>
+              <div style="display:flex;gap:10px;align-items:center;justify-content:flex-end"><span class="chip c-today">12 hari ini</span><button class="btn">Buka</button></div>
+            </div>
+            <div class="row" tabindex="0">
+              <div><div class="name">Reaktivasi Organik Amura</div><div class="meta">Batch 2 · dari Lead 5 Des</div></div>
+              <div><div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:5px"><span class="num">61 / 150</span><span class="dim num">41%</span></div><div class="bar"><div style="width:41%"></div></div></div>
+              <div class="num"><strong>19</strong> <span class="dim">31%</span></div>
+              <div class="num"><strong>3</strong></div>
+              <div><div>23 Des</div><div class="meta">14 hari lagi</div></div>
+              <div style="display:flex;gap:10px;align-items:center;justify-content:flex-end"><span class="chip c-today">7 hari ini</span><button class="btn">Buka</button></div>
+            </div>
+            <div class="row" tabindex="0" style="background:#FBFCFD">
+              <div><div class="name sub">Customer Telat 3-5 Hari dari Ritme Beli</div><div class="meta">Batch 1 · dari Lead 9 Des</div></div>
+              <div><div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:5px"><span class="num dim">0 / 40</span></div><div class="bar"><div style="width:0"></div></div></div>
+              <div class="dim">-</div>
+              <div class="dim">-</div>
+              <div><div>19 Des</div><div class="meta">mulai 12 Des</div></div>
+              <div style="display:flex;gap:10px;align-items:center;justify-content:flex-end"><span class="chip c-idle">Belum mulai</span><button class="btn">Lihat</button></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3 + 4 -->
+        <div style="display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start">
+          <section style="flex:1 1 360px;min-width:0">
+            <div class="sec-h"><h2>Hasil kamu</h2><span class="n">3</span></div>
+            <div class="card" style="padding:18px 20px;display:flex;flex-direction:column;gap:18px">
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px">
+                <div>
+                  <div class="k">Order lagi Desember (1-9 Des)</div>
+                  <div class="v num" style="font-size:20px;margin-top:2px">5 customer</div>
+                  <div class="sub num" style="font-size:13px">Rp1,4 jt omzet</div>
+                </div>
+                <div>
+                  <div class="k">November (sebulan penuh)</div>
+                  <div class="v num" style="font-size:20px;margin-top:2px;color:#334155">17 customer</div>
+                  <div class="sub num" style="font-size:13px">Rp5,2 jt omzet</div>
+                </div>
+              </div>
+              <div>
+                <div style="font-weight:600;font-size:13px;margin-bottom:10px">Berapa persen yang membalas chat kamu, per program</div>
+                <div style="display:flex;flex-direction:column;gap:8px;font-size:12px">
+                  <div style="display:grid;grid-template-columns:170px 1fr 40px;gap:10px;align-items:center"><span>First Customer (jalan)</span><div class="bar" style="height:10px"><div style="width:37%"></div></div><span class="num r" style="text-align:right">37%</span></div>
+                  <div style="display:grid;grid-template-columns:170px 1fr 40px;gap:10px;align-items:center"><span>Reaktivasi (jalan)</span><div class="bar" style="height:10px"><div style="width:31%"></div></div><span class="num" style="text-align:right">31%</span></div>
+                  <div style="display:grid;grid-template-columns:170px 1fr 40px;gap:10px;align-items:center"><span class="sub">Pasca Promo 11.11</span><div class="bar" style="height:10px"><div style="width:43%;background:#94A3B8"></div></div><span class="num" style="text-align:right">43%</span></div>
+                  <div style="display:grid;grid-template-columns:170px 1fr 40px;gap:10px;align-items:center"><span class="sub">Repeat Order Oktober</span><div class="bar" style="height:10px"><div style="width:43%;background:#94A3B8"></div></div><span class="num" style="text-align:right">43%</span></div>
+                  <div style="display:grid;grid-template-columns:170px 1fr 40px;gap:10px;align-items:center"><span class="sub">Winback September</span><div class="bar" style="height:10px"><div style="width:29%;background:#94A3B8"></div></div><span class="num" style="text-align:right">29%</span></div>
+                </div>
+                <p style="margin:10px 0 0;font-size:12px" class="sub">Dibalas dibagi sudah dichat. Program jalan masih bisa naik karena chat masih berjalan.</p>
+              </div>
+            </div>
+          </section>
+
+          <section style="flex:1.3 1 440px;min-width:0">
+            <div class="sec-h"><h2>Riwayat, sudah ditutup Lead</h2><span class="muted">7</span><span class="n">4</span></div>
+            <div class="card">
+              <div style="padding:12px 14px;border-bottom:1px solid #E2E8F0"><input aria-label="Cari program selesai" placeholder="Cari nama program..." style="width:100%;height:36px;padding:0 10px;border:1px solid #CBD5E1;border-radius:8px;font:inherit"></div>
+              <table>
+                <thead><tr><th>Program</th><th>Ditutup</th><th class="r">Dibalas</th><th class="r">Order lagi</th><th class="r">Omzet</th></tr></thead>
+                <tbody>
+                  <tr><td><a class="link" href="#">Follow Up Pasca Promo 11.11</a><div class="muted" style="font-size:12px">dichat 96/100</div></td><td>30 Nov</td><td class="r num">41</td><td class="r num">6</td><td class="r num">Rp1,9 jt</td></tr>
+                  <tr><td><a class="link" href="#">Reminder Repeat Order Oktober</a><div class="muted" style="font-size:12px">dichat 120/120</div></td><td>31 Okt</td><td class="r num">52</td><td class="r num">11</td><td class="r num">Rp3,3 jt</td></tr>
+                  <tr><td><a class="link" href="#">Winback September</a><div class="muted" style="font-size:12px">dichat 70/80</div></td><td>30 Sep</td><td class="r num">20</td><td class="r num">3</td><td class="r num">Rp0,8 jt</td></tr>
+                </tbody>
+              </table>
+              <div style="padding:10px 14px;font-size:13px;display:flex;justify-content:space-between"><span class="muted">3 dari 7</span><a class="link" href="#">Tampilkan semua riwayat</a></div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="notes">
+    <h3>Catatan frame A</h3>
+    <ol>
+      <li><b>Hari ini</b> jadi fokus layar: total customer yang menunggu dari semua program aktif, dipecah tiga sesuai tab "Hari ini" di antrian. Tombol utama membuka program dengan angka "hari ini" terbanyak (urutan sama dengan daftar). Kalau total 0, kalimat berganti jadi "Semua beres untuk hari ini" dan tombol hilang.</li>
+      <li><b>Program jalan</b> berupa daftar baris, bukan kartu. Satu baris satu program: dichat/total, dibalas (persen dari dichat), order lagi, deadline + sisa hari, chip "N hari ini". Seluruh baris bisa diklik dan difokus keyboard (Enter membuka). Program belum mulai ada di bawah dengan chip "Belum mulai".</li>
+      <li><b>Hasil kamu</b>: order lagi bulan berjalan dibanding bulan lalu (periode ditulis jelas, bulan berjalan tidak diberi panah naik/turun karena belum lengkap), dan persen balasan per program: semua program jalan + 3 program selesai terakhir. Batang abu-abu = program selesai, indigo = jalan.</li>
+      <li><b>Riwayat</b>: 3 program selesai terakhir dengan hasilnya. "Tampilkan semua riwayat" membuka daftar lengkap berpaging 20 dengan kotak cari. Klik nama membuka mode riwayat (hanya lihat) yang sudah ada.</li>
+    </ol>
+  </div>
+</div>
+
+<!-- FRAME B: di dalam satu program -->
+<div class="frame-wrap">
+  <div style="flex:3 1 900px;min-width:0">
+    <p class="frame-title">B. Setelah klik program <span>· URL /todo?program=ID, isi antrian tetap seperti sekarang</span></p>
+    <div class="frame">
+      <div class="topbar">
+        <strong>FairTrack</strong><a class="link" href="#" style="font-weight:500">/ To Do</a><span class="muted">/ Follow Up First Customer (New)</span>
+        <span class="muted" style="margin-left:auto">Masuk sebagai <strong style="color:#0F172A">[Nama CS]</strong></span>
+      </div>
+      <div style="padding:20px 24px;display:flex;flex-direction:column;gap:16px">
+        <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+          <button class="btn"><span aria-hidden="true">&#8592;</span> Semua program</button><span class="n">1</span>
+          <button class="btn" style="margin-left:auto">Ganti program <span aria-hidden="true">&#9662;</span></button><span class="n">2</span>
+        </div>
+        <section class="card" style="padding:18px 22px;display:flex;flex-wrap:wrap;gap:16px 36px;align-items:flex-end">
+          <div style="flex:1 1 420px;min-width:0">
+            <span class="muted" style="font-size:12px">Batch 1 · dibuat Lead 9 Des 2026 · Amura</span>
+            <h1 style="margin:6px 0 4px;font-size:22px">Follow Up First Customer (New)</h1>
+            <p style="margin:0" class="sub">100 First Buyer paling hangat. Urutan #1 dikerjakan dulu.</p>
+          </div>
+          <div style="flex:0 1 340px;min-width:240px">
+            <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:6px"><span class="sub">Sudah dichat</span><strong>38 / 100</strong></div>
+            <div class="bar" style="height:8px"><div style="width:38%"></div></div>
+            <div style="display:flex;gap:16px;margin-top:8px;font-size:12px" class="sub"><span>Dibalas 14</span><span>Order lagi 2</span><span>Deadline 20 Des</span></div>
+          </div>
+          <button class="btn">Cara kerja &amp; naskah</button>
+        </section>
+        <div class="ph">Tab antrian, tabel customer, dan panel detail tetap seperti To Do sekarang.</div>
+      </div>
+    </div>
+  </div>
+  <div class="notes">
+    <h3>Catatan frame B</h3>
+    <ol>
+      <li><b>Semua program</b> kembali ke /todo (frame A). Menu To Do di sidebar juga selalu membuka /todo. Tombol Back browser bekerja karena keduanya URL berbeda. Link notifikasi tetap langsung ke /todo?program=ID.</li>
+      <li><b>Ganti program</b> tetap ada untuk pindah cepat tanpa lewat daftar (popover dari T15). Label pendek karena nama program sudah ada di judul.</li>
+      <li>Posisi tab dan halaman per program tetap diingat (sessionStorage T15), jadi bolak-balik daftar dan program tidak mereset kerja.</li>
+      <li>Kalau CS hanya punya 1 program aktif dan 0 riwayat, menu To Do tetap membuka daftar. Satu klik tambahan, tapi CS selalu melihat "Hari ini" dan hasilnya.</li>
+    </ol>
+  </div>
+</div>
+
+<!-- FRAME C: HP + FRAME D: states -->
+<div class="frame-wrap">
+  <div style="flex:0 0 390px">
+    <p class="frame-title">C. HP 390 px <span>· halaman daftar program</span></p>
+    <div class="frame" style="width:390px">
+      <div class="topbar" style="padding:12px 16px"><strong>To Do</strong><span class="chip c-amura" style="margin-left:auto">Amura</span></div>
+      <div style="padding:14px 16px;display:flex;flex-direction:column;gap:18px">
+        <section class="card" style="padding:16px">
+          <div class="sub" style="font-weight:600;font-size:13px">Hari ini, Rabu 9 Des</div>
+          <p style="margin:6px 0 10px;font-size:22px;font-weight:700;line-height:1.25">19 customer menunggu kamu</p>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px">
+            <div><div class="k">Belum dichat</div><div class="v num">9</div></div>
+            <div><div class="k">Pesan 2</div><div class="v num">6</div></div>
+            <div><div class="k">Belum dijawab</div><div class="v num">4</div></div>
+          </div>
+          <button class="btn btn-primary" style="width:100%;height:44px">Kerjakan First Customer (12)</button>
+        </section>
+        <section>
+          <div class="sec-h"><h2 style="font-size:15px">Program jalan</h2><span class="muted">3</span></div>
+          <div class="card">
+            <a href="#" style="display:block;padding:14px;color:inherit;text-decoration:none;min-height:56px">
+              <div style="display:flex;gap:8px;justify-content:space-between;align-items:flex-start"><strong>Follow Up First Customer (New)</strong><span class="chip c-today">12 hari ini</span></div>
+              <div class="bar" style="margin:10px 0 6px"><div style="width:38%"></div></div>
+              <div class="sub num" style="font-size:12px">Dichat 38/100 · dibalas 14 · order 2 · 11 hari lagi</div>
+            </a>
+            <a href="#" style="display:block;padding:14px;color:inherit;text-decoration:none;border-top:1px solid #E2E8F0">
+              <div style="display:flex;gap:8px;justify-content:space-between;align-items:flex-start"><strong>Reaktivasi Organik Amura</strong><span class="chip c-today">7 hari ini</span></div>
+              <div class="bar" style="margin:10px 0 6px"><div style="width:41%"></div></div>
+              <div class="sub num" style="font-size:12px">Dichat 61/150 · dibalas 19 · order 3 · 14 hari lagi</div>
+            </a>
+            <a href="#" style="display:block;padding:14px;color:inherit;text-decoration:none;border-top:1px solid #E2E8F0">
+              <div style="display:flex;gap:8px;justify-content:space-between;align-items:flex-start"><strong class="sub">Customer Telat 3-5 Hari dari Ritme Beli</strong><span class="chip c-idle">Belum mulai</span></div>
+              <div class="sub" style="font-size:12px;margin-top:6px">40 customer · mulai 12 Des</div>
+            </a>
+          </div>
+        </section>
+        <section>
+          <div class="sec-h"><h2 style="font-size:15px">Hasil kamu</h2></div>
+          <div class="card" style="padding:14px;display:grid;grid-template-columns:1fr 1fr;gap:10px">
+            <div><div class="k">Order lagi 1-9 Des</div><div class="v num">5 · Rp1,4 jt</div></div>
+            <div><div class="k">November</div><div class="v num" style="color:#334155">17 · Rp5,2 jt</div></div>
+            <div style="grid-column:1/-1;font-size:12px" class="sub">Balasan: program jalan 37% dan 31%, 3 program terakhir 43%, 43%, 29%. <a class="link" href="#">Detail</a></div>
+          </div>
+        </section>
+        <section>
+          <div class="sec-h"><h2 style="font-size:15px">Riwayat</h2><span class="muted">7</span></div>
+          <div class="card">
+            <a href="#" style="display:block;padding:14px;color:inherit;text-decoration:none"><strong>Follow Up Pasca Promo 11.11</strong><div class="sub" style="font-size:12px;margin-top:3px">Ditutup 30 Nov · dibalas 41 · order 6 · Rp1,9 jt</div></a>
+            <a href="#" style="display:block;padding:14px;color:inherit;text-decoration:none;border-top:1px solid #E2E8F0"><strong>Reminder Repeat Order Oktober</strong><div class="sub" style="font-size:12px;margin-top:3px">Ditutup 31 Okt · dibalas 52 · order 11 · Rp3,3 jt</div></a>
+            <a href="#" class="link" style="display:block;padding:14px;border-top:1px solid #E2E8F0;min-height:44px">Tampilkan semua riwayat</a>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <div style="flex:1 1 560px;min-width:0;display:flex;flex-direction:column;gap:16px">
+    <p class="frame-title" style="margin:0">D. Keadaan lain <span>· kosong, memuat, gagal</span></p>
+    <div class="card" style="padding:22px">
+      <div class="k" style="margin-bottom:8px">Belum ada program</div>
+      <p style="margin:0 0 4px;font-weight:600">Belum ada program dari Lead</p>
+      <p style="margin:0 0 12px" class="sub">Program muncul di sini begitu Lead membagikan customer ke kamu. Program yang sudah selesai tetap bisa dibuka di Riwayat.</p>
+      <a class="link" href="#">Buka riwayat (7)</a>
+    </div>
+    <div class="card" style="padding:22px">
+      <div class="k" style="margin-bottom:10px">Memuat</div>
+      <p style="margin:0 0 12px" class="sub" role="status">Memuat program kamu...</p>
+      <div style="display:flex;flex-direction:column;gap:10px"><div class="skel" style="width:60%"></div><div class="skel" style="width:85%"></div><div class="skel" style="width:70%"></div></div>
+    </div>
+    <div class="card" style="padding:22px">
+      <div class="k" style="margin-bottom:8px">Gagal</div>
+      <p style="margin:0 0 4px;font-weight:600;color:#B91C1C">Daftar program gagal dimuat</p>
+      <p style="margin:0 0 12px" class="sub">Cek koneksi internet, lalu muat ulang. Kalau masih gagal, kabari Lead.</p>
+      <button class="btn">Muat ulang</button>
+    </div>
+    <div class="notes" style="max-width:none">
+      <h3>Catatan frame C dan D</h3>
+      <ol>
+        <li>HP: urutan sama dengan desktop. Tiap program satu blok yang bisa diketuk penuh (tinggi minimal 56 px), tombol utama selebar layar 44 px. Tidak ada tabel di HP.</li>
+        <li>Hasil kamu di HP diringkas jadi angka; grafik batang ada di "Detail".</li>
+        <li>Kalau program aktif 0 tapi ada riwayat, halaman tetap tampil dengan bagian "Hari ini" diganti kotak "Belum ada program dari Lead".</li>
+      </ol>
+    </div>
+  </div>
+</div>
+
+<!-- Data -->
+<div class="card" style="padding:18px 22px;font-size:13px;line-height:1.55;color:#334155">
+  <h3 style="margin:0 0 10px;font-size:14px;color:#0F172A">Dari mana angkanya</h3>
+  <table>
+    <thead><tr><th>Bagian</th><th>Sumber</th><th>Perlu dibuat</th></tr></thead>
+    <tbody>
+      <tr><td>Hari ini (total)</td><td>Jumlah <code>needs_today</code> dari <code>GET /api/todo-programs</code></td><td>Sudah ada</td></tr>
+      <tr><td>Hari ini (pecahan 3)</td><td>Definisi tab "Hari ini" di <code>queue</code></td><td>Tambah <code>needs_unsent</code>, <code>needs_due</code>, <code>needs_replied</code> per program di query agregat yang sama</td></tr>
+      <tr><td>Baris program jalan</td><td><code>GET /api/todo-programs</code>: total, contacted, replied, reordered, deadline, starts_on</td><td>Sudah ada</td></tr>
+      <tr><td>Riwayat 3 terakhir + persen balasan program selesai</td><td><code>GET /api/todo-programs/history?page=1</code> (replied / contacted)</td><td>Sudah ada</td></tr>
+      <tr><td>Order lagi bulan ini vs bulan lalu</td><td><code>app/TodoProgram/OrderAttribution.php</code>, baris CS sendiri, semua program</td><td>Endpoint baru <code>GET /api/todo-programs/insights</code> (baca saja, dibatasi <code>CsScope</code>)</td></tr>
+    </tbody>
+  </table>
+</div>
+
+</div>
+</body>
+</html>

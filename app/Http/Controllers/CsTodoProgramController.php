@@ -106,7 +106,9 @@ class CsTodoProgramController extends Controller
                 count(*) AS total,
                 count(*) FILTER (WHERE COALESCE(flow_status, 'belum') <> 'belum') AS contacted,
                 count(*) FILTER (WHERE flow_status = 'replied') AS replied,
+                count(*) FILTER (WHERE flow_status IN ('replied', 'reordered')) AS replied_any,
                 count(*) FILTER (WHERE flow_status = 'reordered') AS reordered,
+                count(*) FILTER (WHERE COALESCE(flow_status, 'belum') = 'belum') AS needs_unsent,
                 count(*) FILTER (WHERE flow_status = 'p1_sent' AND next_due_on IS NOT NULL AND next_due_on <= ?) AS due_today,
                 count(*) FILTER (WHERE {$needsTodaySql}) AS needs_today", [$today, $today])
             ->groupBy('todo_id')
@@ -132,6 +134,9 @@ class CsTodoProgramController extends Controller
                 'closed_at' => $p->closed_at,
                 'created_at' => $p->created_at,
                 'needs_today' => $needsToday,
+                'needs_unsent' => (int) ($s->needs_unsent ?? 0),
+                'needs_due' => (int) ($s->due_today ?? 0),
+                'needs_replied' => (int) ($s->replied ?? 0),
                 'not_started' => $notStarted,
                 'steps' => ($stepsByProgram->get($p->id) ?? collect())->map(fn ($st) => [
                     'step_no' => (int) $st->step_no,
@@ -148,6 +153,7 @@ class CsTodoProgramController extends Controller
                     'total' => (int) ($s->total ?? 0),
                     'contacted' => (int) ($s->contacted ?? 0),
                     'replied' => (int) ($s->replied ?? 0),
+                    'replied_any' => (int) ($s->replied_any ?? 0),
                     'reordered' => (int) ($s->reordered ?? 0),
                     'due_today' => (int) ($s->due_today ?? 0),
                 ],
@@ -181,6 +187,131 @@ class CsTodoProgramController extends Controller
         return response()->json([
             'programs' => $result,
             'history_total' => $historyTotal,
+        ]);
+    }
+
+    /**
+     * Ringkasan hub To Do CS: jumlah customer yang dichat hari ini, order lagi periode berjalan
+     * dibanding periode yang sama bulan lalu, dan patokan persen balasan dari program selesai.
+     * Order dihitung dengan aturan atribusi yang sama dengan Riwayat (OrderAttribution), dibatasi todo milik CS ini.
+     */
+    public function insights(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $brand = $user->role === 'cs' && $user->brand_scope
+            ? $user->brand_scope
+            : $request->query('brand');
+        $validBrand = ($brand && in_array($brand, ['amura', 'reglow'], true)) ? $brand : null;
+        $brandSql = $validBrand ? 'AND p.brand = ?' : '';
+        $brandArgs = $validBrand ? [$validBrand] : [];
+
+        $now = Carbon::now('Asia/Jakarta');
+        $today = $now->toDateString();
+        $curFrom = $now->copy()->startOfMonth();
+        $prevFrom = $curFrom->copy()->subMonthNoOverflow();
+        $prevEndFull = $prevFrom->copy()->endOfMonth();
+        $prevTo = $prevFrom->copy()->addDays($now->day - 1);
+        if ($prevTo->greaterThan($prevEndFull)) {
+            $prevTo = $prevEndFull->copy()->startOfDay();
+        }
+        // Batas atas eksklusif (hari berikutnya 00:00 WIB), dibandingkan dengan order_at WIB.
+        $curEnd = $now->copy()->startOfDay()->addDay()->format('Y-m-d H:i:s');
+        $prevEnd = $prevTo->copy()->startOfDay()->addDay()->format('Y-m-d H:i:s');
+        $prevFullEnd = $prevEndFull->copy()->startOfDay()->addDay()->format('Y-m-d H:i:s');
+        $curStart = $curFrom->format('Y-m-d H:i:s');
+        $prevStart = $prevFrom->format('Y-m-d H:i:s');
+
+        $chatted = DB::selectOne(
+            "SELECT count(DISTINCT e.todo_customer_id) AS n
+            FROM todo_customer_events e
+            JOIN todo_customers tc ON tc.id = e.todo_customer_id
+            JOIN todos t ON t.id = tc.todo_id
+            JOIN todo_programs p ON p.id = t.program_id
+            WHERE t.user_id = ? AND e.kind = 'sent'
+              AND (e.created_at AT TIME ZONE 'Asia/Jakarta')::date = ?::date {$brandSql}",
+            [$user->id, $today, ...$brandArgs]
+        );
+
+        $rev = OrderAttribution::REVENUE_EXPR;
+        $valid = OrderAttribution::VALID_ORDER_WHERE;
+        $orderAtWib = "(o.order_at AT TIME ZONE 'Asia/Jakarta')";
+        $win = fn (string $a, string $b) => "{$orderAtWib} >= '{$a}'::timestamp AND {$orderAtWib} < '{$b}'::timestamp";
+        $cur = $win($curStart, $curEnd);
+        $prev = $win($prevStart, $prevEnd);
+        $prevFull = $win($prevStart, $prevFullEnd);
+
+        $orders = DB::selectOne(
+            "WITH first_sent AS (
+                SELECT tc.id AS tc_id, tc.customer_id, p.brand,
+                       LEAST(90, GREATEST(1, COALESCE(p.attribution_days, 14))) AS attr_days,
+                       min(e.created_at) AS sent_at
+                FROM todo_customers tc
+                JOIN todos t ON t.id = tc.todo_id
+                JOIN todo_programs p ON p.id = t.program_id
+                JOIN todo_customer_events e ON e.todo_customer_id = tc.id AND e.kind = 'sent'
+                WHERE t.user_id = ? {$brandSql}
+                GROUP BY tc.id, tc.customer_id, p.brand, p.attribution_days
+            ), hits AS (
+                SELECT DISTINCT o.id, fs.customer_id, o.order_at, {$rev} AS revenue
+                FROM first_sent fs
+                JOIN orders o ON o.customer_id = fs.customer_id AND o.brand = fs.brand
+                WHERE {$valid}
+                  AND o.order_at > fs.sent_at
+                  AND o.order_at <= fs.sent_at + (fs.attr_days * interval '1 day')
+                  AND {$orderAtWib} >= '{$prevStart}'::timestamp
+            )
+            SELECT
+                count(DISTINCT customer_id) FILTER (WHERE {$cur}) AS cur_customers,
+                COALESCE(sum(revenue) FILTER (WHERE {$cur}), 0) AS cur_gmv,
+                count(DISTINCT customer_id) FILTER (WHERE {$prev}) AS prev_customers,
+                COALESCE(sum(revenue) FILTER (WHERE {$prev}), 0) AS prev_gmv,
+                count(DISTINCT customer_id) FILTER (WHERE {$prevFull}) AS prev_full_customers,
+                COALESCE(sum(revenue) FILTER (WHERE {$prevFull}), 0) AS prev_full_gmv
+            FROM hits o",
+            [$user->id, ...$brandArgs]
+        );
+
+        $bench = DB::select(
+            "SELECT p.id,
+                count(*) FILTER (WHERE COALESCE(tc.flow_status, 'belum') <> 'belum') AS contacted,
+                count(*) FILTER (WHERE tc.flow_status IN ('replied', 'reordered')) AS replied
+            FROM todo_programs p
+            JOIN todos t ON t.program_id = p.id AND t.user_id = ?
+            JOIN todo_customers tc ON tc.todo_id = t.id
+            WHERE p.status = 'selesai' {$brandSql}
+            GROUP BY p.id",
+            [$user->id, ...$brandArgs]
+        );
+        $pcts = [];
+        foreach ($bench as $b) {
+            if ((int) $b->contacted > 0) {
+                $pcts[] = (int) round(((int) $b->replied / (int) $b->contacted) * 100);
+            }
+        }
+
+        return response()->json([
+            'today' => $today,
+            'chatted_today' => (int) ($chatted->n ?? 0),
+            'reorder' => [
+                'current' => [
+                    'from' => $curFrom->toDateString(), 'to' => $today,
+                    'customers' => (int) $orders->cur_customers, 'gmv' => round((float) $orders->cur_gmv),
+                ],
+                'previous' => [
+                    'from' => $prevFrom->toDateString(), 'to' => $prevTo->toDateString(),
+                    'customers' => (int) $orders->prev_customers, 'gmv' => round((float) $orders->prev_gmv),
+                ],
+                'previous_full' => [
+                    'from' => $prevFrom->toDateString(), 'to' => $prevEndFull->toDateString(),
+                    'customers' => (int) $orders->prev_full_customers, 'gmv' => round((float) $orders->prev_full_gmv),
+                ],
+            ],
+            'reply_benchmark' => $pcts === [] ? null : [
+                'programs' => count($pcts),
+                'avg_pct' => (int) round(array_sum($pcts) / count($pcts)),
+                'min_pct' => min($pcts),
+                'max_pct' => max($pcts),
+            ],
         ]);
     }
 
@@ -249,7 +380,7 @@ class CsTodoProgramController extends Controller
             ->get()
             ->keyBy('todo_id');
 
-        $gmvByTodo = OrderAttribution::revenueByTodoIds($todoIds);
+        $gmvByTodo = OrderAttribution::statsByTodoIds($todoIds);
 
         $rows = $programs->map(function ($p) use ($statsRows, $gmvByTodo) {
             $s = $statsRows->get($p->todo_id);
@@ -270,7 +401,9 @@ class CsTodoProgramController extends Controller
                 'contacted' => (int) ($s->contacted ?? 0),
                 'replied' => (int) ($s->replied ?? 0),
                 'reordered' => (int) ($s->reordered ?? 0),
-                'reorder_gmv' => (float) ($gmvByTodo[$tid] ?? 0),
+                'reorder_gmv' => (float) ($gmvByTodo[$tid]['revenue'] ?? 0),
+                // Customer yang order dalam masa atribusi (sumber sama dengan reorder_gmv).
+                'reorder_customers' => (int) ($gmvByTodo[$tid]['customers'] ?? 0),
             ];
         })->values()->all();
 

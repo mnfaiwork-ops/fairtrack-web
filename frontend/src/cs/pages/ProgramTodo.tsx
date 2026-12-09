@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import { useNarrow } from '../../lib/useNarrow'
 import { getCurrentUser, subscribeCurrentUser } from '../../lib/db'
 import { ApiError } from '../../web/api'
+import ProgramTodoHub from './ProgramTodoHub'
 import {
   buildWaLink,
   escalateCustomer,
@@ -18,6 +19,8 @@ import {
   type CustomerDetailResponse,
   type CustomerEventItem,
   type QueueRow,
+  readSavedPosition,
+  writeSavedPosition,
 } from '../lib/programTodo'
 
 const ACTIVE_TAB_DEFS: { key: string; label: string; shortLabel: string }[] = [
@@ -35,40 +38,6 @@ const OUTCOME_BUTTONS = [
   { key: 'reordered', label: 'Order lagi' },
   { key: 'dead', label: 'Dead / tidak cocok' },
 ]
-
-interface SavedPosition {
-  tab: string
-  page: number
-  selectedId: number | null
-}
-
-function posKey(userId: number | string, programId: number): string {
-  return `ftweb.todo.pos.${userId}.${programId}`
-}
-
-function readSavedPosition(userId: number | string, programId: number): SavedPosition | null {
-  try {
-    const raw = sessionStorage.getItem(posKey(userId, programId))
-    if (!raw) return null
-    const parsed = JSON.parse(raw) as Partial<SavedPosition>
-    if (typeof parsed.tab !== 'string' || typeof parsed.page !== 'number') return null
-    return {
-      tab: parsed.tab,
-      page: Math.max(1, parsed.page),
-      selectedId: typeof parsed.selectedId === 'number' ? parsed.selectedId : null,
-    }
-  } catch {
-    return null
-  }
-}
-
-function writeSavedPosition(userId: number | string, programId: number, pos: SavedPosition): void {
-  try {
-    sessionStorage.setItem(posKey(userId, programId), JSON.stringify(pos))
-  } catch {
-    // Abaikan jika sessionStorage penuh/tidak tersedia
-  }
-}
 
 function formatRp(v: number | null | undefined): string {
   if (v === null || v === undefined || Number.isNaN(Number(v))) return '-'
@@ -153,7 +122,13 @@ function formatEventLine(ev: CustomerEventItem): string {
   return `${ts} · ${label}${ev.body ? ` · ${ev.body}` : ''}`
 }
 
+// khusus web: tanpa ?program= halaman membuka daftar program (hub), dengan ?program= membuka antrean.
 export default function ProgramTodo() {
+  const [searchParams] = useSearchParams()
+  return searchParams.get('program') ? <ProgramQueue /> : <ProgramTodoHub />
+}
+
+function ProgramQueue() {
   const narrow = useNarrow()
   const currentUser = useSyncExternalStore(subscribeCurrentUser, getCurrentUser)
   const userId = currentUser?.id ?? 'anon'
@@ -259,25 +234,30 @@ export default function ProgramTodo() {
     const isKnownActive = programs.some(p => p.id === targetId)
     const saved = readSavedPosition(userId, targetId)
     const defaultTab = isKnownActive ? 'hari' : 'semua'
-    const nextTab = saved?.tab ?? defaultTab
+    const urlTab = searchParams.get('tab')
+    const nextTab = urlTab ?? saved?.tab ?? defaultTab
     const safeTab = !isKnownActive && ['hari', 'due', 'waiting'].includes(nextTab) ? 'semua' : nextTab
 
+    if (urlTab) {
+      setSearchParams({ program: String(targetId) }, { replace: true })
+    }
     setProgramId(targetId)
     setTab(safeTab)
-    setPage(saved?.page ?? 1)
-    setSelectedId(saved?.selectedId ?? null)
+    setPage(urlTab ? 1 : saved?.page ?? 1)
+    setSelectedId(urlTab ? null : saved?.selectedId ?? null)
     setShowSop(false)
     setFeedback(null)
     if (isKnownActive) {
       setClosedMeta(null)
     }
-  }, [loadingPrograms, urlProgramId, programs, historyItems, userId, setSearchParams])
+  }, [loadingPrograms, urlProgramId, programs, historyItems, userId, setSearchParams]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Simpan posisi per program ke sessionStorage
   useEffect(() => {
     if (!programId) return
-    writeSavedPosition(userId, programId, { tab, page, selectedId })
-  }, [userId, programId, tab, page, selectedId])
+    const rowNo = rows.find(r => r.id === selectedId)?.sort_order ?? null
+    writeSavedPosition(userId, programId, { tab, page, selectedId, rowNo })
+  }, [userId, programId, tab, page, selectedId, rows])
 
   // Muat riwayat lebih lama / pencarian riwayat
   const loadMoreHistory = async () => {
@@ -754,6 +734,13 @@ export default function ProgramTodo() {
 
         <section style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 12, padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 8 }}>
           <button
+            type="button"
+            onClick={() => setSearchParams({})}
+            style={{ alignSelf: 'flex-start', height: 44, padding: '0 4px', border: 0, background: 'transparent', color: '#0F172A', fontWeight: 600, fontSize: 14, fontFamily: 'inherit', textDecoration: 'underline' }}
+          >
+            Semua program
+          </button>
+          <button
             ref={switcherBtnRef}
             type="button"
             aria-haspopup="dialog"
@@ -1150,6 +1137,13 @@ export default function ProgramTodo() {
       <section style={{ position: 'relative', background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 12, padding: '18px 22px', display: 'flex', flexWrap: 'wrap', gap: '16px 36px', alignItems: 'flex-end' }}>
         <div style={{ flex: '1 1 420px', minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <button
+              type="button"
+              onClick={() => setSearchParams({})}
+              style={{ height: 40, padding: '0 12px', border: '1px solid #CBD5E1', borderRadius: 8, background: '#FFFFFF', color: '#0F172A', fontWeight: 600, fontSize: 14, cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap' }}
+            >
+              Semua program
+            </button>
             <button
               ref={switcherBtnRef}
               type="button"
