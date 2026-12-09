@@ -66,6 +66,7 @@ Status: `siap` · `jalan` · `sebagian` · `berhenti` (tunggu Fai) · `selesai` 
 | T12 | [`PRODUCT.md` + `AGENTS.md` repo](T12-product-agents-md.md) | Draft: kapan saja. Final: setelah cut-over | sebagian (draft selesai, final setelah cut-over) |
 | T13 | [Sinkron FT CS 1.0.47 ke 1.0.50](T13-sinkron-cs-1-0-50.md) | T04 | selesai |
 | T14 | [To Do Program (CS) & To Do Control Room (Lead)](T14-todo-program.md) | | selesai |
+| T15 | [To Do multi-program — ganti program + riwayat](T15-todo-multi-program.md) | T14 | selesai |
 
 ## Tugas Fai (agent tidak bisa), urut dari F1
 

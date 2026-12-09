@@ -308,7 +308,7 @@ class NotificationController extends Controller
                 'title' => "To Do baru: {$td->title}",
                 'body' => "{$td->pending_count} dari {$td->total_count} customer belum dichat{$deadlinePart}.",
                 'action_label' => 'Buka To Do',
-                'action_path' => '/todo',
+                'action_path' => $isProgram ? "/todo?program={$td->program_id}" : '/todo',
                 'timestamp' => $td->created_wib ?: $now->format('Y-m-d H:i'),
             ];
         }
@@ -517,7 +517,7 @@ class NotificationController extends Controller
                 'title' => "Program To Do baru: {$p->name}",
                 'body' => "{$p->cs_count} CS · {$p->total_customers} customer ({$p->contacted_count} sudah dichat).",
                 'action_label' => 'Buka Control Room',
-                'action_path' => '/todo-control-room',
+                'action_path' => "/todo-control-room?program={$p->id}",
                 'timestamp' => $p->created_wib ?: $now->format('Y-m-d H:i'),
             ];
         }

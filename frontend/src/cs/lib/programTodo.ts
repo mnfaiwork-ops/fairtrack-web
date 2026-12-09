@@ -1,6 +1,7 @@
 import { api, qs } from '../../web/api'
 
-export type QueueTab = 'hari' | 'belum' | 'due' | 'replied' | 'waiting' | 'done'
+export type ActiveQueueTab = 'hari' | 'belum' | 'due' | 'replied' | 'waiting' | 'done'
+export type QueueTab = ActiveQueueTab | 'semua' | `final:${string}`
 
 export interface CsProgramStep {
   step_no: number
@@ -25,8 +26,11 @@ export interface CsProgramSummary {
   source: string | null
   starts_on: string
   deadline: string | null
-  status: string
+  status: 'aktif' | 'selesai' | string
+  closed_at: string | null
   created_at: string
+  needs_today: number
+  not_started: boolean
   steps: CsProgramStep[]
   statuses: CsProgramStatus[]
   progress: {
@@ -36,6 +40,32 @@ export interface CsProgramSummary {
     reordered: number
     due_today: number
   }
+}
+
+export interface CsHistoryProgramItem {
+  id: number
+  todo_id: number
+  name: string
+  brand: string
+  description: string | null
+  sop: string | null
+  starts_on: string
+  deadline: string | null
+  status: 'selesai'
+  closed_at: string | null
+  total: number
+  contacted: number
+  replied: number
+  reordered: number
+  reorder_gmv: number
+}
+
+export interface CsHistoryResponse {
+  programs: CsHistoryProgramItem[]
+  page: number
+  per_page: number
+  total: number
+  last_page: number
 }
 
 export interface CustomerContext {
@@ -67,27 +97,34 @@ export interface QueueRow {
   contacted_at: string | null
   is_due: boolean
   is_overdue: boolean
+  last_step_label?: string | null
+  last_sent_at?: string | null
+  reorder_gmv?: number | null
 }
 
-export interface QueueCounts {
-  hari: number
-  belum: number
-  due: number
-  replied: number
-  waiting: number
-  done: number
-  total: number
-  contacted: number
-  reordered: number
+export interface ClosedProgramMeta {
+  id: number
+  brand: string
+  name: string
+  description: string | null
+  sop: string | null
+  starts_on: string
+  deadline: string | null
+  status: 'selesai'
+  closed_at: string | null
+  statuses: CsProgramStatus[]
+  reorder_gmv: number
 }
 
 export interface QueueResponse {
+  program_status: 'aktif' | 'selesai' | string
+  program?: ClosedProgramMeta | null
   rows: QueueRow[]
   page: number
   per_page: number
   total: number
   last_page: number
-  counts: QueueCounts
+  counts: Record<string, number>
 }
 
 export interface CustomerStepDetail {
@@ -121,12 +158,24 @@ export interface CustomerDetailResponse {
   events: CustomerEventItem[]
 }
 
-export function listCsPrograms(): Promise<{ programs: CsProgramSummary[] }> {
+export function listCsPrograms(): Promise<{ programs: CsProgramSummary[]; history_total: number }> {
   return api.get('/todo-programs')
 }
 
-export function getProgramQueue(programId: number, params: { tab: QueueTab; page: number; per_page?: number }): Promise<QueueResponse> {
-  return api.get(`/todo-programs/${programId}/queue${qs({ tab: params.tab, page: params.page, per_page: params.per_page ?? 50 })}`)
+export function listCsHistoryPrograms(params: { page?: number; per_page?: number; q?: string }): Promise<CsHistoryResponse> {
+  return api.get(`/todo-programs/history${qs({
+    page: params.page ?? 1,
+    per_page: params.per_page ?? 20,
+    q: params.q || undefined,
+  })}`)
+}
+
+export function getProgramQueue(programId: number, params: { tab?: string; page: number; per_page?: number }): Promise<QueueResponse> {
+  return api.get(`/todo-programs/${programId}/queue${qs({
+    tab: params.tab || undefined,
+    page: params.page,
+    per_page: params.per_page ?? 50,
+  })}`)
 }
 
 export function getProgramCustomerDetail(programId: number, todoCustomerId: number): Promise<CustomerDetailResponse> {

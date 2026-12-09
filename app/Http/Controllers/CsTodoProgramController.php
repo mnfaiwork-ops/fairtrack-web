@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Cs\CsScope;
 use App\TodoProgram\CustomerGreetingFormatter;
+use App\TodoProgram\OrderAttribution;
 use App\TodoProgram\TodoProgramSupport;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -12,27 +13,51 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 
 /**
- * Endpoint CS untuk To Do Program (khusus web, T14 Fase 1).
+ * Endpoint CS untuk To Do Program (khusus web, T14 + T15).
  * Seluruh query dibatasi ke todo milik user yang login (t.user_id = $user->id) dan brand_scope CS.
  */
 class CsTodoProgramController extends Controller
 {
     private const MAX_PER_PAGE = 50;
 
-    private const TABS = ['hari', 'belum', 'due', 'replied', 'waiting', 'done'];
+    private const MAX_HISTORY_PER_PAGE = 20;
+
+    private const ACTIVE_TABS = ['hari', 'belum', 'due', 'replied', 'waiting', 'done'];
 
     private const DEAD_CATEGORIES = [
         'produk_nggak_cocok', 'purging_parah', 'pindah_brand',
         'nggak_ada_respon', 'pindah_marketplace', 'lainnya',
     ];
 
-    /** Daftar program aktif milik CS beserta progres singkatnya. */
+    /** Predikat SQL tunggal untuk "perlu hari ini" (belum + Pesan 2 jatuh tempo + dibalas). */
+    private static function needsTodayPredicate(string $alias = ''): string
+    {
+        $p = $alias !== '' ? "{$alias}." : '';
+
+        return "(COALESCE({$p}flow_status, 'belum') = 'belum'
+            OR ({$p}flow_status = 'p1_sent' AND {$p}next_due_on IS NOT NULL AND {$p}next_due_on <= ?)
+            OR {$p}flow_status = 'replied')";
+    }
+
+    /** Daftar program aktif milik CS + needs_today, not_started, dan history_total. */
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
         $brand = $user->role === 'cs' && $user->brand_scope
             ? $user->brand_scope
             : $request->query('brand');
+        $validBrand = ($brand && in_array($brand, ['amura', 'reglow'], true)) ? $brand : null;
+
+        $historyQuery = DB::table('todo_programs as p')
+            ->join('todos as t', function ($join) use ($user) {
+                $join->on('t.program_id', '=', 'p.id')
+                    ->where('t.user_id', '=', $user->id);
+            })
+            ->where('p.status', 'selesai');
+        if ($validBrand) {
+            $historyQuery->where('p.brand', $validBrand);
+        }
+        $historyTotal = (int) $historyQuery->count();
 
         $query = DB::table('todo_programs as p')
             ->join('todos as t', function ($join) use ($user) {
@@ -40,22 +65,20 @@ class CsTodoProgramController extends Controller
                     ->where('t.user_id', '=', $user->id);
             })
             ->where('p.status', 'aktif');
-
-        if ($brand && in_array($brand, ['amura', 'reglow'], true)) {
-            $query->where('p.brand', $brand);
+        if ($validBrand) {
+            $query->where('p.brand', $validBrand);
         }
 
         $programs = $query
             ->selectRaw("p.id, p.brand, p.name, p.description, p.sop, p.source,
                 p.starts_on, p.deadline, p.status,
+                to_char(p.closed_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI:SS') AS closed_at,
                 to_char(p.created_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI:SS') AS created_at,
                 t.id AS todo_id")
-            ->orderByDesc('p.starts_on')
-            ->orderByDesc('p.id')
             ->get();
 
         if ($programs->isEmpty()) {
-            return response()->json(['programs' => []]);
+            return response()->json(['programs' => [], 'history_total' => $historyTotal]);
         }
 
         $programIds = $programs->pluck('id')->all();
@@ -74,7 +97,9 @@ class CsTodoProgramController extends Controller
             ->get(['program_id', 'key', 'label', 'sort', 'is_terminal'])
             ->groupBy('program_id');
 
-        // Satu query agregat untuk progres semua program CS ini.
+        $needsTodaySql = self::needsTodayPredicate();
+
+        // Satu query agregat untuk progres semua program aktif CS ini.
         $statsRows = DB::table('todo_customers')
             ->whereIn('todo_id', $todoIds)
             ->selectRaw("todo_id,
@@ -82,13 +107,16 @@ class CsTodoProgramController extends Controller
                 count(*) FILTER (WHERE COALESCE(flow_status, 'belum') <> 'belum') AS contacted,
                 count(*) FILTER (WHERE flow_status = 'replied') AS replied,
                 count(*) FILTER (WHERE flow_status = 'reordered') AS reordered,
-                count(*) FILTER (WHERE flow_status = 'p1_sent' AND next_due_on IS NOT NULL AND next_due_on <= ?) AS due_today", [$today])
+                count(*) FILTER (WHERE flow_status = 'p1_sent' AND next_due_on IS NOT NULL AND next_due_on <= ?) AS due_today,
+                count(*) FILTER (WHERE {$needsTodaySql}) AS needs_today", [$today, $today])
             ->groupBy('todo_id')
             ->get()
             ->keyBy('todo_id');
 
-        $result = $programs->map(function ($p) use ($stepsByProgram, $statusesByProgram, $statsRows) {
+        $result = $programs->map(function ($p) use ($stepsByProgram, $statusesByProgram, $statsRows, $today) {
             $s = $statsRows->get($p->todo_id);
+            $needsToday = (int) ($s->needs_today ?? 0);
+            $notStarted = $p->starts_on !== null && (string) $p->starts_on > $today;
 
             return [
                 'id' => (int) $p->id,
@@ -101,7 +129,10 @@ class CsTodoProgramController extends Controller
                 'starts_on' => $p->starts_on,
                 'deadline' => $p->deadline,
                 'status' => $p->status,
+                'closed_at' => $p->closed_at,
                 'created_at' => $p->created_at,
+                'needs_today' => $needsToday,
+                'not_started' => $notStarted,
                 'steps' => ($stepsByProgram->get($p->id) ?? collect())->map(fn ($st) => [
                     'step_no' => (int) $st->step_no,
                     'label' => $st->label,
@@ -123,7 +154,133 @@ class CsTodoProgramController extends Controller
             ];
         })->values()->all();
 
-        return response()->json(['programs' => $result]);
+        // Urutan: not_started di bawah; sisanya needs_today terbanyak, deadline terdekat (NULL di akhir), id ASC.
+        usort($result, function (array $a, array $b): int {
+            if ($a['not_started'] !== $b['not_started']) {
+                return $a['not_started'] ? 1 : -1;
+            }
+            if ($a['needs_today'] !== $b['needs_today']) {
+                return $b['needs_today'] <=> $a['needs_today'];
+            }
+            $da = $a['deadline'];
+            $db = $b['deadline'];
+            if ($da !== $db) {
+                if ($da === null) {
+                    return 1;
+                }
+                if ($db === null) {
+                    return -1;
+                }
+
+                return strcmp($da, $db);
+            }
+
+            return $a['id'] <=> $b['id'];
+        });
+
+        return response()->json([
+            'programs' => $result,
+            'history_total' => $historyTotal,
+        ]);
+    }
+
+    /** Daftar program riwayat (status selesai) milik CS, berpaging maks 20, read-only. */
+    public function history(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        $brand = $user->role === 'cs' && $user->brand_scope
+            ? $user->brand_scope
+            : $request->query('brand');
+        $validBrand = ($brand && in_array($brand, ['amura', 'reglow'], true)) ? $brand : null;
+
+        $page = max(1, (int) $request->query('page', 1));
+        $perPage = min(self::MAX_HISTORY_PER_PAGE, max(1, (int) $request->query('per_page', self::MAX_HISTORY_PER_PAGE)));
+        $q = trim((string) $request->query('q', ''));
+
+        $base = DB::table('todo_programs as p')
+            ->join('todos as t', function ($join) use ($user) {
+                $join->on('t.program_id', '=', 'p.id')
+                    ->where('t.user_id', '=', $user->id);
+            })
+            ->where('p.status', 'selesai');
+
+        if ($validBrand) {
+            $base->where('p.brand', $validBrand);
+        }
+        if ($q !== '') {
+            $like = '%'.addcslashes($q, '\\%_').'%';
+            $base->where('p.name', 'ILIKE', $like);
+        }
+
+        $total = (int) (clone $base)->count();
+        $lastPage = max(1, (int) ceil($total / $perPage));
+        $offset = ($page - 1) * $perPage;
+
+        $programs = $base
+            ->selectRaw("p.id, p.name, p.brand, p.description, p.sop, p.starts_on, p.deadline, p.status,
+                to_char(p.closed_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI:SS') AS closed_at,
+                t.id AS todo_id")
+            ->orderByRaw('p.closed_at DESC NULLS LAST, p.id DESC')
+            ->limit($perPage)
+            ->offset($offset)
+            ->get();
+
+        if ($programs->isEmpty()) {
+            return response()->json([
+                'programs' => [],
+                'page' => $page,
+                'per_page' => $perPage,
+                'total' => $total,
+                'last_page' => $lastPage,
+            ]);
+        }
+
+        $todoIds = $programs->pluck('todo_id')->map(fn ($v) => (int) $v)->all();
+
+        // Satu query agregat untuk hitungan per todo + satu query agregat read-only untuk reorder_gmv.
+        $statsRows = DB::table('todo_customers')
+            ->whereIn('todo_id', $todoIds)
+            ->selectRaw("todo_id,
+                count(*) AS total,
+                count(*) FILTER (WHERE COALESCE(flow_status, 'belum') <> 'belum') AS contacted,
+                count(*) FILTER (WHERE flow_status IN ('replied', 'reordered')) AS replied,
+                count(*) FILTER (WHERE flow_status = 'reordered') AS reordered")
+            ->groupBy('todo_id')
+            ->get()
+            ->keyBy('todo_id');
+
+        $gmvByTodo = OrderAttribution::revenueByTodoIds($todoIds);
+
+        $rows = $programs->map(function ($p) use ($statsRows, $gmvByTodo) {
+            $s = $statsRows->get($p->todo_id);
+            $tid = (int) $p->todo_id;
+
+            return [
+                'id' => (int) $p->id,
+                'todo_id' => $tid,
+                'name' => $p->name,
+                'brand' => $p->brand,
+                'description' => $p->description,
+                'sop' => $p->sop,
+                'starts_on' => $p->starts_on,
+                'deadline' => $p->deadline,
+                'status' => $p->status,
+                'closed_at' => $p->closed_at,
+                'total' => (int) ($s->total ?? 0),
+                'contacted' => (int) ($s->contacted ?? 0),
+                'replied' => (int) ($s->replied ?? 0),
+                'reordered' => (int) ($s->reordered ?? 0),
+                'reorder_gmv' => (float) ($gmvByTodo[$tid] ?? 0),
+            ];
+        })->values()->all();
+
+        return response()->json([
+            'programs' => $rows,
+            'page' => $page,
+            'per_page' => $perPage,
+            'total' => $total,
+            'last_page' => $lastPage,
+        ]);
     }
 
     /** Antrian berpaging (maks 50 per halaman) + hitungan per tab dalam satu query agregat. */
@@ -131,16 +288,28 @@ class CsTodoProgramController extends Controller
     {
         $todo = $this->ownedProgramTodo($request, $program);
 
-        $tab = (string) $request->query('tab', 'hari');
-        if (! in_array($tab, self::TABS, true)) {
-            $tab = 'hari';
-        }
         $page = max(1, (int) $request->query('page', 1));
         $perPage = min(self::MAX_PER_PAGE, max(1, (int) $request->query('per_page', self::MAX_PER_PAGE)));
         $today = TodoProgramSupport::todayWib();
 
-        $terminalKeys = $this->terminalKeys($program);
+        $statuses = DB::table('todo_program_statuses')
+            ->where('program_id', $program)
+            ->orderBy('sort')
+            ->get(['key', 'label', 'sort', 'is_terminal']);
+        $terminalKeys = $statuses->where('is_terminal', true)->pluck('key')->values()->all()
+            ?: ['reordered', 'no_response', 'dead'];
+
+        if ($todo->status === 'selesai') {
+            return $this->closedProgramQueue($request, $todo, $statuses, $terminalKeys, $page, $perPage);
+        }
+
+        $tab = (string) $request->query('tab', 'hari');
+        if (! in_array($tab, self::ACTIVE_TABS, true)) {
+            $tab = 'hari';
+        }
+
         $termMarks = implode(',', array_fill(0, count($terminalKeys), '?'));
+        $needsTodaySql = self::needsTodayPredicate();
 
         // Hitungan semua tab dalam satu query agregat.
         $aggSql = "SELECT
@@ -151,14 +320,15 @@ class CsTodoProgramController extends Controller
                 count(*) FILTER (WHERE (flow_status = 'p1_sent' AND (next_due_on IS NULL OR next_due_on > ?)) OR flow_status = 'p2_sent') AS waiting,
                 count(*) FILTER (WHERE flow_status IN ({$termMarks})) AS done,
                 count(*) FILTER (WHERE COALESCE(flow_status, 'belum') <> 'belum') AS contacted,
-                count(*) FILTER (WHERE flow_status = 'reordered') AS reordered
+                count(*) FILTER (WHERE flow_status = 'reordered') AS reordered,
+                count(*) FILTER (WHERE {$needsTodaySql}) AS hari
             FROM todo_customers
             WHERE todo_id = ?";
 
-        $agg = DB::selectOne($aggSql, [$today, $today, ...$terminalKeys, $todo->id]);
+        $agg = DB::selectOne($aggSql, [$today, $today, ...$terminalKeys, $today, $todo->id]);
 
         $counts = [
-            'hari' => (int) $agg->due + (int) $agg->replied + (int) $agg->belum,
+            'hari' => (int) $agg->hari,
             'belum' => (int) $agg->belum,
             'due' => (int) $agg->due,
             'replied' => (int) $agg->replied,
@@ -209,15 +379,7 @@ class CsTodoProgramController extends Controller
                 break;
             case 'hari':
             default:
-                $q->where(function ($sub) use ($today) {
-                    $sub->where(function ($s1) use ($today) {
-                        $s1->where('tc.flow_status', 'p1_sent')
-                            ->whereNotNull('tc.next_due_on')
-                            ->where('tc.next_due_on', '<=', $today);
-                    })
-                        ->orWhere('tc.flow_status', 'replied')
-                        ->orWhereRaw("COALESCE(tc.flow_status, 'belum') = 'belum'");
-                });
+                $q->whereRaw(self::needsTodayPredicate('tc'), [$today]);
                 $q->orderByRaw(
                     "CASE
                         WHEN tc.flow_status = 'p1_sent' AND tc.next_due_on IS NOT NULL AND tc.next_due_on <= ? THEN 1
@@ -230,7 +392,7 @@ class CsTodoProgramController extends Controller
         }
 
         $rawRows = $q
-            ->selectRaw("tc.id, tc.todo_id, tc.customer_id, tc.sort_order, tc.context, tc.note,
+            ->selectRaw("tc.id, tc.todo_id, tc.customer_id, tc.sort_order, tc.context,
                 tc.script_code, COALESCE(tc.flow_status, 'belum') AS flow_status,
                 tc.next_step_no, tc.next_due_on, tc.customer_reply, tc.cs_note,
                 to_char(tc.contacted_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI:SS') AS contacted_at,
@@ -272,6 +434,169 @@ class CsTodoProgramController extends Controller
         })->values()->all();
 
         return response()->json([
+            'program_status' => $todo->status,
+            'rows' => $rows,
+            'page' => $page,
+            'per_page' => $perPage,
+            'total' => $total,
+            'last_page' => $lastPage,
+            'counts' => $counts,
+        ]);
+    }
+
+    /** Antrian khusus program riwayat (status selesai): tab riwayat, kolom pesan terakhir & omzet order lagi. */
+    private function closedProgramQueue(Request $request, object $todo, $statuses, array $terminalKeys, int $page, int $perPage): JsonResponse
+    {
+        $tab = (string) $request->query('tab', 'semua');
+        if (in_array($tab, ['hari', 'due', 'waiting'], true)) {
+            abort(422, 'Tab ini tidak tersedia untuk program yang sudah selesai.');
+        }
+
+        $allowedTabs = ['semua', 'replied', 'belum', ...array_map(fn ($k) => "final:{$k}", $terminalKeys)];
+        if (! in_array($tab, $allowedTabs, true)) {
+            $tab = 'semua';
+        }
+
+        // Satu query agregat untuk counts semua tab riwayat.
+        $filterParts = [
+            "count(*) AS semua",
+            "count(*) FILTER (WHERE flow_status = 'replied') AS replied",
+            "count(*) FILTER (WHERE COALESCE(flow_status, 'belum') = 'belum') AS belum",
+            "count(*) FILTER (WHERE COALESCE(flow_status, 'belum') <> 'belum') AS contacted",
+            "count(*) FILTER (WHERE flow_status = 'reordered') AS reordered",
+        ];
+        $bindings = [];
+        foreach ($terminalKeys as $i => $key) {
+            $filterParts[] = "count(*) FILTER (WHERE flow_status = ?) AS term_{$i}";
+            $bindings[] = $key;
+        }
+        $bindings[] = $todo->id;
+
+        $agg = DB::selectOne('SELECT '.implode(', ', $filterParts).' FROM todo_customers WHERE todo_id = ?', $bindings);
+
+        $counts = [
+            'semua' => (int) $agg->semua,
+            'replied' => (int) $agg->replied,
+            'belum' => (int) $agg->belum,
+            'total' => (int) $agg->semua,
+            'contacted' => (int) $agg->contacted,
+            'reordered' => (int) $agg->reordered,
+        ];
+        foreach ($terminalKeys as $i => $key) {
+            $col = "term_{$i}";
+            $counts["final:{$key}"] = (int) $agg->{$col};
+        }
+
+        $total = $counts[$tab] ?? 0;
+        $lastPage = max(1, (int) ceil($total / $perPage));
+        $offset = ($page - 1) * $perPage;
+
+        $q = DB::table('todo_customers as tc')
+            ->join('customers as c', 'c.id', '=', 'tc.customer_id')
+            ->where('tc.todo_id', $todo->id);
+
+        if ($tab === 'replied') {
+            $q->where('tc.flow_status', 'replied');
+        } elseif ($tab === 'belum') {
+            $q->whereRaw("COALESCE(tc.flow_status, 'belum') = 'belum'");
+        } elseif (str_starts_with($tab, 'final:')) {
+            $q->where('tc.flow_status', substr($tab, 6));
+        }
+
+        $rawRows = $q
+            ->selectRaw("tc.id, tc.todo_id, tc.customer_id, tc.sort_order, tc.context,
+                tc.script_code, COALESCE(tc.flow_status, 'belum') AS flow_status,
+                tc.next_step_no, tc.next_due_on, tc.customer_reply, tc.cs_note,
+                to_char(tc.contacted_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI:SS') AS contacted_at,
+                c.customer_name, c.customer_phone, c.rfm_segment")
+            ->orderByRaw('tc.sort_order ASC NULLS LAST, tc.id ASC')
+            ->limit($perPage)
+            ->offset($offset)
+            ->get();
+
+        $tcIds = $rawRows->pluck('id')->map(fn ($v) => (int) $v)->all();
+
+        // Batch query pesan terakhir (sent event) & omzet order lagi untuk maks 50 baris di halaman ini.
+        $lastSentByTc = [];
+        if ($tcIds !== []) {
+            $marks = implode(',', array_fill(0, count($tcIds), '?'));
+            $sentRows = DB::select(
+                "SELECT DISTINCT ON (e.todo_customer_id)
+                        e.todo_customer_id, e.step_no,
+                        COALESCE(s.label, CASE WHEN e.step_no IS NOT NULL THEN 'Pesan ' || e.step_no ELSE 'Pesan' END) AS step_label,
+                        to_char(e.created_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI') AS sent_at
+                 FROM todo_customer_events e
+                 LEFT JOIN todo_program_steps s ON s.program_id = ? AND s.step_no = e.step_no
+                 WHERE e.todo_customer_id IN ({$marks}) AND e.kind = 'sent'
+                 ORDER BY e.todo_customer_id, e.created_at DESC, e.id DESC",
+                [$todo->program_id, ...$tcIds]
+            );
+            foreach ($sentRows as $sr) {
+                $lastSentByTc[(int) $sr->todo_customer_id] = [
+                    'label' => $sr->step_label,
+                    'sent_at' => $sr->sent_at,
+                ];
+            }
+        }
+
+        $gmvByTc = OrderAttribution::revenueByTodoCustomerIds($tcIds);
+        $programGmv = OrderAttribution::revenueByTodoIds([(int) $todo->id]);
+
+        $rows = $rawRows->map(function ($r) use ($lastSentByTc, $gmvByTc) {
+            $id = (int) $r->id;
+            $ctx = is_string($r->context) ? (json_decode($r->context, true) ?: []) : (array) ($r->context ?? []);
+            $sent = $lastSentByTc[$id] ?? null;
+
+            return [
+                'id' => $id,
+                'todo_id' => (int) $r->todo_id,
+                'customer_id' => (int) $r->customer_id,
+                'sort_order' => $r->sort_order !== null ? (int) $r->sort_order : null,
+                'customer_name' => $r->customer_name,
+                'customer_phone' => $r->customer_phone,
+                'rfm_segment' => $r->rfm_segment,
+                'context' => $ctx,
+                'script_code' => $r->script_code,
+                'flow_status' => $r->flow_status,
+                'next_step_no' => null,
+                'next_due_on' => null,
+                'customer_reply' => $r->customer_reply,
+                'cs_note' => $r->cs_note,
+                'contacted_at' => $r->contacted_at,
+                'is_due' => false,
+                'is_overdue' => false,
+                'last_step_label' => $sent['label'] ?? null,
+                'last_sent_at' => $sent['sent_at'] ?? null,
+                'reorder_gmv' => $gmvByTc[$id] ?? null,
+            ];
+        })->values()->all();
+
+        $programMeta = DB::table('todo_programs')
+            ->where('id', $todo->program_id)
+            ->selectRaw("id, brand, name, description, sop, starts_on, deadline, status,
+                to_char(closed_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI:SS') AS closed_at")
+            ->first();
+
+        return response()->json([
+            'program_status' => 'selesai',
+            'program' => $programMeta ? [
+                'id' => (int) $programMeta->id,
+                'brand' => $programMeta->brand,
+                'name' => $programMeta->name,
+                'description' => $programMeta->description,
+                'sop' => $programMeta->sop,
+                'starts_on' => $programMeta->starts_on,
+                'deadline' => $programMeta->deadline,
+                'status' => $programMeta->status,
+                'closed_at' => $programMeta->closed_at,
+                'statuses' => $statuses->map(fn ($st) => [
+                    'key' => $st->key,
+                    'label' => $st->label,
+                    'sort' => (int) $st->sort,
+                    'is_terminal' => (bool) $st->is_terminal,
+                ])->values()->all(),
+                'reorder_gmv' => (float) ($programGmv[(int) $todo->id] ?? 0),
+            ] : null,
             'rows' => $rows,
             'page' => $page,
             'per_page' => $perPage,
@@ -345,7 +670,6 @@ class CsTodoProgramController extends Controller
             if ($script) {
                 $body = TodoProgramSupport::renderScript($script->body, $row->customer_name, $csName);
             } elseif ((int) $st->step_no === 1 && ! empty($row->note)) {
-                // Fallback untuk To Do dari MCP assign_cs_todos yang menaruh arahan/naskah di kolom note
                 $body = (string) $row->note;
             } else {
                 $body = '';
@@ -362,7 +686,10 @@ class CsTodoProgramController extends Controller
             ];
         })->values()->all();
 
-        $isDue = $row->flow_status === 'p1_sent' && $row->next_due_on !== null && $row->next_due_on <= $today;
+        $isDue = $todo->status === 'aktif'
+            && $row->flow_status === 'p1_sent'
+            && $row->next_due_on !== null
+            && $row->next_due_on <= $today;
 
         return response()->json([
             'customer' => [

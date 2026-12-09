@@ -1,21 +1,26 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useNarrow } from '../../lib/useNarrow'
+import { getCurrentUser, subscribeCurrentUser } from '../../lib/db'
+import { ApiError } from '../../web/api'
 import {
   buildWaLink,
   escalateCustomer,
   getProgramCustomerDetail,
   getProgramQueue,
+  listCsHistoryPrograms,
   listCsPrograms,
   markStepSent,
   saveCustomerOutcome,
+  type ClosedProgramMeta,
+  type CsHistoryProgramItem,
   type CsProgramSummary,
   type CustomerDetailResponse,
-  type QueueCounts,
+  type CustomerEventItem,
   type QueueRow,
-  type QueueTab,
 } from '../lib/programTodo'
 
-const TAB_DEFS: { key: QueueTab; label: string; shortLabel: string }[] = [
+const ACTIVE_TAB_DEFS: { key: string; label: string; shortLabel: string }[] = [
   { key: 'hari', label: 'Hari ini', shortLabel: 'Hari ini' },
   { key: 'belum', label: 'Belum dichat', shortLabel: 'Belum' },
   { key: 'due', label: 'Pesan 2 jatuh tempo', shortLabel: 'Pesan 2' },
@@ -31,9 +36,53 @@ const OUTCOME_BUTTONS = [
   { key: 'dead', label: 'Dead / tidak cocok' },
 ]
 
+interface SavedPosition {
+  tab: string
+  page: number
+  selectedId: number | null
+}
+
+function posKey(userId: number | string, programId: number): string {
+  return `ftweb.todo.pos.${userId}.${programId}`
+}
+
+function readSavedPosition(userId: number | string, programId: number): SavedPosition | null {
+  try {
+    const raw = sessionStorage.getItem(posKey(userId, programId))
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<SavedPosition>
+    if (typeof parsed.tab !== 'string' || typeof parsed.page !== 'number') return null
+    return {
+      tab: parsed.tab,
+      page: Math.max(1, parsed.page),
+      selectedId: typeof parsed.selectedId === 'number' ? parsed.selectedId : null,
+    }
+  } catch {
+    return null
+  }
+}
+
+function writeSavedPosition(userId: number | string, programId: number, pos: SavedPosition): void {
+  try {
+    sessionStorage.setItem(posKey(userId, programId), JSON.stringify(pos))
+  } catch {
+    // Abaikan jika sessionStorage penuh/tidak tersedia
+  }
+}
+
 function formatRp(v: number | null | undefined): string {
   if (v === null || v === undefined || Number.isNaN(Number(v))) return '-'
   return 'Rp' + Math.round(Number(v)).toLocaleString('id-ID')
+}
+
+function formatShortDate(raw?: string | null): string {
+  if (!raw) return '-'
+  const d = raw.slice(0, 10)
+  const parts = d.split('-')
+  if (parts.length !== 3) return raw
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
+  const m = Number(parts[1])
+  return `${Number(parts[2])} ${months[m - 1] ?? parts[1]} ${parts[0]}`
 }
 
 function shortCity(kota?: string): string {
@@ -49,8 +98,8 @@ function maskPhone(phone?: string | null): string {
   return '+' + digits.slice(0, 5) + '•••' + digits.slice(-4)
 }
 
-function statusChipMeta(row: QueueRow): { label: string; next: string; bg: string; fg: string } {
-  if (row.is_due) {
+function statusChipMeta(row: QueueRow, closed: boolean): { label: string; next: string; bg: string; fg: string } {
+  if (!closed && row.is_due) {
     return {
       label: row.is_overdue ? 'Pesan 2 terlambat' : 'Pesan 2 jatuh tempo',
       next: row.is_overdue ? 'Kirim Pesan 2 (lewat H+3)' : 'Kirim Pesan 2 hari ini',
@@ -60,7 +109,7 @@ function statusChipMeta(row: QueueRow): { label: string; next: string; bg: strin
   }
   switch (row.flow_status) {
     case 'belum':
-      return { label: 'Belum dichat', next: 'Kirim Pesan 1', bg: '#EEF2FF', fg: '#4338CA' }
+      return { label: closed ? 'Tidak sempat dichat' : 'Belum dichat', next: closed ? 'Tidak sempat dichat' : 'Kirim Pesan 1', bg: closed ? '#F1F5F9' : '#EEF2FF', fg: closed ? '#475569' : '#4338CA' }
     case 'p1_sent':
       return {
         label: 'Pesan 1 terkirim',
@@ -69,7 +118,7 @@ function statusChipMeta(row: QueueRow): { label: string; next: string; bg: strin
         fg: '#475569',
       }
     case 'replied':
-      return { label: 'Dibalas - konsultasi', next: 'Lanjut konsultasi', bg: '#ECFDF5', fg: '#047857' }
+      return { label: 'Dibalas', next: 'Lanjut konsultasi', bg: '#ECFDF5', fg: '#047857' }
     case 'p2_sent':
       return { label: 'Pesan 2 terkirim', next: 'Menunggu balasan P2', bg: '#F1F5F9', fg: '#475569' }
     case 'reordered':
@@ -83,21 +132,59 @@ function statusChipMeta(row: QueueRow): { label: string; next: string; bg: strin
   }
 }
 
+function formatEventLine(ev: CustomerEventItem): string {
+  const ts = ev.created_at ? ev.created_at.slice(0, 16) : ''
+  if (ev.kind === 'sent') {
+    return `${ts} · Pesan ${ev.step_no ?? 1} terkirim`
+  }
+  if (ev.kind === 'escalate') {
+    return `${ts} · Eskalasi ke Lead${ev.body ? `: ${ev.body}` : ''}`
+  }
+  if (ev.kind === 'reassign') {
+    return `${ts} · ${ev.body || 'Dipindahkan oleh Lead'}`
+  }
+  const statusMap: Record<string, string> = {
+    replied: 'Dibalas',
+    reordered: 'Order lagi',
+    no_response: 'Tidak respon',
+    dead: 'Dead / tidak cocok',
+  }
+  const label = ev.flow_status ? (statusMap[ev.flow_status] ?? ev.flow_status) : 'Catatan'
+  return `${ts} · ${label}${ev.body ? ` · ${ev.body}` : ''}`
+}
+
 export default function ProgramTodo() {
   const narrow = useNarrow()
+  const currentUser = useSyncExternalStore(subscribeCurrentUser, getCurrentUser)
+  const userId = currentUser?.id ?? 'anon'
+  const [searchParams, setSearchParams] = useSearchParams()
+  const urlProgramId = searchParams.get('program') ? Number(searchParams.get('program')) : null
+
   const [programs, setPrograms] = useState<CsProgramSummary[]>([])
-  const [programId, setProgramId] = useState<number | null>(null)
+  const [historyTotal, setHistoryTotal] = useState(0)
+  const [historyItems, setHistoryItems] = useState<CsHistoryProgramItem[]>([])
+  const [historyPage, setHistoryPage] = useState(1)
+  const [historyHasMore, setHistoryHasMore] = useState(false)
+  const [loadingHistory, setLoadingHistory] = useState(false)
+
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const [pickerSearch, setPickerSearch] = useState('')
+  const [pickerIndex, setPickerIndex] = useState(0)
+  const switcherBtnRef = useRef<HTMLButtonElement | null>(null)
+  const popoverRef = useRef<HTMLDivElement | null>(null)
+
+  const [programId, setProgramId] = useState<number | null>(urlProgramId)
+  const [closedMeta, setClosedMeta] = useState<ClosedProgramMeta | null>(null)
   const [loadingPrograms, setLoadingPrograms] = useState(true)
   const [showSop, setShowSop] = useState(false)
+  const [notFoundMsg, setNotFoundMsg] = useState<string | null>(null)
 
-  const [tab, setTab] = useState<QueueTab>('hari')
+  const [tab, setTab] = useState<string>('hari')
   const [page, setPage] = useState(1)
   const [rows, setRows] = useState<QueueRow[]>([])
   const [total, setTotal] = useState(0)
   const [lastPage, setLastPage] = useState(1)
-  const [counts, setCounts] = useState<QueueCounts>({
-    hari: 0, belum: 0, due: 0, replied: 0, waiting: 0, done: 0, total: 0, contacted: 0, reordered: 0,
-  })
+  const [counts, setCounts] = useState<Record<string, number>>({})
   const [loadingQueue, setLoadingQueue] = useState(false)
 
   const [selectedId, setSelectedId] = useState<number | null>(null)
@@ -118,16 +205,32 @@ export default function ProgramTodo() {
     () => programs.find(p => p.id === programId) ?? null,
     [programs, programId],
   )
+  const activeProgramIndex = useMemo(
+    () => programs.findIndex(p => p.id === programId),
+    [programs, programId],
+  )
+  const historyMatch = useMemo(
+    () => historyItems.find(h => h.id === programId) ?? null,
+    [historyItems, programId],
+  )
+  const isClosedProgram = closedMeta !== null || (activeProgram === null && historyMatch !== null)
 
+  // Muat daftar program aktif + 5 riwayat pertama
   const loadPrograms = useCallback(async () => {
     setLoadingPrograms(true)
     try {
       const res = await listCsPrograms()
       setPrograms(res.programs)
-      setProgramId(prev => {
-        if (prev && res.programs.some(p => p.id === prev)) return prev
-        return res.programs[0]?.id ?? null
-      })
+      setHistoryTotal(res.history_total)
+      if (res.history_total > 0) {
+        const hist = await listCsHistoryPrograms({ page: 1, per_page: 5 })
+        setHistoryItems(hist.programs)
+        setHistoryPage(1)
+        setHistoryHasMore(hist.total > hist.programs.length)
+      } else {
+        setHistoryItems([])
+        setHistoryHasMore(false)
+      }
     } catch (err) {
       setFeedback({ kind: 'err', text: err instanceof Error ? err.message : String(err) })
     } finally {
@@ -139,11 +242,107 @@ export default function ProgramTodo() {
     void loadPrograms()
   }, [loadPrograms])
 
-  const loadQueue = useCallback(async (pid: number, qTab: QueueTab, qPage: number, preferredSelectId?: number | null) => {
+  // Sinkronkan URL ?program=ID dengan state programId & pulihkan posisi dari sessionStorage
+  useEffect(() => {
+    if (loadingPrograms) return
+    const fallbackId = programs[0]?.id ?? historyItems[0]?.id ?? null
+    const targetId = urlProgramId ?? fallbackId
+    if (!targetId) {
+      setProgramId(null)
+      return
+    }
+
+    if (urlProgramId === null && fallbackId !== null) {
+      setSearchParams({ program: String(fallbackId) }, { replace: true })
+    }
+
+    const isKnownActive = programs.some(p => p.id === targetId)
+    const saved = readSavedPosition(userId, targetId)
+    const defaultTab = isKnownActive ? 'hari' : 'semua'
+    const nextTab = saved?.tab ?? defaultTab
+    const safeTab = !isKnownActive && ['hari', 'due', 'waiting'].includes(nextTab) ? 'semua' : nextTab
+
+    setProgramId(targetId)
+    setTab(safeTab)
+    setPage(saved?.page ?? 1)
+    setSelectedId(saved?.selectedId ?? null)
+    setShowSop(false)
+    setFeedback(null)
+    if (isKnownActive) {
+      setClosedMeta(null)
+    }
+  }, [loadingPrograms, urlProgramId, programs, historyItems, userId, setSearchParams])
+
+  // Simpan posisi per program ke sessionStorage
+  useEffect(() => {
+    if (!programId) return
+    writeSavedPosition(userId, programId, { tab, page, selectedId })
+  }, [userId, programId, tab, page, selectedId])
+
+  // Muat riwayat lebih lama / pencarian riwayat
+  const loadMoreHistory = async () => {
+    setLoadingHistory(true)
+    try {
+      const nextPage = historyItems.length <= 5 ? 1 : historyPage + 1
+      const res = await listCsHistoryPrograms({ page: nextPage, per_page: 20, q: pickerSearch.trim() || undefined })
+      setHistoryItems(prev => {
+        const seen = new Set(prev.map(i => i.id))
+        const merged = nextPage === 1 && prev.length <= 5 ? res.programs : [...prev, ...res.programs.filter(i => !seen.has(i.id))]
+        setHistoryHasMore(merged.length < res.total)
+        return merged
+      })
+      setHistoryPage(nextPage)
+    } finally {
+      setLoadingHistory(false)
+    }
+  }
+
+  // Pencarian riwayat di popover saat user mengetik
+  useEffect(() => {
+    if (!pickerOpen || historyTotal === 0) return
+    const q = pickerSearch.trim()
+    const timer = setTimeout(async () => {
+      try {
+        const res = await listCsHistoryPrograms({ page: 1, per_page: q ? 20 : 5, q: q || undefined })
+        setHistoryItems(res.programs)
+        setHistoryPage(1)
+        setHistoryHasMore(res.programs.length < res.total)
+      } catch {
+        // abaikan error pencarian sementara
+      }
+    }, 250)
+    return () => clearTimeout(timer)
+  }, [pickerSearch, pickerOpen, historyTotal])
+
+  const loadQueue = useCallback(async (pid: number, qTab: string, qPage: number, preferredSelectId?: number | null) => {
     setLoadingQueue(true)
     try {
-      const res = await getProgramQueue(pid, { tab: qTab, page: qPage, per_page: 50 })
-      // Jika halaman sekarang kosong karena baris terakhir pindah tab, mundur 1 halaman tanpa lompat ke halaman 1.
+      let res: Awaited<ReturnType<typeof getProgramQueue>>
+      try {
+        res = await getProgramQueue(pid, { tab: qTab, page: qPage, per_page: 50 })
+      } catch (err) {
+        // Jika URL memuat program selesai tapi tab default masih 'hari', ulangi dengan tab 'semua'
+        if (err instanceof ApiError && err.status === 422 && qTab !== 'semua') {
+          setTab('semua')
+          res = await getProgramQueue(pid, { tab: 'semua', page: 1, per_page: 50 })
+        } else if (err instanceof ApiError && err.status === 404) {
+          const fallback = programs[0]?.id ?? null
+          setNotFoundMsg('Program tidak ditemukan')
+          if (fallback && fallback !== pid) {
+            setSearchParams({ program: String(fallback) }, { replace: true })
+          }
+          return
+        } else {
+          throw err
+        }
+      }
+
+      if (res.program_status === 'selesai' && res.program) {
+        setClosedMeta(res.program)
+      } else if (res.program_status === 'aktif') {
+        setClosedMeta(null)
+      }
+
       if (res.rows.length === 0 && qPage > 1 && res.total > 0) {
         const targetPage = Math.min(qPage - 1, res.last_page)
         setPage(targetPage)
@@ -155,6 +354,7 @@ export default function ProgramTodo() {
         setSelectedId(retry.rows[0]?.id ?? null)
         return
       }
+
       setRows(res.rows)
       setTotal(res.total)
       setLastPage(res.last_page)
@@ -169,12 +369,13 @@ export default function ProgramTodo() {
     } finally {
       setLoadingQueue(false)
     }
-  }, [])
+  }, [programs, setSearchParams])
 
   useEffect(() => {
     if (!programId) return
-    void loadQueue(programId, tab, page)
-  }, [programId, tab, page, loadQueue])
+    void loadQueue(programId, tab, page, selectedId)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [programId, tab, page])
 
   const loadDetail = useCallback(async (pid: number, tcId: number) => {
     setLoadingDetail(true)
@@ -204,7 +405,71 @@ export default function ProgramTodo() {
     void loadDetail(programId, selectedId)
   }, [programId, selectedId, loadDetail])
 
-  function handleTabChange(nextTab: QueueTab) {
+  // Tutup popover jika klik di luar atau tekan Esc
+  useEffect(() => {
+    if (!pickerOpen) return
+    function onDocClick(e: MouseEvent) {
+      if (
+        popoverRef.current && !popoverRef.current.contains(e.target as Node)
+        && switcherBtnRef.current && !switcherBtnRef.current.contains(e.target as Node)
+      ) {
+        setPickerOpen(false)
+      }
+    }
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        setPickerOpen(false)
+        switcherBtnRef.current?.focus()
+      }
+    }
+    document.addEventListener('mousedown', onDocClick)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', onDocClick)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [pickerOpen])
+
+  const filteredActiveForPicker = useMemo(() => {
+    const q = pickerSearch.trim().toLowerCase()
+    if (!q) return programs
+    return programs.filter(p => p.name.toLowerCase().includes(q))
+  }, [programs, pickerSearch])
+
+  const pickerFlatList = useMemo(() => {
+    return [
+      ...filteredActiveForPicker.map(p => ({ id: p.id, isHistory: false })),
+      ...historyItems.map(h => ({ id: h.id, isHistory: true })),
+    ]
+  }, [filteredActiveForPicker, historyItems])
+
+  function selectProgram(nextId: number) {
+    setNotFoundMsg(null)
+    setPickerOpen(false)
+    setPickerSearch('')
+    if (nextId !== programId) {
+      setSearchParams({ program: String(nextId) })
+    }
+    switcherBtnRef.current?.focus()
+  }
+
+  function handlePickerKeyDown(e: React.KeyboardEvent) {
+    if (pickerFlatList.length === 0) return
+    if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      setPickerIndex(i => (i + 1) % pickerFlatList.length)
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault()
+      setPickerIndex(i => (i - 1 + pickerFlatList.length) % pickerFlatList.length)
+    } else if (e.key === 'Enter') {
+      e.preventDefault()
+      const item = pickerFlatList[pickerIndex]
+      if (item) selectProgram(item.id)
+    }
+  }
+
+  function handleTabChange(nextTab: string) {
     setTab(nextTab)
     setPage(1)
     setFeedback(null)
@@ -225,7 +490,7 @@ export default function ProgramTodo() {
   }
 
   async function handleMarkSent(stepNo: number) {
-    if (!programId || !selectedId) return
+    if (!programId || !selectedId || isClosedProgram) return
     setBusyAction(true)
     setFeedback(null)
     try {
@@ -241,7 +506,7 @@ export default function ProgramTodo() {
   }
 
   async function handleSaveOutcome() {
-    if (!programId || !selectedId) return
+    if (!programId || !selectedId || isClosedProgram) return
     setBusyAction(true)
     setFeedback(null)
     try {
@@ -263,7 +528,7 @@ export default function ProgramTodo() {
   }
 
   async function handleEscalate() {
-    if (!programId || !selectedId) return
+    if (!programId || !selectedId || isClosedProgram) return
     const text = (escalateNote || noteText).trim()
     if (text.length < 2) {
       setFeedback({ kind: 'err', text: 'Tulis catatan singkat untuk eskalasi ke Lead.' })
@@ -284,93 +549,278 @@ export default function ProgramTodo() {
     }
   }
 
+  // Tab definitions: aktif vs riwayat
+  const tabDefs = useMemo(() => {
+    if (!isClosedProgram) return ACTIVE_TAB_DEFS
+    const terminalStatuses = (closedMeta?.statuses ?? []).filter(s => s.is_terminal)
+    const finals = terminalStatuses.length > 0
+      ? terminalStatuses
+      : [
+          { key: 'reordered', label: 'Order lagi' },
+          { key: 'no_response', label: 'Tidak respon' },
+          { key: 'dead', label: 'Dead' },
+        ]
+    return [
+      { key: 'semua', label: 'Semua', shortLabel: 'Semua' },
+      { key: 'replied', label: 'Dibalas', shortLabel: 'Dibalas' },
+      ...finals.map(s => ({ key: `final:${s.key}`, label: s.label, shortLabel: s.label })),
+      { key: 'belum', label: 'Tidak sempat dichat', shortLabel: 'Belum' },
+    ]
+  }, [isClosedProgram, closedMeta])
+
+  const displayProgramName = activeProgram?.name ?? closedMeta?.name ?? historyMatch?.name ?? 'Program To Do'
+  const displayDescription = activeProgram?.description ?? closedMeta?.description ?? historyMatch?.description ?? null
+  const displaySop = activeProgram?.sop ?? closedMeta?.sop ?? historyMatch?.sop ?? null
+  const displayStartsOn = activeProgram?.starts_on ?? closedMeta?.starts_on ?? historyMatch?.starts_on ?? ''
+  const displayDeadline = activeProgram?.deadline ?? closedMeta?.deadline ?? historyMatch?.deadline ?? null
+  const displayClosedAt = closedMeta?.closed_at ?? historyMatch?.closed_at ?? null
+  const displayReorderGmv = closedMeta?.reorder_gmv ?? historyMatch?.reorder_gmv ?? 0
+
   const sopLines = useMemo(() => {
-    if (!activeProgram?.sop) return []
-    return activeProgram.sop.split('\n').map(s => s.trim()).filter(Boolean)
-  }, [activeProgram])
+    if (!displaySop) return []
+    return displaySop.split('\n').map(s => s.trim()).filter(Boolean)
+  }, [displaySop])
+
+  const showPickerSearch = programs.length + historyTotal > 6
+  const switcherLabel = isClosedProgram
+    ? 'Riwayat · Ganti program'
+    : `Program aktif ${Math.max(1, activeProgramIndex + 1)} dari ${Math.max(1, programs.length)} · Ganti program`
 
   const selectedIndex = rows.findIndex(r => r.id === selectedId)
   const nextRow = selectedIndex >= 0 ? rows[selectedIndex + 1] : null
   const rangeStart = total === 0 ? 0 : (page - 1) * 50 + 1
   const rangeEnd = Math.min(page * 50, total)
-  const progressPct = counts.total > 0 ? Math.min(100, Math.round((counts.contacted / counts.total) * 100)) : 0
+  const totalCust = counts.total ?? 0
+  const contactedCust = counts.contacted ?? 0
+  const repliedCust = counts.replied ?? 0
+  const reorderedCust = counts.reordered ?? 0
+  const dueCust = counts.due ?? 0
+  const progressPct = totalCust > 0 ? Math.min(100, Math.round((contactedCust / totalCust) * 100)) : 0
+
+  const chronologicalEvents = useMemo(
+    () => [...(detail?.events ?? [])].reverse(),
+    [detail?.events],
+  )
 
   if (loadingPrograms) {
     return <div style={{ padding: 24, color: '#64748B', fontSize: 14 }}>Memuat program To Do...</div>
   }
 
-  if (!activeProgram) {
+  if (!programId) {
     return (
       <section style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 12, padding: 28, textAlign: 'center', color: '#475569' }}>
-        <h2 style={{ margin: '0 0 6px', fontSize: 17, color: '#0F172A' }}>Belum ada Program To Do aktif</h2>
+        <h2 style={{ margin: '0 0 6px', fontSize: 17, color: '#0F172A' }}>Belum ada Program To Do</h2>
         <p style={{ margin: 0, fontSize: 13 }}>Program yang dibuat Lead untuk akun Anda akan muncul di sini.</p>
       </section>
     )
   }
 
+  // Isi daftar program untuk popover desktop & lembar bawah HP
+  const renderPickerContent = (isMobileSheet: boolean) => (
+    <div onKeyDown={handlePickerKeyDown}>
+      {showPickerSearch && (
+        <div style={{ padding: isMobileSheet ? '8px 16px' : '12px 14px', borderBottom: '1px solid #E2E8F0' }}>
+          <input
+            aria-label="Cari program"
+            value={pickerSearch}
+            onChange={e => { setPickerSearch(e.target.value); setPickerIndex(0) }}
+            placeholder="Cari nama program..."
+            style={{ width: '100%', height: isMobileSheet ? 40 : 36, padding: '0 10px', border: '1px solid #CBD5E1', borderRadius: 8, fontSize: 14, fontFamily: 'inherit', boxSizing: 'border-box' }}
+          />
+        </div>
+      )}
+
+      <div style={{ padding: isMobileSheet ? '8px 16px 4px' : '10px 14px 4px', fontSize: 12, fontWeight: 700, color: '#475569' }}>
+        Aktif ({filteredActiveForPicker.length})
+      </div>
+      <div style={{ padding: isMobileSheet ? 0 : '0 6px 6px' }}>
+        {filteredActiveForPicker.length === 0 ? (
+          <div style={{ padding: '10px 16px', fontSize: 12, color: '#64748B' }}>Tidak ada program aktif.</div>
+        ) : filteredActiveForPicker.map((p, idx) => {
+          const isCurrent = p.id === programId
+          const isHighlighted = !isMobileSheet && pickerIndex === idx
+          return (
+            <button
+              key={p.id}
+              type="button"
+              onClick={() => selectProgram(p.id)}
+              style={{
+                width: '100%', textAlign: 'left', border: 0, cursor: 'pointer', fontFamily: 'inherit',
+                padding: isMobileSheet ? '12px 16px' : '10px',
+                minHeight: isMobileSheet ? 56 : undefined,
+                borderRadius: isMobileSheet ? 0 : 8,
+                borderBottom: isMobileSheet ? '1px solid #F1F5F9' : undefined,
+                background: isCurrent ? '#EEF2FF' : isHighlighted ? '#F8FAFC' : 'transparent',
+                display: 'flex', gap: 10, alignItems: 'center', justifyContent: 'space-between',
+              }}
+            >
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontWeight: 600, color: '#0F172A', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{p.name}</div>
+                <div style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
+                  {p.not_started
+                    ? `Dichat ${p.progress.contacted}/${p.progress.total} · mulai ${formatShortDate(p.starts_on)}`
+                    : `Dichat ${p.progress.contacted}/${p.progress.total}${p.deadline ? ` · deadline ${formatShortDate(p.deadline)}` : ''}`}
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: 6, flexShrink: 0, alignItems: 'center' }}>
+                {p.not_started ? (
+                  <span style={{ padding: '3px 8px', borderRadius: 6, fontSize: 12, fontWeight: 600, background: '#F1F5F9', color: '#475569', whiteSpace: 'nowrap' }}>Belum mulai</span>
+                ) : (
+                  <span style={{ padding: '3px 8px', borderRadius: 6, fontSize: 12, fontWeight: 600, background: '#FFFBEB', color: '#B45309', whiteSpace: 'nowrap' }}>{p.needs_today} perlu hari ini</span>
+                )}
+                {isCurrent && !isMobileSheet && (
+                  <span style={{ padding: '3px 8px', borderRadius: 6, fontSize: 12, fontWeight: 600, background: '#E0E7FF', color: '#3730A3', whiteSpace: 'nowrap' }}>Sedang dibuka</span>
+                )}
+              </div>
+            </button>
+          )
+        })}
+      </div>
+
+      {historyTotal > 0 && (
+        <>
+          <div style={{ padding: isMobileSheet ? '12px 16px 4px' : '10px 14px 4px', fontSize: 12, fontWeight: 700, color: '#475569', borderTop: '1px solid #E2E8F0' }}>
+            Riwayat, sudah ditutup Lead ({historyTotal})
+          </div>
+          <div style={{ padding: isMobileSheet ? 0 : '0 6px 8px' }}>
+            {historyItems.map((h, hIdx) => {
+              const flatIdx = filteredActiveForPicker.length + hIdx
+              const isCurrent = h.id === programId
+              const isHighlighted = !isMobileSheet && pickerIndex === flatIdx
+              return (
+                <button
+                  key={h.id}
+                  type="button"
+                  onClick={() => selectProgram(h.id)}
+                  style={{
+                    width: '100%', textAlign: 'left', border: 0, cursor: 'pointer', fontFamily: 'inherit',
+                    padding: isMobileSheet ? '12px 16px' : '10px',
+                    minHeight: isMobileSheet ? 56 : undefined,
+                    borderRadius: isMobileSheet ? 0 : 8,
+                    borderBottom: isMobileSheet ? '1px solid #F1F5F9' : undefined,
+                    background: isCurrent ? '#EEF2FF' : isHighlighted ? '#F8FAFC' : 'transparent',
+                    display: 'flex', gap: 10, alignItems: 'center', justifyContent: 'space-between',
+                  }}
+                >
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 600, color: '#334155', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{h.name}</div>
+                    <div style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
+                      Ditutup {formatShortDate(h.closed_at)} · dichat {h.contacted}/{h.total} · dibalas {h.replied} · order lagi {h.reordered}
+                    </div>
+                  </div>
+                  <span style={{ padding: '3px 8px', borderRadius: 6, fontSize: 12, fontWeight: 600, background: '#F1F5F9', color: '#475569', flexShrink: 0 }}>Selesai</span>
+                </button>
+              )
+            })}
+            {historyHasMore && (
+              <button
+                type="button"
+                disabled={loadingHistory}
+                onClick={loadMoreHistory}
+                style={{
+                  margin: isMobileSheet ? '8px 16px' : '4px 4px 0', height: isMobileSheet ? 44 : 36,
+                  padding: '0 10px', border: 0, background: 'transparent', color: '#4F46E5',
+                  fontWeight: 600, fontSize: 13, cursor: 'pointer', fontFamily: 'inherit',
+                }}
+              >
+                {loadingHistory ? 'Memuat...' : 'Tampilkan riwayat lebih lama'}
+              </button>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  )
+
   // =========================================================================
-  // TAMPILAN HP (< 768 px) — mengikuti MobileCS.dc.html
+  // TAMPILAN HP (< 768 px) — Frame C + MobileCS
   // =========================================================================
   if (narrow) {
     const activeCustomer = detail?.customer ?? rows[0] ?? null
     const step1 = detail?.steps.find(s => s.step_no === 1) ?? null
     const step2 = detail?.steps.find(s => s.step_no === 2) ?? null
-    const showStep2Primary = Boolean(activeCustomer && (activeCustomer.is_due || (step1?.sent_at && !step2?.sent_at && activeCustomer.flow_status === 'p1_sent')))
+    const showStep2Primary = Boolean(!isClosedProgram && activeCustomer && (activeCustomer.is_due || (step1?.sent_at && !step2?.sent_at && activeCustomer.flow_status === 'p1_sent')))
     const primaryStep = showStep2Primary && step2 ? step2 : step1
-    const chip = activeCustomer ? statusChipMeta(activeCustomer) : null
+    const chip = activeCustomer ? statusChipMeta(activeCustomer, isClosedProgram) : null
     const remainingRows = rows.filter(r => r.id !== selectedId)
 
     return (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12, color: '#0F172A', fontSize: 14, maxWidth: '100%', overflowX: 'hidden' }}>
-        {programs.length > 1 && (
-          <div style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 2 }}>
-            {programs.map(p => (
-              <button
-                key={p.id}
-                type="button"
-                onClick={() => { setProgramId(p.id); setPage(1) }}
-                style={{
-                  flexShrink: 0, height: 34, padding: '0 12px', borderRadius: 8, fontSize: 12, fontWeight: 600,
-                  border: p.id === programId ? '1px solid #4F46E5' : '1px solid #CBD5E1',
-                  background: p.id === programId ? '#EEF2FF' : '#FFFFFF',
-                  color: p.id === programId ? '#4338CA' : '#475569', fontFamily: 'inherit',
-                }}
-              >
-                {p.name}
-              </button>
-            ))}
+        {notFoundMsg && (
+          <div role="status" style={{ padding: '10px 12px', borderRadius: 8, background: '#FFFBEB', border: '1px solid #FDE68A', color: '#92400E', fontSize: 13 }}>
+            {notFoundMsg}
           </div>
         )}
 
-        <section style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 12, padding: '14px 16px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-            <span style={{ fontSize: 12, fontWeight: 600, color: '#475569' }}>Program To Do</span>
-            <button
-              type="button"
-              onClick={() => setShowSop(s => !s)}
-              style={{ border: 0, background: 'transparent', color: '#4F46E5', fontWeight: 600, fontSize: 12, padding: 0, fontFamily: 'inherit' }}
-            >
-              {showSop ? 'Tutup SOP' : 'Cara kerja'}
-            </button>
+        <section style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 12, padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <button
+            ref={switcherBtnRef}
+            type="button"
+            aria-haspopup="dialog"
+            aria-expanded={pickerOpen}
+            onClick={() => { setPickerOpen(true); setPickerIndex(0) }}
+            style={{
+              width: '100%', height: 44, padding: '0 12px', borderRadius: 8,
+              border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#0F172A',
+              fontWeight: 600, fontSize: 14, fontFamily: 'inherit',
+              display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, textAlign: 'left',
+            }}
+          >
+            <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{displayProgramName}</span>
+            <span aria-hidden="true">▾</span>
+          </button>
+
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: '#475569' }}>
+            <span>
+              {isClosedProgram
+                ? `Riwayat · ditutup ${formatShortDate(displayClosedAt)}`
+                : `Program aktif ${Math.max(1, activeProgramIndex + 1)} dari ${Math.max(1, programs.length)} · dichat ${contactedCust}/${totalCust}`}
+            </span>
+            {!isClosedProgram && (
+              <button
+                type="button"
+                onClick={() => setShowSop(s => !s)}
+                style={{ border: 0, background: 'transparent', color: '#4F46E5', fontWeight: 600, fontSize: 12, padding: 0, fontFamily: 'inherit' }}
+              >
+                {showSop ? 'Tutup SOP' : 'Cara kerja'}
+              </button>
+            )}
           </div>
-          <h2 style={{ margin: '4px 0 8px', fontSize: 17, lineHeight: 1.25 }}>{activeProgram.name}</h2>
-          <div style={{ height: 6, borderRadius: 3, background: '#F1F5F9', overflow: 'hidden' }}>
-            <div style={{ width: `${progressPct}%`, height: 6, borderRadius: 3, background: '#4F46E5' }} />
-          </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 12px', marginTop: 6, fontSize: 12, color: '#475569' }}>
-            <span>{counts.contacted} / {counts.total} dichat</span>
-            <span>{counts.replied} dibalas</span>
-            <span>{counts.due} Pesan 2 hari ini</span>
-          </div>
+
+          {!isClosedProgram ? (
+            <>
+              <div style={{ height: 6, borderRadius: 3, background: '#F1F5F9', overflow: 'hidden' }}>
+                <div style={{ width: `${progressPct}%`, height: 6, borderRadius: 3, background: '#4F46E5' }} />
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 12px', fontSize: 12, color: '#475569' }}>
+                <span>{repliedCust} dibalas</span>
+                <span>{dueCust} Pesan 2 hari ini</span>
+              </div>
+            </>
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 6, fontSize: 12 }}>
+              <div><div style={{ color: '#64748B' }}>Dichat</div><strong>{contactedCust}</strong></div>
+              <div><div style={{ color: '#64748B' }}>Dibalas</div><strong>{repliedCust}</strong></div>
+              <div><div style={{ color: '#64748B' }}>Order lagi</div><strong>{reorderedCust}</strong></div>
+              <div><div style={{ color: '#64748B' }}>Omzet</div><strong>{formatRp(displayReorderGmv)}</strong></div>
+            </div>
+          )}
+
           {showSop && sopLines.length > 0 && (
-            <div style={{ marginTop: 10, paddingTop: 10, borderTop: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, color: '#334155', lineHeight: 1.45 }}>
+            <div style={{ paddingTop: 8, borderTop: '1px solid #E2E8F0', display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12, color: '#334155', lineHeight: 1.45 }}>
               {sopLines.map((line, i) => <div key={i}>{line}</div>)}
             </div>
           )}
         </section>
 
+        {isClosedProgram && (
+          <div role="status" style={{ padding: '10px 12px', borderRadius: 8, border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#334155', fontSize: 13, lineHeight: 1.45 }}>
+            Program ini sudah ditutup Lead. Kamu masih bisa melihat customer, naskah, dan hasil chat, tapi tidak bisa kirim pesan atau mengubah hasil.
+          </div>
+        )}
+
         <div role="tablist" style={{ display: 'flex', gap: 6, overflowX: 'auto', paddingBottom: 2 }}>
-          {TAB_DEFS.map(t => {
+          {tabDefs.map(t => {
             const on = tab === t.key
             return (
               <button
@@ -386,7 +836,7 @@ export default function ProgramTodo() {
                   fontWeight: 600, fontSize: 13, fontFamily: 'inherit',
                 }}
               >
-                {t.shortLabel} {counts[t.key]}
+                {t.shortLabel} {counts[t.key] ?? 0}
               </button>
             )
           })}
@@ -418,7 +868,7 @@ export default function ProgramTodo() {
                     #{activeCustomer.sort_order ?? '-'} · {shortCity(activeCustomer.context.kota)}
                   </div>
                   <h3 style={{ margin: '2px 0 0', fontSize: 17, wordBreak: 'break-word' }}>{activeCustomer.customer_name || '-'}</h3>
-                  {activeCustomer.context.flag && (
+                  {!isClosedProgram && activeCustomer.context.flag && (
                     <span style={{ display: 'inline-block', marginTop: 4, padding: '2px 7px', borderRadius: 5, background: '#FFFBEB', color: '#B45309', border: '1px solid #FDE68A', fontSize: 11, fontWeight: 600 }}>
                       {activeCustomer.context.flag}
                     </span>
@@ -435,142 +885,160 @@ export default function ProgramTodo() {
                 Order {activeCustomer.context.tgl_order || '-'}
                 {activeCustomer.context.hari_sejak_order !== undefined ? ` · ${activeCustomer.context.hari_sejak_order} hari lalu` : ''}
                 {' · '}{formatRp(activeCustomer.context.nilai_order)}
-                {activeCustomer.context.produk && (
-                  <div style={{ marginTop: 2 }}>{activeCustomer.context.produk}</div>
-                )}
+                {activeCustomer.context.produk && <div style={{ marginTop: 2 }}>{activeCustomer.context.produk}</div>}
               </div>
 
-              {loadingDetail ? (
-                <div style={{ fontSize: 12, color: '#64748B' }}>Memuat naskah...</div>
-              ) : primaryStep && (
+              {isClosedProgram ? (
                 <>
-                  <div style={{ fontSize: 12, color: '#475569', fontWeight: 600 }}>
-                    Langkah {primaryStep.step_no} · {primaryStep.label} {primaryStep.script_code ? `(${primaryStep.script_code})` : ''}
-                  </div>
-                  <div style={{ padding: 10, border: '1px solid #E2E8F0', borderRadius: 8, lineHeight: 1.5, fontSize: 13, color: '#1E293B', whiteSpace: 'pre-line', wordBreak: 'break-word' }}>
-                    {primaryStep.body || 'Belum ada naskah untuk kode ini.'}
-                  </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
-                    <button
-                      type="button"
-                      onClick={() => handleCopy(primaryStep.step_no, primaryStep.body)}
-                      style={{ height: 44, border: 0, borderRadius: 8, background: '#4F46E5', color: '#FFFFFF', fontWeight: 600, fontSize: 14, fontFamily: 'inherit' }}
-                    >
-                      {copiedStep === primaryStep.step_no ? 'Tersalin' : `Salin ${primaryStep.label}`}
-                    </button>
-                    <a
-                      href={buildWaLink(activeCustomer.customer_phone, primaryStep.body)}
-                      target="_blank"
-                      rel="noreferrer"
-                      style={{
-                        height: 44, border: '1px solid #CBD5E1', borderRadius: 8, background: '#FFFFFF', color: '#0F172A',
-                        fontWeight: 600, fontSize: 14, textDecoration: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      }}
-                    >
-                      Buka WA
-                    </a>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={busyAction}
-                    onClick={() => handleMarkSent(primaryStep.step_no)}
-                    style={{
-                      height: 44, border: '1px solid #4F46E5', borderRadius: 8, background: '#EEF2FF', color: '#4338CA',
-                      fontWeight: 600, fontSize: 14, fontFamily: 'inherit',
-                    }}
-                  >
-                    {primaryStep.sent_at ? `Terkirim (${primaryStep.sent_at})` : `Tandai ${primaryStep.label} terkirim`}
-                  </button>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: '#334155' }}>Jejak kerja</div>
+                  {chronologicalEvents.length === 0 ? (
+                    <div style={{ fontSize: 12, color: '#64748B' }}>Belum ada jejak aktivitas untuk customer ini.</div>
+                  ) : (
+                    <ol style={{ margin: 0, paddingLeft: 18, fontSize: 13, lineHeight: 1.55, color: '#334155' }}>
+                      {chronologicalEvents.map(ev => <li key={ev.id}>{formatEventLine(ev)}</li>)}
+                    </ol>
+                  )}
+                  {primaryStep && primaryStep.body && (
+                    <div style={{ padding: 10, border: '1px solid #E2E8F0', borderRadius: 8, lineHeight: 1.5, fontSize: 13, color: '#475569', whiteSpace: 'pre-line', wordBreak: 'break-word' }}>
+                      {primaryStep.body}
+                    </div>
+                  )}
                 </>
-              )}
+              ) : (
+                <>
+                  {loadingDetail ? (
+                    <div style={{ fontSize: 12, color: '#64748B' }}>Memuat naskah...</div>
+                  ) : primaryStep && (
+                    <>
+                      <div style={{ fontSize: 12, color: '#475569', fontWeight: 600 }}>
+                        Langkah {primaryStep.step_no} · {primaryStep.label} {primaryStep.script_code ? `(${primaryStep.script_code})` : ''}
+                      </div>
+                      <div style={{ padding: 10, border: '1px solid #E2E8F0', borderRadius: 8, lineHeight: 1.5, fontSize: 13, color: '#1E293B', whiteSpace: 'pre-line', wordBreak: 'break-word' }}>
+                        {primaryStep.body || 'Belum ada naskah untuk kode ini.'}
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(primaryStep.step_no, primaryStep.body)}
+                          style={{ height: 44, border: 0, borderRadius: 8, background: '#4F46E5', color: '#FFFFFF', fontWeight: 600, fontSize: 14, fontFamily: 'inherit' }}
+                        >
+                          {copiedStep === primaryStep.step_no ? 'Tersalin' : `Salin ${primaryStep.label}`}
+                        </button>
+                        <a
+                          href={buildWaLink(activeCustomer.customer_phone, primaryStep.body)}
+                          target="_blank"
+                          rel="noreferrer"
+                          style={{
+                            height: 44, border: '1px solid #CBD5E1', borderRadius: 8, background: '#FFFFFF', color: '#0F172A',
+                            fontWeight: 600, fontSize: 14, textDecoration: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center',
+                          }}
+                        >
+                          Buka WA
+                        </a>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={busyAction}
+                        onClick={() => handleMarkSent(primaryStep.step_no)}
+                        style={{
+                          height: 44, border: '1px solid #4F46E5', borderRadius: 8, background: '#EEF2FF', color: '#4338CA',
+                          fontWeight: 600, fontSize: 14, fontFamily: 'inherit',
+                        }}
+                      >
+                        {primaryStep.sent_at ? `Terkirim (${primaryStep.sent_at})` : `Tandai ${primaryStep.label} terkirim`}
+                      </button>
+                    </>
+                  )}
 
-              <div style={{ fontSize: 12, fontWeight: 600, color: '#475569', marginTop: 2 }}>Hasil</div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
-                {OUTCOME_BUTTONS.map(o => {
-                  const on = chosenOutcome === o.key
-                  return (
-                    <button
-                      key={o.key}
-                      type="button"
-                      aria-pressed={on}
-                      onClick={() => setChosenOutcome(on ? null : o.key)}
-                      style={{
-                        height: 44, borderRadius: 8, fontWeight: 600, fontSize: 13, fontFamily: 'inherit',
-                        border: `1px solid ${on ? '#4F46E5' : '#CBD5E1'}`,
-                        background: on ? '#EEF2FF' : '#FFFFFF',
-                        color: on ? '#4338CA' : '#0F172A',
-                      }}
-                    >
-                      {o.label}
-                    </button>
-                  )
-                })}
-              </div>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: '#475569', marginTop: 2 }}>Hasil</div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+                    {OUTCOME_BUTTONS.map(o => {
+                      const on = chosenOutcome === o.key
+                      return (
+                        <button
+                          key={o.key}
+                          type="button"
+                          aria-pressed={on}
+                          onClick={() => setChosenOutcome(on ? null : o.key)}
+                          style={{
+                            height: 44, borderRadius: 8, fontWeight: 600, fontSize: 13, fontFamily: 'inherit',
+                            border: `1px solid ${on ? '#4F46E5' : '#CBD5E1'}`,
+                            background: on ? '#EEF2FF' : '#FFFFFF',
+                            color: on ? '#4338CA' : '#0F172A',
+                          }}
+                        >
+                          {o.label}
+                        </button>
+                      )
+                    })}
+                  </div>
 
-              <button
-                type="button"
-                onClick={() => setMobileNotesOpen(v => !v)}
-                style={{ height: 40, border: 0, background: 'transparent', color: '#4F46E5', fontWeight: 600, fontSize: 13, textAlign: 'left', padding: 0, fontFamily: 'inherit' }}
-              >
-                {mobileNotesOpen ? 'Sembunyikan respon & catatan' : 'Tambah respon customer & catatan'}
-              </button>
-
-              {mobileNotesOpen && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <textarea
-                    rows={2}
-                    value={replyText}
-                    onChange={e => setReplyText(e.target.value)}
-                    placeholder="Apa jawaban customer..."
-                    style={{ padding: 10, border: '1px solid #CBD5E1', borderRadius: 8, fontSize: 14, fontFamily: 'inherit' }}
-                  />
-                  <textarea
-                    rows={2}
-                    value={noteText}
-                    onChange={e => setNoteText(e.target.value)}
-                    placeholder="Catatan untuk diri sendiri atau Lead..."
-                    style={{ padding: 10, border: '1px solid #CBD5E1', borderRadius: 8, fontSize: 14, fontFamily: 'inherit' }}
-                  />
-                </div>
-              )}
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
-                <button
-                  type="button"
-                  disabled={busyAction}
-                  onClick={() => setEscalateOpen(v => !v)}
-                  style={{ height: 44, border: '1px solid #CBD5E1', borderRadius: 8, background: '#FFFFFF', color: '#B91C1C', fontWeight: 600, fontSize: 13, fontFamily: 'inherit' }}
-                >
-                  Eskalasi Lead
-                </button>
-                <button
-                  type="button"
-                  disabled={busyAction}
-                  onClick={handleSaveOutcome}
-                  style={{ height: 44, border: 0, borderRadius: 8, background: '#0F172A', color: '#FFFFFF', fontWeight: 600, fontSize: 13, fontFamily: 'inherit' }}
-                >
-                  Simpan &amp; lanjut
-                </button>
-              </div>
-
-              {escalateOpen && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 10, borderRadius: 8, background: '#FEF2F2', border: '1px solid #FECACA' }}>
-                  <textarea
-                    rows={2}
-                    value={escalateNote}
-                    onChange={e => setEscalateNote(e.target.value)}
-                    placeholder="Jelaskan kendala/komplain untuk Lead..."
-                    style={{ padding: 8, border: '1px solid #FCA5A5', borderRadius: 6, fontSize: 13, fontFamily: 'inherit' }}
-                  />
                   <button
                     type="button"
-                    disabled={busyAction}
-                    onClick={handleEscalate}
-                    style={{ height: 44, border: 0, borderRadius: 8, background: '#B91C1C', color: '#FFFFFF', fontWeight: 600, fontSize: 13, fontFamily: 'inherit' }}
+                    onClick={() => setMobileNotesOpen(v => !v)}
+                    style={{ height: 40, border: 0, background: 'transparent', color: '#4F46E5', fontWeight: 600, fontSize: 13, textAlign: 'left', padding: 0, fontFamily: 'inherit' }}
                   >
-                    Kirim eskalasi
+                    {mobileNotesOpen ? 'Sembunyikan respon & catatan' : 'Tambah respon customer & catatan'}
                   </button>
-                </div>
+
+                  {mobileNotesOpen && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      <textarea
+                        rows={2}
+                        value={replyText}
+                        onChange={e => setReplyText(e.target.value)}
+                        placeholder="Apa jawaban customer..."
+                        style={{ padding: 10, border: '1px solid #CBD5E1', borderRadius: 8, fontSize: 14, fontFamily: 'inherit' }}
+                      />
+                      <textarea
+                        rows={2}
+                        value={noteText}
+                        onChange={e => setNoteText(e.target.value)}
+                        placeholder="Catatan untuk diri sendiri atau Lead..."
+                        style={{ padding: 10, border: '1px solid #CBD5E1', borderRadius: 8, fontSize: 14, fontFamily: 'inherit' }}
+                      />
+                    </div>
+                  )}
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                    <button
+                      type="button"
+                      disabled={busyAction}
+                      onClick={() => setEscalateOpen(v => !v)}
+                      style={{ height: 44, border: '1px solid #CBD5E1', borderRadius: 8, background: '#FFFFFF', color: '#B91C1C', fontWeight: 600, fontSize: 13, fontFamily: 'inherit' }}
+                    >
+                      Eskalasi Lead
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyAction}
+                      onClick={handleSaveOutcome}
+                      style={{ height: 44, border: 0, borderRadius: 8, background: '#0F172A', color: '#FFFFFF', fontWeight: 600, fontSize: 13, fontFamily: 'inherit' }}
+                    >
+                      Simpan &amp; lanjut
+                    </button>
+                  </div>
+
+                  {escalateOpen && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 10, borderRadius: 8, background: '#FEF2F2', border: '1px solid #FECACA' }}>
+                      <textarea
+                        rows={2}
+                        value={escalateNote}
+                        onChange={e => setEscalateNote(e.target.value)}
+                        placeholder="Jelaskan kendala/komplain untuk Lead..."
+                        style={{ padding: 8, border: '1px solid #FCA5A5', borderRadius: 6, fontSize: 13, fontFamily: 'inherit' }}
+                      />
+                      <button
+                        type="button"
+                        disabled={busyAction}
+                        onClick={handleEscalate}
+                        style={{ height: 44, border: 0, borderRadius: 8, background: '#B91C1C', color: '#FFFFFF', fontWeight: 600, fontSize: 13, fontFamily: 'inherit' }}
+                      >
+                        Kirim eskalasi
+                      </button>
+                    </div>
+                  )}
+                </>
               )}
             </section>
 
@@ -579,7 +1047,7 @@ export default function ProgramTodo() {
                 <div style={{ fontSize: 12, fontWeight: 600, color: '#475569' }}>Berikutnya</div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                   {remainingRows.slice(0, 10).map(r => {
-                    const m = statusChipMeta(r)
+                    const m = statusChipMeta(r, isClosedProgram)
                     return (
                       <button
                         key={r.id}
@@ -595,7 +1063,7 @@ export default function ProgramTodo() {
                           <div style={{ fontWeight: 600, color: '#0F172A' }}>#{r.sort_order ?? '-'} {r.customer_name || '-'}</div>
                           <div style={{ fontSize: 12, color: '#64748B' }}>{formatRp(r.context.nilai_order)} · {r.script_code || '-'}</div>
                         </div>
-                        <span style={{ fontSize: 12, color: m.fg, fontWeight: 600, whiteSpace: 'nowrap' }}>{m.next}</span>
+                        <span style={{ fontSize: 12, color: m.fg, fontWeight: 600, whiteSpace: 'nowrap' }}>{m.label}</span>
                       </button>
                     )
                   })}
@@ -630,75 +1098,150 @@ export default function ProgramTodo() {
             </nav>
           </>
         )}
+
+        {/* Lembar bawah HP untuk memilih program (Frame C) */}
+        {pickerOpen && (
+          <div style={{ position: 'fixed', inset: 0, zIndex: 60, background: 'rgba(15,23,42,.45)', display: 'flex', alignItems: 'flex-end' }} onClick={() => setPickerOpen(false)}>
+            <div
+              ref={popoverRef}
+              role="dialog"
+              aria-label="Pilih program"
+              onClick={e => e.stopPropagation()}
+              style={{
+                width: '100%', maxHeight: '80vh', overflowY: 'auto', background: '#FFFFFF',
+                borderRadius: '16px 16px 0 0', padding: '8px 0 20px', boxSizing: 'border-box',
+              }}
+            >
+              <div style={{ width: 40, height: 4, borderRadius: 2, background: '#CBD5E1', margin: '4px auto 8px' }} />
+              <div style={{ display: 'flex', alignItems: 'center', padding: '0 16px 8px' }}>
+                <strong style={{ fontSize: 16 }}>Pilih program</strong>
+                <button
+                  type="button"
+                  onClick={() => { setPickerOpen(false); switcherBtnRef.current?.focus() }}
+                  style={{ marginLeft: 'auto', height: 44, padding: '0 12px', border: 0, background: 'transparent', color: '#0F172A', fontWeight: 600, fontSize: 14, fontFamily: 'inherit' }}
+                >
+                  Tutup
+                </button>
+              </div>
+              {renderPickerContent(true)}
+            </div>
+          </div>
+        )}
       </div>
     )
   }
 
   // =========================================================================
-  // TAMPILAN DESKTOP — mengikuti Main.dc.html
+  // TAMPILAN DESKTOP — Frame A (aktif) & Frame B (riwayat hanya lihat)
   // =========================================================================
   const detailCustomer = detail?.customer ?? null
   const step1 = detail?.steps.find(s => s.step_no === 1) ?? null
   const step2 = detail?.steps.find(s => s.step_no === 2) ?? null
-  const detailChip = detailCustomer ? statusChipMeta(detailCustomer) : null
+  const detailChip = detailCustomer ? statusChipMeta(detailCustomer, isClosedProgram) : null
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 20, color: '#0F172A', fontSize: 14 }}>
-      {programs.length > 1 && (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-          <span style={{ fontSize: 12, fontWeight: 600, color: '#475569' }}>Program aktif</span>
-          {programs.map(p => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => { setProgramId(p.id); setPage(1) }}
-              style={{
-                padding: '8px 12px', borderRadius: 8, fontSize: 13, fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer',
-                border: p.id === programId ? '1px solid #0F172A' : '1px solid #CBD5E1',
-                background: p.id === programId ? '#0F172A' : '#FFFFFF',
-                color: p.id === programId ? '#FFFFFF' : '#0F172A',
-              }}
-            >
-              {p.name}
-            </button>
-          ))}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 18, color: '#0F172A', fontSize: 14 }}>
+      {notFoundMsg && (
+        <div role="status" style={{ padding: '10px 14px', borderRadius: 8, background: '#FFFBEB', border: '1px solid #FDE68A', color: '#92400E', fontSize: 13 }}>
+          {notFoundMsg}
         </div>
       )}
 
-      <section style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 12, padding: '20px 24px', display: 'flex', flexWrap: 'wrap', gap: '20px 40px', alignItems: 'flex-end' }}>
+      <section style={{ position: 'relative', background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 12, padding: '18px 22px', display: 'flex', flexWrap: 'wrap', gap: '16px 36px', alignItems: 'flex-end' }}>
         <div style={{ flex: '1 1 420px', minWidth: 0 }}>
-          <div style={{ fontSize: 12, color: '#64748B', fontWeight: 600 }}>
-            Program · mulai {activeProgram.starts_on}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <button
+              ref={switcherBtnRef}
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded={pickerOpen}
+              onClick={() => { setPickerOpen(o => !o); setPickerIndex(0) }}
+              style={{
+                height: 40, padding: '0 14px', borderRadius: 8, fontWeight: 600, fontSize: 14, cursor: 'pointer', fontFamily: 'inherit',
+                display: 'inline-flex', alignItems: 'center', gap: 8,
+                border: pickerOpen || !isClosedProgram ? '1px solid #4F46E5' : '1px solid #CBD5E1',
+                background: pickerOpen || !isClosedProgram ? '#EEF2FF' : '#FFFFFF',
+                color: pickerOpen || !isClosedProgram ? '#3730A3' : '#0F172A',
+              }}
+            >
+              <span>{switcherLabel}</span>
+              <span aria-hidden="true">▾</span>
+            </button>
+            {isClosedProgram ? (
+              <span style={{ padding: '4px 10px', borderRadius: 6, background: '#F1F5F9', color: '#334155', fontSize: 12, fontWeight: 600 }}>
+                Selesai · ditutup Lead {formatShortDate(displayClosedAt)}
+              </span>
+            ) : (
+              <span style={{ fontSize: 12, color: '#64748B' }}>Mulai {formatShortDate(displayStartsOn)}</span>
+            )}
           </div>
-          <h2 style={{ margin: '6px 0 4px', fontSize: 22, lineHeight: 1.25 }}>{activeProgram.name}</h2>
-          {activeProgram.description && (
-            <p style={{ margin: 0, color: '#475569', lineHeight: 1.5 }}>{activeProgram.description}</p>
+          <h2 style={{ margin: '10px 0 4px', fontSize: 22, lineHeight: 1.25, color: isClosedProgram ? '#334155' : '#0F172A' }}>{displayProgramName}</h2>
+          {isClosedProgram ? (
+            <p style={{ margin: 0, color: '#475569' }}>
+              Berjalan {formatShortDate(displayStartsOn)} sampai {formatShortDate(displayClosedAt)} · {totalCust} customer
+            </p>
+          ) : (
+            displayDescription && <p style={{ margin: 0, color: '#475569', lineHeight: 1.5 }}>{displayDescription}</p>
           )}
         </div>
-        <div style={{ flex: '0 1 360px', minWidth: 260 }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 6 }}>
-            <span style={{ color: '#475569' }}>Sudah dichat</span>
-            <strong>{counts.contacted} / {counts.total}</strong>
+
+        {isClosedProgram ? (
+          <div style={{ flex: '0 1 420px', minWidth: 260, display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8 }}>
+            <div><div style={{ fontSize: 12, color: '#64748B' }}>Dichat</div><strong style={{ fontSize: 16 }}>{contactedCust}</strong></div>
+            <div><div style={{ fontSize: 12, color: '#64748B' }}>Dibalas</div><strong style={{ fontSize: 16 }}>{repliedCust}</strong></div>
+            <div><div style={{ fontSize: 12, color: '#64748B' }}>Order lagi</div><strong style={{ fontSize: 16 }}>{reorderedCust}</strong></div>
+            <div><div style={{ fontSize: 12, color: '#64748B' }}>Omzet order lagi</div><strong style={{ fontSize: 16 }}>{formatRp(displayReorderGmv)}</strong></div>
           </div>
-          <div style={{ height: 8, borderRadius: 4, background: '#F1F5F9', overflow: 'hidden' }}>
-            <div style={{ width: `${progressPct}%`, height: '100%', background: '#4F46E5' }} />
+        ) : (
+          <>
+            <div style={{ flex: '0 1 340px', minWidth: 240 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, marginBottom: 6 }}>
+                <span style={{ color: '#475569' }}>Sudah dichat</span>
+                <strong>{contactedCust} / {totalCust}</strong>
+              </div>
+              <div style={{ height: 8, borderRadius: 4, background: '#F1F5F9', overflow: 'hidden' }}>
+                <div style={{ width: `${progressPct}%`, height: '100%', background: '#4F46E5' }} />
+              </div>
+              <div style={{ display: 'flex', gap: 16, marginTop: 8, fontSize: 12, color: '#475569' }}>
+                <span>Dibalas {repliedCust}</span>
+                <span>Order lagi {reorderedCust}</span>
+                <span>Deadline {displayDeadline ? formatShortDate(displayDeadline) : '-'}</span>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowSop(s => !s)}
+              style={{ height: 40, padding: '0 16px', border: '1px solid #CBD5E1', borderRadius: 8, background: '#FFFFFF', color: '#0F172A', fontSize: 14, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}
+            >
+              Cara kerja &amp; naskah
+            </button>
+          </>
+        )}
+
+        {/* Popover pemilih program desktop (Frame A) */}
+        {pickerOpen && (
+          <div
+            ref={popoverRef}
+            role="dialog"
+            aria-label="Pilih program"
+            style={{
+              position: 'absolute', left: 22, top: 66, width: 560, maxWidth: 'calc(100vw - 64px)',
+              maxHeight: '70vh', overflowY: 'auto', background: '#FFFFFF',
+              border: '1px solid #CBD5E1', borderRadius: 12, boxShadow: '0 12px 32px rgba(15,23,42,.18)', zIndex: 40,
+            }}
+          >
+            {renderPickerContent(false)}
           </div>
-          <div style={{ display: 'flex', gap: 16, marginTop: 8, fontSize: 12, color: '#475569' }}>
-            <span>Dibalas {counts.replied}</span>
-            <span>Order lagi {counts.reordered}</span>
-            <span>Deadline {activeProgram.deadline || '-'}</span>
-          </div>
-        </div>
-        <button
-          type="button"
-          onClick={() => setShowSop(s => !s)}
-          style={{ height: 40, padding: '0 16px', border: '1px solid #CBD5E1', borderRadius: 8, background: '#FFFFFF', color: '#0F172A', fontSize: 14, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}
-        >
-          Cara kerja &amp; naskah
-        </button>
+        )}
       </section>
 
-      {showSop && (
+      {isClosedProgram && (
+        <div role="status" style={{ padding: '10px 14px', border: '1px solid #CBD5E1', borderRadius: 8, background: '#FFFFFF', color: '#334155', fontSize: 13 }}>
+          Program ini sudah ditutup Lead. Kamu masih bisa melihat customer, naskah, dan hasil chat, tapi tidak bisa kirim pesan atau mengubah hasil.
+        </div>
+      )}
+
+      {!isClosedProgram && showSop && (
         <section style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 12, padding: '18px 24px', display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px 32px', fontSize: 13, lineHeight: 1.5, color: '#334155' }}>
           {sopLines.length > 0 ? sopLines.map((line, i) => <div key={i}>{line}</div>) : (
             <div>Belum ada panduan cara kerja di program ini.</div>
@@ -720,7 +1263,7 @@ export default function ProgramTodo() {
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 20, alignItems: 'flex-start' }}>
         <section style={{ flex: '999 1 560px', minWidth: 0, background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 12, overflow: 'hidden' }}>
           <div role="tablist" style={{ display: 'flex', flexWrap: 'wrap', gap: 4, padding: '10px 12px', borderBottom: '1px solid #E2E8F0' }}>
-            {TAB_DEFS.map(t => {
+            {tabDefs.map(t => {
               const on = tab === t.key
               return (
                 <button
@@ -738,7 +1281,7 @@ export default function ProgramTodo() {
                 >
                   {t.label}{' '}
                   <span style={{ marginLeft: 4, fontWeight: 700, color: on ? '#4338CA' : '#64748B' }}>
-                    {counts[t.key]}
+                    {counts[t.key] ?? 0}
                   </span>
                 </button>
               )
@@ -746,64 +1289,95 @@ export default function ProgramTodo() {
           </div>
 
           <div style={{ overflowX: 'auto' }}>
-            <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, fontSize: 13 }}>
-              <thead>
-                <tr>
-                  <th scope="col" style={{ width: '6%', textAlign: 'left', padding: '10px 12px', color: '#475569', fontWeight: 600, background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>#</th>
-                  <th scope="col" style={{ width: '30%', textAlign: 'left', padding: '10px 12px', color: '#475569', fontWeight: 600, background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>Customer</th>
-                  <th scope="col" style={{ width: '16%', textAlign: 'left', padding: '10px 12px', color: '#475569', fontWeight: 600, background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>Order</th>
-                  <th scope="col" style={{ width: '16%', textAlign: 'right', padding: '10px 12px', color: '#475569', fontWeight: 600, background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>Nilai</th>
-                  <th scope="col" style={{ width: '12%', textAlign: 'left', padding: '10px 12px', color: '#475569', fontWeight: 600, background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>Naskah</th>
-                  <th scope="col" style={{ width: '20%', textAlign: 'left', padding: '10px 12px', color: '#475569', fontWeight: 600, background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>Langkah berikut</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map(r => {
-                  const sel = r.id === selectedId
-                  const chip = statusChipMeta(r)
-                  return (
-                    <tr
-                      key={r.id}
-                      onClick={() => setSelectedId(r.id)}
-                      style={{ cursor: 'pointer', background: sel ? '#F8FAFC' : '#FFFFFF' }}
-                    >
-                      <td style={{
-                        padding: '10px 12px', borderBottom: '1px solid #E2E8F0', fontVariantNumeric: 'tabular-nums', fontWeight: 600,
-                        color: sel ? '#FFFFFF' : '#475569', background: sel ? '#4F46E5' : 'transparent',
-                      }}>
-                        {r.sort_order ?? '-'}
-                      </td>
-                      <td style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0' }}>
-                        <div style={{ fontWeight: 600 }}>{r.customer_name || '-'}</div>
-                        <div style={{ color: '#64748B', fontSize: 12 }}>{shortCity(r.context.kota)}</div>
-                      </td>
-                      <td style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0' }}>
-                        <div>{r.context.tgl_order || '-'}</div>
-                        {r.context.hari_sejak_order !== undefined && (
-                          <div style={{ color: '#64748B', fontSize: 12 }}>{r.context.hari_sejak_order} hari lalu</div>
-                        )}
-                      </td>
-                      <td style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
-                        {formatRp(r.context.nilai_order)}
-                      </td>
-                      <td style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0', color: '#334155' }}>
-                        {r.script_code || '-'}
-                      </td>
-                      <td style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0' }}>
-                        <span style={{ display: 'inline-block', padding: '3px 8px', borderRadius: 6, fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap', background: chip.bg, color: chip.fg }}>
-                          {chip.next}
-                        </span>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
+            {isClosedProgram ? (
+              <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, fontSize: 13 }}>
+                <thead>
+                  <tr>
+                    <th scope="col" style={{ width: '7%', textAlign: 'left', padding: '10px 12px', color: '#475569', fontWeight: 600, background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>#</th>
+                    <th scope="col" style={{ width: '33%', textAlign: 'left', padding: '10px 12px', color: '#475569', fontWeight: 600, background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>Customer</th>
+                    <th scope="col" style={{ width: '20%', textAlign: 'left', padding: '10px 12px', color: '#475569', fontWeight: 600, background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>Hasil akhir</th>
+                    <th scope="col" style={{ width: '22%', textAlign: 'left', padding: '10px 12px', color: '#475569', fontWeight: 600, background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>Pesan terakhir</th>
+                    <th scope="col" style={{ width: '18%', textAlign: 'right', padding: '10px 12px', color: '#475569', fontWeight: 600, background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>Order lagi</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map(r => {
+                    const sel = r.id === selectedId
+                    const chip = statusChipMeta(r, true)
+                    return (
+                      <tr key={r.id} onClick={() => setSelectedId(r.id)} style={{ cursor: 'pointer', background: sel ? '#F8FAFC' : '#FFFFFF' }}>
+                        <td style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0', fontVariantNumeric: 'tabular-nums', fontWeight: 600, color: sel ? '#FFFFFF' : '#475569', background: sel ? '#4F46E5' : 'transparent' }}>
+                          {r.sort_order ?? '-'}
+                        </td>
+                        <td style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0' }}>
+                          <div style={{ fontWeight: 600 }}>{r.customer_name || '-'}</div>
+                          <div style={{ color: '#64748B', fontSize: 12 }}>{shortCity(r.context.kota)}</div>
+                        </td>
+                        <td style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0' }}>
+                          <span style={{ display: 'inline-block', padding: '3px 8px', borderRadius: 6, fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap', background: chip.bg, color: chip.fg }}>
+                            {chip.label}
+                          </span>
+                        </td>
+                        <td style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0', color: '#334155' }}>
+                          {r.last_step_label ? `${r.last_step_label}${r.last_sent_at ? ` · ${formatShortDate(r.last_sent_at)}` : ''}` : '–'}
+                        </td>
+                        <td style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+                          {r.reorder_gmv ? formatRp(r.reorder_gmv) : '–'}
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            ) : (
+              <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: 0, fontSize: 13 }}>
+                <thead>
+                  <tr>
+                    <th scope="col" style={{ width: '6%', textAlign: 'left', padding: '10px 12px', color: '#475569', fontWeight: 600, background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>#</th>
+                    <th scope="col" style={{ width: '30%', textAlign: 'left', padding: '10px 12px', color: '#475569', fontWeight: 600, background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>Customer</th>
+                    <th scope="col" style={{ width: '16%', textAlign: 'left', padding: '10px 12px', color: '#475569', fontWeight: 600, background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>Order</th>
+                    <th scope="col" style={{ width: '16%', textAlign: 'right', padding: '10px 12px', color: '#475569', fontWeight: 600, background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>Nilai</th>
+                    <th scope="col" style={{ width: '12%', textAlign: 'left', padding: '10px 12px', color: '#475569', fontWeight: 600, background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>Naskah</th>
+                    <th scope="col" style={{ width: '20%', textAlign: 'left', padding: '10px 12px', color: '#475569', fontWeight: 600, background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>Langkah berikut</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map(r => {
+                    const sel = r.id === selectedId
+                    const chip = statusChipMeta(r, false)
+                    return (
+                      <tr key={r.id} onClick={() => setSelectedId(r.id)} style={{ cursor: 'pointer', background: sel ? '#F8FAFC' : '#FFFFFF' }}>
+                        <td style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0', fontVariantNumeric: 'tabular-nums', fontWeight: 600, color: sel ? '#FFFFFF' : '#475569', background: sel ? '#4F46E5' : 'transparent' }}>
+                          {r.sort_order ?? '-'}
+                        </td>
+                        <td style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0' }}>
+                          <div style={{ fontWeight: 600 }}>{r.customer_name || '-'}</div>
+                          <div style={{ color: '#64748B', fontSize: 12 }}>{shortCity(r.context.kota)}</div>
+                        </td>
+                        <td style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0' }}>
+                          <div>{r.context.tgl_order || '-'}</div>
+                          {r.context.hari_sejak_order !== undefined && <div style={{ color: '#64748B', fontSize: 12 }}>{r.context.hari_sejak_order} hari lalu</div>}
+                        </td>
+                        <td style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>
+                          {formatRp(r.context.nilai_order)}
+                        </td>
+                        <td style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0', color: '#334155' }}>{r.script_code || '-'}</td>
+                        <td style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0' }}>
+                          <span style={{ display: 'inline-block', padding: '3px 8px', borderRadius: 6, fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap', background: chip.bg, color: chip.fg }}>
+                            {chip.next}
+                          </span>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            )}
           </div>
 
           {!loadingQueue && rows.length === 0 && (
             <div style={{ padding: 32, textAlign: 'center', color: '#475569' }}>
-              Tidak ada customer di tab ini. Pesan 2 muncul di tab Pesan 2 jatuh tempo 3 hari setelah Pesan 1 terkirim.
+              Tidak ada customer di tab ini.
             </div>
           )}
 
@@ -858,7 +1432,7 @@ export default function ProgramTodo() {
           {loadingDetail ? (
             <div style={{ color: '#64748B', fontSize: 13 }}>Memuat detail customer...</div>
           ) : !detailCustomer ? (
-            <div style={{ color: '#64748B', fontSize: 13 }}>Pilih customer di daftar sebelah kiri untuk melihat naskah dan mencatat hasil chat.</div>
+            <div style={{ color: '#64748B', fontSize: 13 }}>Pilih customer di daftar sebelah kiri.</div>
           ) : (
             <>
               <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
@@ -869,7 +1443,7 @@ export default function ProgramTodo() {
                     {detailCustomer.context.cs_asal ? ` · dari ${detailCustomer.context.cs_asal}` : ''}
                   </div>
                   <h3 style={{ margin: '4px 0 2px', fontSize: 19 }}>{detailCustomer.customer_name || '-'}</h3>
-                  {detailCustomer.context.flag && (
+                  {!isClosedProgram && detailCustomer.context.flag && (
                     <span style={{ display: 'inline-block', marginBottom: 4, padding: '2px 8px', borderRadius: 5, background: '#FFFBEB', color: '#B45309', border: '1px solid #FDE68A', fontSize: 11, fontWeight: 600 }}>
                       {detailCustomer.context.flag}
                     </span>
@@ -895,199 +1469,244 @@ export default function ProgramTodo() {
                 </div>
               </div>
 
-              {step1 && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
-                    <strong>Langkah 1 · {step1.label} (H+{step1.offset_days})</strong>
-                    <span style={{ fontSize: 12, color: '#475569' }}>{step1.script_code || '-'}{step1.angle ? ` · ${step1.angle}` : ''}</span>
+              {isClosedProgram ? (
+                <>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <strong style={{ fontSize: 14 }}>Jejak kerja</strong>
+                    {chronologicalEvents.length === 0 ? (
+                      <div style={{ fontSize: 13, color: '#64748B' }}>Belum ada jejak aktivitas untuk customer ini.</div>
+                    ) : (
+                      <ol style={{ margin: 0, paddingLeft: 18, fontSize: 13, lineHeight: 1.6, color: '#334155' }}>
+                        {chronologicalEvents.map(ev => <li key={ev.id}>{formatEventLine(ev)}</li>)}
+                      </ol>
+                    )}
                   </div>
-                  <div style={{ padding: 12, border: '1px solid #E2E8F0', borderRadius: 8, lineHeight: 1.55, color: '#1E293B', whiteSpace: 'pre-line' }}>
-                    {step1.body || 'Naskah Pesan 1 tidak tersedia.'}
-                  </div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-                    <button
-                      type="button"
-                      onClick={() => handleCopy(1, step1.body)}
-                      style={{ height: 40, padding: '0 16px', border: 0, borderRadius: 8, background: '#4F46E5', color: '#FFFFFF', fontWeight: 600, fontSize: 14, cursor: 'pointer', fontFamily: 'inherit' }}
-                    >
-                      {copiedStep === 1 ? 'Tersalin' : 'Salin Pesan 1'}
-                    </button>
-                    <a
-                      href={buildWaLink(detailCustomer.customer_phone, step1.body)}
-                      target="_blank"
-                      rel="noreferrer"
-                      style={{
-                        height: 40, padding: '0 16px', border: '1px solid #CBD5E1', borderRadius: 8, background: '#FFFFFF', color: '#0F172A',
-                        fontWeight: 600, fontSize: 14, textDecoration: 'none', display: 'inline-flex', alignItems: 'center',
-                      }}
-                    >
-                      Buka WA
-                    </a>
-                    <button
-                      type="button"
-                      disabled={busyAction}
-                      onClick={() => handleMarkSent(1)}
-                      style={{
-                        height: 40, padding: '0 14px', border: '1px solid #4F46E5', borderRadius: 8, background: '#EEF2FF', color: '#4338CA',
-                        fontWeight: 600, fontSize: 13, cursor: 'pointer', fontFamily: 'inherit',
-                      }}
-                    >
-                      Tandai terkirim
-                    </button>
-                    <span style={{ fontSize: 12, color: '#475569' }}>
-                      {step1.sent_at ? `Terkirim ${step1.sent_at}` : 'Belum terkirim'}
-                    </span>
-                  </div>
-                </div>
-              )}
 
-              {step2 && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 14, borderTop: '1px solid #E2E8F0' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
-                    <strong>Langkah 2 · {step2.label} (H+{step2.offset_days})</strong>
-                    <span style={{ fontSize: 12, color: detailCustomer.is_due ? '#B45309' : '#475569', fontWeight: detailCustomer.is_due ? 600 : 400 }}>
-                      {step2.sent_at
-                        ? `Terkirim ${step2.sent_at}`
-                        : detailCustomer.flow_status === 'replied'
-                          ? 'Tidak perlu, customer sudah balas'
-                          : detailCustomer.is_due
-                            ? 'Jatuh tempo hari ini'
-                            : detailCustomer.next_due_on
-                              ? `Jatuh tempo ${detailCustomer.next_due_on}`
-                              : `Muncul ${step2.offset_days} hari setelah Pesan 1`}
-                    </span>
-                  </div>
-                  <div style={{
-                    padding: 12, borderRadius: 8, lineHeight: 1.55, whiteSpace: 'pre-line',
-                    border: detailCustomer.is_due ? '1px solid #F59E0B' : '1px dashed #CBD5E1',
-                    color: detailCustomer.is_due || step2.sent_at ? '#1E293B' : '#475569',
-                  }}>
-                    {step2.body || 'Naskah Pesan 2 tidak tersedia.'}
-                  </div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-                    <button
-                      type="button"
-                      onClick={() => handleCopy(2, step2.body)}
-                      style={{ height: 38, padding: '0 14px', border: '1px solid #CBD5E1', borderRadius: 8, background: '#FFFFFF', color: '#0F172A', fontWeight: 600, fontSize: 13, cursor: 'pointer', fontFamily: 'inherit' }}
-                    >
-                      {copiedStep === 2 ? 'Tersalin' : 'Salin Pesan 2'}
-                    </button>
-                    <a
-                      href={buildWaLink(detailCustomer.customer_phone, step2.body)}
-                      target="_blank"
-                      rel="noreferrer"
-                      style={{
-                        height: 38, padding: '0 14px', border: '1px solid #CBD5E1', borderRadius: 8, background: '#FFFFFF', color: '#0F172A',
-                        fontWeight: 600, fontSize: 13, textDecoration: 'none', display: 'inline-flex', alignItems: 'center',
-                      }}
-                    >
-                      Buka WA
-                    </a>
-                    <button
-                      type="button"
-                      disabled={busyAction}
-                      onClick={() => handleMarkSent(2)}
-                      style={{
-                        height: 38, padding: '0 14px', border: '1px solid #4F46E5', borderRadius: 8, background: '#EEF2FF', color: '#4338CA',
-                        fontWeight: 600, fontSize: 13, cursor: 'pointer', fontFamily: 'inherit',
-                      }}
-                    >
-                      Tandai Pesan 2 terkirim
-                    </button>
-                  </div>
-                </div>
-              )}
+                  {detailCustomer.customer_reply && (
+                    <div style={{ padding: 10, borderRadius: 8, background: '#F8FAFC', border: '1px solid #E2E8F0', fontSize: 13 }}>
+                      <div style={{ fontSize: 12, fontWeight: 600, color: '#64748B', marginBottom: 4 }}>Respon customer</div>
+                      <div>{detailCustomer.customer_reply}</div>
+                    </div>
+                  )}
+                  {detailCustomer.cs_note && (
+                    <div style={{ padding: 10, borderRadius: 8, background: '#F8FAFC', border: '1px solid #E2E8F0', fontSize: 13 }}>
+                      <div style={{ fontSize: 12, fontWeight: 600, color: '#64748B', marginBottom: 4 }}>Catatan CS</div>
+                      <div>{detailCustomer.cs_note}</div>
+                    </div>
+                  )}
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 14, borderTop: '1px solid #E2E8F0' }}>
-                <strong>Hasil chat</strong>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                  {OUTCOME_BUTTONS.map(o => {
-                    const on = chosenOutcome === o.key
-                    return (
-                      <button
-                        key={o.key}
-                        type="button"
-                        aria-pressed={on}
-                        onClick={() => setChosenOutcome(on ? null : o.key)}
-                        style={{
-                          height: 40, padding: '0 14px', borderRadius: 8, fontSize: 14, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
-                          border: `1px solid ${on ? '#4F46E5' : '#CBD5E1'}`,
-                          background: on ? '#EEF2FF' : '#FFFFFF',
-                          color: on ? '#4338CA' : '#0F172A',
-                        }}
-                      >
-                        {o.label}
-                      </button>
-                    )
-                  })}
-                </div>
-                <label style={{ fontSize: 12, color: '#475569', fontWeight: 600 }} htmlFor="pt-resp">Respon customer</label>
-                <textarea
-                  id="pt-resp"
-                  rows={2}
-                  value={replyText}
-                  onChange={e => setReplyText(e.target.value)}
-                  placeholder="Apa jawaban customer..."
-                  style={{ padding: 10, border: '1px solid #CBD5E1', borderRadius: 8, fontSize: 14, resize: 'vertical', fontFamily: 'inherit' }}
-                />
-                <label style={{ fontSize: 12, color: '#475569', fontWeight: 600 }} htmlFor="pt-note">Catatan CS</label>
-                <textarea
-                  id="pt-note"
-                  rows={2}
-                  value={noteText}
-                  onChange={e => setNoteText(e.target.value)}
-                  placeholder="Catatan untuk diri sendiri atau Lead..."
-                  style={{ padding: 10, border: '1px solid #CBD5E1', borderRadius: 8, fontSize: 14, resize: 'vertical', fontFamily: 'inherit' }}
-                />
-                <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-                  <button
-                    type="button"
-                    disabled={busyAction}
-                    onClick={() => setEscalateOpen(v => !v)}
-                    style={{ height: 40, padding: '0 16px', border: '1px solid #CBD5E1', borderRadius: 8, background: '#FFFFFF', color: '#B91C1C', fontWeight: 600, fontSize: 14, cursor: 'pointer', fontFamily: 'inherit' }}
-                  >
-                    Eskalasi ke Lead
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busyAction}
-                    onClick={handleSaveOutcome}
-                    style={{ height: 40, padding: '0 18px', border: 0, borderRadius: 8, background: '#0F172A', color: '#FFFFFF', fontWeight: 600, fontSize: 14, cursor: 'pointer', fontFamily: 'inherit' }}
-                  >
-                    {nextRow ? `Simpan & lanjut #${nextRow.sort_order ?? ''}` : 'Simpan hasil'}
-                  </button>
-                </div>
+                  {step1 && step1.body && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingTop: 12, borderTop: '1px solid #E2E8F0' }}>
+                      <div style={{ fontSize: 12, fontWeight: 600, color: '#475569' }}>Naskah yang dipakai ({step1.script_code || 'Pesan 1'})</div>
+                      <div style={{ padding: 12, border: '1px solid #E2E8F0', borderRadius: 8, lineHeight: 1.55, color: '#475569', whiteSpace: 'pre-line', fontSize: 13 }}>
+                        {step1.body}
+                      </div>
+                    </div>
+                  )}
+                  {step2 && step2.body && (
+                    <div style={{ padding: 12, border: '1px dashed #CBD5E1', borderRadius: 8, lineHeight: 1.55, color: '#475569', whiteSpace: 'pre-line', fontSize: 13 }}>
+                      <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 4 }}>Pesan 2 (H+{step2.offset_days})</div>
+                      {step2.body}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <>
+                  {step1 && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+                        <strong>Langkah 1 · {step1.label} (H+{step1.offset_days})</strong>
+                        <span style={{ fontSize: 12, color: '#475569' }}>{step1.script_code || '-'}{step1.angle ? ` · ${step1.angle}` : ''}</span>
+                      </div>
+                      <div style={{ padding: 12, border: '1px solid #E2E8F0', borderRadius: 8, lineHeight: 1.55, color: '#1E293B', whiteSpace: 'pre-line' }}>
+                        {step1.body || 'Naskah Pesan 1 tidak tersedia.'}
+                      </div>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(1, step1.body)}
+                          style={{ height: 40, padding: '0 16px', border: 0, borderRadius: 8, background: '#4F46E5', color: '#FFFFFF', fontWeight: 600, fontSize: 14, cursor: 'pointer', fontFamily: 'inherit' }}
+                        >
+                          {copiedStep === 1 ? 'Tersalin' : 'Salin Pesan 1'}
+                        </button>
+                        <a
+                          href={buildWaLink(detailCustomer.customer_phone, step1.body)}
+                          target="_blank"
+                          rel="noreferrer"
+                          style={{
+                            height: 40, padding: '0 16px', border: '1px solid #CBD5E1', borderRadius: 8, background: '#FFFFFF', color: '#0F172A',
+                            fontWeight: 600, fontSize: 14, textDecoration: 'none', display: 'inline-flex', alignItems: 'center',
+                          }}
+                        >
+                          Buka WA
+                        </a>
+                        <button
+                          type="button"
+                          disabled={busyAction}
+                          onClick={() => handleMarkSent(1)}
+                          style={{
+                            height: 40, padding: '0 14px', border: '1px solid #4F46E5', borderRadius: 8, background: '#EEF2FF', color: '#4338CA',
+                            fontWeight: 600, fontSize: 13, cursor: 'pointer', fontFamily: 'inherit',
+                          }}
+                        >
+                          Tandai terkirim
+                        </button>
+                        <span style={{ fontSize: 12, color: '#475569' }}>
+                          {step1.sent_at ? `Terkirim ${step1.sent_at}` : 'Belum terkirim'}
+                        </span>
+                      </div>
+                    </div>
+                  )}
 
-                {escalateOpen && (
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 12, borderRadius: 8, background: '#FEF2F2', border: '1px solid #FECACA' }}>
-                    <div style={{ fontSize: 12, fontWeight: 600, color: '#991B1B' }}>Catatan eskalasi untuk Lead</div>
+                  {step2 && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 14, borderTop: '1px solid #E2E8F0' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
+                        <strong>Langkah 2 · {step2.label} (H+{step2.offset_days})</strong>
+                        <span style={{ fontSize: 12, color: detailCustomer.is_due ? '#B45309' : '#475569', fontWeight: detailCustomer.is_due ? 600 : 400 }}>
+                          {step2.sent_at
+                            ? `Terkirim ${step2.sent_at}`
+                            : detailCustomer.flow_status === 'replied'
+                              ? 'Tidak perlu, customer sudah balas'
+                              : detailCustomer.is_due
+                                ? 'Jatuh tempo hari ini'
+                                : detailCustomer.next_due_on
+                                  ? `Jatuh tempo ${detailCustomer.next_due_on}`
+                                  : `Muncul ${step2.offset_days} hari setelah Pesan 1`}
+                        </span>
+                      </div>
+                      <div style={{
+                        padding: 12, borderRadius: 8, lineHeight: 1.55, whiteSpace: 'pre-line',
+                        border: detailCustomer.is_due ? '1px solid #F59E0B' : '1px dashed #CBD5E1',
+                        color: detailCustomer.is_due || step2.sent_at ? '#1E293B' : '#475569',
+                      }}>
+                        {step2.body || 'Naskah Pesan 2 tidak tersedia.'}
+                      </div>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                        <button
+                          type="button"
+                          onClick={() => handleCopy(2, step2.body)}
+                          style={{ height: 38, padding: '0 14px', border: '1px solid #CBD5E1', borderRadius: 8, background: '#FFFFFF', color: '#0F172A', fontWeight: 600, fontSize: 13, cursor: 'pointer', fontFamily: 'inherit' }}
+                        >
+                          {copiedStep === 2 ? 'Tersalin' : 'Salin Pesan 2'}
+                        </button>
+                        <a
+                          href={buildWaLink(detailCustomer.customer_phone, step2.body)}
+                          target="_blank"
+                          rel="noreferrer"
+                          style={{
+                            height: 38, padding: '0 14px', border: '1px solid #CBD5E1', borderRadius: 8, background: '#FFFFFF', color: '#0F172A',
+                            fontWeight: 600, fontSize: 13, textDecoration: 'none', display: 'inline-flex', alignItems: 'center',
+                          }}
+                        >
+                          Buka WA
+                        </a>
+                        <button
+                          type="button"
+                          disabled={busyAction}
+                          onClick={() => handleMarkSent(2)}
+                          style={{
+                            height: 38, padding: '0 14px', border: '1px solid #4F46E5', borderRadius: 8, background: '#EEF2FF', color: '#4338CA',
+                            fontWeight: 600, fontSize: 13, cursor: 'pointer', fontFamily: 'inherit',
+                          }}
+                        >
+                          Tandai Pesan 2 terkirim
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 14, borderTop: '1px solid #E2E8F0' }}>
+                    <strong>Hasil chat</strong>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                      {OUTCOME_BUTTONS.map(o => {
+                        const on = chosenOutcome === o.key
+                        return (
+                          <button
+                            key={o.key}
+                            type="button"
+                            aria-pressed={on}
+                            onClick={() => setChosenOutcome(on ? null : o.key)}
+                            style={{
+                              height: 40, padding: '0 14px', borderRadius: 8, fontSize: 14, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit',
+                              border: `1px solid ${on ? '#4F46E5' : '#CBD5E1'}`,
+                              background: on ? '#EEF2FF' : '#FFFFFF',
+                              color: on ? '#4338CA' : '#0F172A',
+                            }}
+                          >
+                            {o.label}
+                          </button>
+                        )
+                      })}
+                    </div>
+                    <label style={{ fontSize: 12, color: '#475569', fontWeight: 600 }} htmlFor="pt-resp">Respon customer</label>
                     <textarea
+                      id="pt-resp"
                       rows={2}
-                      value={escalateNote}
-                      onChange={e => setEscalateNote(e.target.value)}
-                      placeholder="Contoh: Customer keluhkan iritasi setelah 3 hari pemakaian..."
-                      style={{ padding: 8, border: '1px solid #FCA5A5', borderRadius: 6, fontSize: 13, fontFamily: 'inherit' }}
+                      value={replyText}
+                      onChange={e => setReplyText(e.target.value)}
+                      placeholder="Apa jawaban customer..."
+                      style={{ padding: 10, border: '1px solid #CBD5E1', borderRadius: 8, fontSize: 14, resize: 'vertical', fontFamily: 'inherit' }}
                     />
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                    <label style={{ fontSize: 12, color: '#475569', fontWeight: 600 }} htmlFor="pt-note">Catatan CS</label>
+                    <textarea
+                      id="pt-note"
+                      rows={2}
+                      value={noteText}
+                      onChange={e => setNoteText(e.target.value)}
+                      placeholder="Catatan untuk diri sendiri atau Lead..."
+                      style={{ padding: 10, border: '1px solid #CBD5E1', borderRadius: 8, fontSize: 14, resize: 'vertical', fontFamily: 'inherit' }}
+                    />
+                    <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
                       <button
                         type="button"
-                        onClick={() => setEscalateOpen(false)}
-                        style={{ height: 34, padding: '0 12px', border: '1px solid #CBD5E1', borderRadius: 6, background: '#FFFFFF', color: '#0F172A', fontSize: 13, cursor: 'pointer', fontFamily: 'inherit' }}
+                        disabled={busyAction}
+                        onClick={() => setEscalateOpen(v => !v)}
+                        style={{ height: 40, padding: '0 16px', border: '1px solid #CBD5E1', borderRadius: 8, background: '#FFFFFF', color: '#B91C1C', fontWeight: 600, fontSize: 14, cursor: 'pointer', fontFamily: 'inherit' }}
                       >
-                        Batal
+                        Eskalasi ke Lead
                       </button>
                       <button
                         type="button"
                         disabled={busyAction}
-                        onClick={handleEscalate}
-                        style={{ height: 34, padding: '0 14px', border: 0, borderRadius: 6, background: '#B91C1C', color: '#FFFFFF', fontWeight: 600, fontSize: 13, cursor: 'pointer', fontFamily: 'inherit' }}
+                        onClick={handleSaveOutcome}
+                        style={{ height: 40, padding: '0 18px', border: 0, borderRadius: 8, background: '#0F172A', color: '#FFFFFF', fontWeight: 600, fontSize: 14, cursor: 'pointer', fontFamily: 'inherit' }}
                       >
-                        Kirim eskalasi
+                        {nextRow ? `Simpan & lanjut #${nextRow.sort_order ?? ''}` : 'Simpan hasil'}
                       </button>
                     </div>
+
+                    {escalateOpen && (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: 12, borderRadius: 8, background: '#FEF2F2', border: '1px solid #FECACA' }}>
+                        <div style={{ fontSize: 12, fontWeight: 600, color: '#991B1B' }}>Catatan eskalasi untuk Lead</div>
+                        <textarea
+                          rows={2}
+                          value={escalateNote}
+                          onChange={e => setEscalateNote(e.target.value)}
+                          placeholder="Contoh: Customer keluhkan iritasi setelah 3 hari pemakaian..."
+                          style={{ padding: 8, border: '1px solid #FCA5A5', borderRadius: 6, fontSize: 13, fontFamily: 'inherit' }}
+                        />
+                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                          <button
+                            type="button"
+                            onClick={() => setEscalateOpen(false)}
+                            style={{ height: 34, padding: '0 12px', border: '1px solid #CBD5E1', borderRadius: 6, background: '#FFFFFF', color: '#0F172A', fontSize: 13, cursor: 'pointer', fontFamily: 'inherit' }}
+                          >
+                            Batal
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busyAction}
+                            onClick={handleEscalate}
+                            style={{ height: 34, padding: '0 14px', border: 0, borderRadius: 6, background: '#B91C1C', color: '#FFFFFF', fontWeight: 600, fontSize: 13, cursor: 'pointer', fontFamily: 'inherit' }}
+                          >
+                            Kirim eskalasi
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
+                </>
+              )}
             </>
           )}
         </aside>

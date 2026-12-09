@@ -333,8 +333,53 @@ export function createTodoProgram(payload: {
   return api.post<CreateProgramResponse>('/lead/todo-programs', payload)
 }
 
-export function listLeadPrograms(brand: string): Promise<{ programs: { id: number; name: string; status: string; cs_count: number; total_customers: number; starts_on: string; deadline: string | null }[] }> {
-  return api.get(`/lead/todo-programs${qs({ brand })}`)
+export interface LeadProgramListItem {
+  id: number
+  brand: string
+  name: string
+  description: string | null
+  source: string | null
+  starts_on: string
+  deadline: string | null
+  status: 'aktif' | 'selesai' | string
+  closed_at: string | null
+  created_at: string
+  not_started: boolean
+  cs_count: number
+  total_customers: number
+  contacted: number
+  replied: number
+  reordered: number
+  open_escalations: number
+}
+
+export interface LeadProgramsListResponse {
+  programs: LeadProgramListItem[]
+  total: number
+  page: number
+  per_page: number
+  last_page: number
+  counts: {
+    aktif: number
+    selesai: number
+    semua: number
+  }
+}
+
+export function listLeadPrograms(params: {
+  status?: 'aktif' | 'selesai' | 'semua'
+  brand?: string
+  q?: string
+  page?: number
+  per_page?: number
+} = {}): Promise<LeadProgramsListResponse> {
+  return api.get(`/lead/todo-programs${qs({
+    status: params.status ?? 'aktif',
+    brand: params.brand || undefined,
+    q: params.q || undefined,
+    page: params.page ?? 1,
+    per_page: params.per_page ?? 20,
+  })}`)
 }
 
 export interface ControlRoomCsRow {

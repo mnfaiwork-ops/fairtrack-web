@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\TodoProgram\CustomerGreetingFormatter;
+use App\TodoProgram\OrderAttribution;
 use App\TodoProgram\TodoProgramSupport;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -14,22 +15,121 @@ use Illuminate\Support\Facades\DB;
  */
 class LeadTodoProgramController extends Controller
 {
-    /** Daftar program untuk brand aktif (dipakai Lead untuk melihat daftar program). */
+    /** Daftar program untuk Control Room Lead (filter status/brand/q, paging maks 20, satu query agregat). */
     public function index(Request $request): JsonResponse
     {
+        $status = (string) $request->query('status', 'aktif');
+        if (! in_array($status, ['aktif', 'selesai', 'semua'], true)) {
+            $status = 'aktif';
+        }
         $brand = $request->query('brand');
-        $q = DB::table('todo_programs as p')
-            ->selectRaw("p.id, p.brand, p.name, p.description, p.source, p.starts_on, p.deadline, p.status,
-                to_char(p.created_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI:SS') AS created_at,
-                (SELECT count(*) FROM todos t WHERE t.program_id = p.id) AS cs_count,
-                (SELECT count(*) FROM todo_customers tc JOIN todos t ON t.id = tc.todo_id WHERE t.program_id = p.id) AS total_customers")
-            ->orderByRaw("CASE WHEN p.status = 'aktif' THEN 0 ELSE 1 END, p.starts_on DESC, p.id DESC");
+        $validBrand = ($brand && in_array($brand, ['amura', 'reglow'], true)) ? $brand : null;
+        $q = trim((string) $request->query('q', ''));
+        $page = max(1, (int) $request->query('page', 1));
+        $perPage = min(20, max(1, (int) $request->query('per_page', 20)));
+        $today = TodoProgramSupport::todayWib();
 
-        if ($brand && in_array($brand, ['amura', 'reglow'], true)) {
-            $q->where('p.brand', $brand);
+        $where = ['1 = 1'];
+        $bindings = [];
+        if ($validBrand) {
+            $where[] = 'p.brand = ?';
+            $bindings[] = $validBrand;
+        }
+        if ($q !== '') {
+            $where[] = 'p.name ILIKE ?';
+            $bindings[] = '%'.addcslashes($q, '\\%_').'%';
+        }
+        $baseWhere = implode(' AND ', $where);
+
+        $countRow = DB::selectOne(
+            "SELECT
+                count(*) FILTER (WHERE p.status = 'aktif') AS aktif,
+                count(*) FILTER (WHERE p.status = 'selesai') AS selesai,
+                count(*) AS semua
+             FROM todo_programs p
+             WHERE {$baseWhere}",
+            $bindings
+        );
+
+        $counts = [
+            'aktif' => (int) ($countRow->aktif ?? 0),
+            'selesai' => (int) ($countRow->selesai ?? 0),
+            'semua' => (int) ($countRow->semua ?? 0),
+        ];
+
+        $statusWhere = $baseWhere;
+        $statusBindings = $bindings;
+        if ($status !== 'semua') {
+            $statusWhere .= ' AND p.status = ?';
+            $statusBindings[] = $status;
         }
 
-        return response()->json(['programs' => $q->get()]);
+        $total = $counts[$status];
+        $offset = ($page - 1) * $perPage;
+
+        $orderSql = $status === 'selesai'
+            ? 'p.closed_at DESC NULLS LAST, p.id DESC'
+            : "CASE WHEN p.status = 'aktif' THEN 0 ELSE 1 END,
+               CASE WHEN p.starts_on > ?::date THEN 1 ELSE 0 END,
+               p.starts_on DESC, p.id DESC";
+        $orderBindings = $status === 'selesai' ? [] : [$today];
+
+        // Satu query agregat untuk semua metrik per program di halaman ini (tanpa N+1).
+        $rows = DB::select(
+            "SELECT p.id, p.brand, p.name, p.description, p.source, p.starts_on, p.deadline, p.status,
+                    to_char(p.closed_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI:SS') AS closed_at,
+                    to_char(p.created_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI:SS') AS created_at,
+                    (p.starts_on > ?::date) AS not_started,
+                    count(DISTINCT t.id) AS cs_count,
+                    count(tc.id) AS total_customers,
+                    count(tc.id) FILTER (WHERE COALESCE(tc.flow_status, 'belum') <> 'belum') AS contacted,
+                    count(tc.id) FILTER (WHERE tc.flow_status IN ('replied', 'reordered')) AS replied,
+                    count(tc.id) FILTER (WHERE tc.flow_status = 'reordered') AS reordered,
+                    count(DISTINCT tc.id) FILTER (
+                        WHERE COALESCE(tc.flow_status, 'belum') NOT IN ('reordered', 'no_response', 'dead')
+                          AND EXISTS (
+                              SELECT 1 FROM todo_customer_events e
+                               WHERE e.todo_customer_id = tc.id AND e.kind = 'escalate'
+                          )
+                    ) AS open_escalations
+             FROM todo_programs p
+             LEFT JOIN todos t ON t.program_id = p.id
+             LEFT JOIN todo_customers tc ON tc.todo_id = t.id
+             WHERE {$statusWhere}
+             GROUP BY p.id
+             ORDER BY {$orderSql}
+             LIMIT ? OFFSET ?",
+            [$today, ...$statusBindings, ...$orderBindings, $perPage, $offset]
+        );
+
+        $programs = array_map(fn ($r) => [
+            'id' => (int) $r->id,
+            'brand' => $r->brand,
+            'name' => $r->name,
+            'description' => $r->description,
+            'source' => $r->source,
+            'starts_on' => $r->starts_on,
+            'deadline' => $r->deadline,
+            'status' => $r->status,
+            'closed_at' => $r->closed_at,
+            'created_at' => $r->created_at,
+            'not_started' => (bool) $r->not_started,
+            'cs_count' => (int) $r->cs_count,
+            'total_customers' => (int) $r->total_customers,
+            'contacted' => (int) $r->contacted,
+            'replied' => (int) $r->replied,
+            'reordered' => (int) $r->reordered,
+            'open_escalations' => (int) $r->open_escalations,
+        ], $rows);
+
+        return response()->json([
+            'programs' => $programs,
+            'total' => $total,
+            'page' => $page,
+            'per_page' => $perPage,
+            'last_page' => max(1, (int) ceil($total / $perPage)),
+            'counts' => $counts,
+        ]);
     }
 
     /**
@@ -771,6 +871,7 @@ class LeadTodoProgramController extends Controller
         DB::transaction(function () use ($program, $now, $lead) {
             DB::table('todo_programs')->where('id', $program)->update([
                 'status' => 'selesai',
+                'closed_at' => $now,
                 'updated_by' => $lead->id,
                 'updated_at' => $now,
             ]);
@@ -872,30 +973,7 @@ class LeadTodoProgramController extends Controller
      */
     private function syncOrderAttribution(int $program, string $brand, int $attributionDays): array
     {
-        $days = max(1, min(90, $attributionDays));
-        $rows = DB::select(
-            "WITH first_sent AS (
-                SELECT tc.id AS tc_id, tc.todo_id, tc.customer_id,
-                       COALESCE(tc.flow_status, 'belum') AS flow_status,
-                       min(e.created_at) AS sent_at
-                FROM todo_customers tc
-                JOIN todos t ON t.id = tc.todo_id
-                JOIN todo_customer_events e ON e.todo_customer_id = tc.id AND e.kind = 'sent'
-                WHERE t.program_id = ?
-                GROUP BY tc.id, tc.todo_id, tc.customer_id, tc.flow_status
-            )
-            SELECT fs.tc_id, fs.todo_id, fs.flow_status,
-                   COALESCE(SUM(COALESCE(o.finance_value, GREATEST(0, COALESCE(o.total, 0) - COALESCE(o.shipping_fee, 0) - COALESCE(o.cod_fee, 0)))), 0) AS revenue
-            FROM first_sent fs
-            JOIN orders o ON o.customer_id = fs.customer_id
-            WHERE o.brand = ?
-              AND COALESCE(o.status_order, '') NOT IN ('cancelled', 'canceled', 'batal', 'returned')
-              AND COALESCE(o.status_fulfillment, '') NOT IN ('cancelled', 'request_cancel', 'request_return')
-              AND o.order_at > fs.sent_at
-              AND o.order_at <= fs.sent_at + (? * interval '1 day')
-            GROUP BY fs.tc_id, fs.todo_id, fs.flow_status",
-            [$program, $brand, $days]
-        );
+        $rows = OrderAttribution::rowsForProgram($program, $brand, $attributionDays);
 
         $revenueByTodo = [];
         $totalRevenue = 0.0;

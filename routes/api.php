@@ -127,8 +127,9 @@ Route::middleware(['role:cs', 'password.changed', 'brand.scope'])->group(functio
     Route::put('/todos/{todo}/status', [TodoController::class, 'updateStatus']);
     Route::post('/todo-customers/{todoCustomer}/contact', [TodoController::class, 'addContact']);
 
-    // Khusus web: To Do Program (T14)
+    // Khusus web: To Do Program (T14 + T15)
     Route::get('/todo-programs', [CsTodoProgramController::class, 'index']);
+    Route::get('/todo-programs/history', [CsTodoProgramController::class, 'history']);
     Route::get('/todo-programs/{program}/queue', [CsTodoProgramController::class, 'queue']);
     Route::get('/todo-programs/{program}/customers/{todoCustomer}', [CsTodoProgramController::class, 'showCustomer']);
     Route::post('/todo-programs/{program}/customers/{todoCustomer}/sent', [CsTodoProgramController::class, 'markSent']);

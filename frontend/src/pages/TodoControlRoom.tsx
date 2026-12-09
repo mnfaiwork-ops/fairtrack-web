@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { getActiveBrand, subscribeActiveBrand } from '../lib/brandStore'
+import { useNarrow } from '../lib/useNarrow'
 import {
   closeTodoProgram,
   exportProgramXlsx,
@@ -15,6 +16,7 @@ import {
   type ControlRoomResponse,
   type CsUserOption,
   type LeadProgramCustomerRow,
+  type LeadProgramListItem,
 } from '../lib/todoProgram'
 
 const FILTER_OPTIONS = [
@@ -31,6 +33,17 @@ const FILTER_OPTIONS = [
 function formatRp(v: number | null | undefined): string {
   if (v === null || v === undefined || Number.isNaN(Number(v))) return '-'
   return 'Rp' + Math.round(Number(v)).toLocaleString('id-ID')
+}
+
+function formatPeriod(startsOn: string, endDate: string | null): string {
+  const fmt = (raw: string) => {
+    const p = raw.slice(0, 10).split('-')
+    if (p.length !== 3) return raw
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
+    return `${Number(p[2])} ${months[Number(p[1]) - 1] ?? p[1]}`
+  }
+  if (!endDate) return fmt(startsOn)
+  return `${fmt(startsOn)} - ${fmt(endDate)}`
 }
 
 function statusBadge(r: LeadProgramCustomerRow): { label: string; bg: string; fg: string } {
@@ -50,32 +63,44 @@ function statusBadge(r: LeadProgramCustomerRow): { label: string; bg: string; fg
 
 export default function TodoControlRoom() {
   const activeBrand = useSyncExternalStore(subscribeActiveBrand, getActiveBrand) ?? 'amura'
+  const narrow = useNarrow()
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const urlProgramId = searchParams.get('program') ? Number(searchParams.get('program')) : null
   const listSectionRef = useRef<HTMLElement | null>(null)
 
-  const [programs, setPrograms] = useState<{ id: number; name: string; status: string; cs_count: number; total_customers: number; starts_on: string; deadline: string | null }[]>([])
-  const [selectedProgramId, setSelectedProgramId] = useState<number | null>(null)
+  // Daftar program berpaging 20 (Frame D)
+  const [statusTab, setStatusTab] = useState<'aktif' | 'selesai' | 'semua'>('aktif')
+  const [brandFilter, setBrandFilter] = useState<string>('')
+  const [searchInput, setSearchInput] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
+  const [progPage, setProgPage] = useState(1)
+  const [programs, setPrograms] = useState<LeadProgramListItem[]>([])
+  const [progCounts, setProgCounts] = useState({ aktif: 0, selesai: 0, semua: 0 })
+  const [progTotal, setProgTotal] = useState(0)
+  const [progLastPage, setProgLastPage] = useState(1)
   const [loadingPrograms, setLoadingPrograms] = useState(true)
+  const [tableExpanded, setTableExpanded] = useState(!urlProgramId)
 
+  const [selectedProgramId, setSelectedProgramId] = useState<number | null>(urlProgramId)
   const [data, setData] = useState<ControlRoomResponse | null>(null)
   const [loadingRoom, setLoadingRoom] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [csOptions, setCsOptions] = useState<CsUserOption[]>([])
 
-  // Fase 3 modals / inline panels
+  // Fase 3 panels
   const [reassignOpen, setReassignOpen] = useState(false)
   const [reassignSourceTodo, setReassignSourceTodo] = useState<number | ''>('')
   const [reassignTargetUser, setReassignTargetUser] = useState<number | ''>('')
   const [reassignCount, setReassignCount] = useState(10)
   const [selectedRowIds, setSelectedRowIds] = useState<number[]>([])
-
   const [scriptsOpen, setScriptsOpen] = useState(false)
   const [editScripts, setEditScripts] = useState<{ code: string; angle: string; step_no: number; body: string }[]>([])
   const [attrDaysInput, setAttrDaysInput] = useState(14)
   const [busyAction, setBusyAction] = useState(false)
 
-  // Daftar customer berpaging 50 (muncul saat Lead klik CS / "Lihat daftar" / posisi / naskah)
+  // Daftar customer berpaging 50
   const [listOpen, setListOpen] = useState(false)
   const [listTodoId, setListTodoId] = useState<number | null>(null)
   const [listFilter, setListFilter] = useState('all')
@@ -87,27 +112,50 @@ export default function TodoControlRoom() {
   const [listLastPage, setListLastPage] = useState(1)
   const [loadingList, setLoadingList] = useState(false)
 
+  // Debounce 300 ms untuk pencarian nama program
   useEffect(() => {
-    let cancelled = false
+    const t = setTimeout(() => {
+      setDebouncedSearch(searchInput.trim())
+      setProgPage(1)
+    }, 300)
+    return () => clearTimeout(t)
+  }, [searchInput])
+
+  // Sinkronkan URL ?program=ID
+  useEffect(() => {
+    setSelectedProgramId(urlProgramId)
+    if (urlProgramId) {
+      setTableExpanded(false)
+    } else {
+      setTableExpanded(true)
+    }
+  }, [urlProgramId])
+
+  const loadPrograms = useCallback(async () => {
     setLoadingPrograms(true)
     setError(null)
-    listLeadPrograms(activeBrand)
-      .then(res => {
-        if (cancelled) return
-        setPrograms(res.programs)
-        setSelectedProgramId(prev => {
-          if (prev && res.programs.some(p => p.id === prev)) return prev
-          return res.programs[0]?.id ?? null
-        })
+    try {
+      const res = await listLeadPrograms({
+        status: statusTab,
+        brand: brandFilter || undefined,
+        q: debouncedSearch || undefined,
+        page: progPage,
+        per_page: 20,
       })
-      .catch(err => {
-        if (!cancelled) setError(err instanceof Error ? err.message : String(err))
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingPrograms(false)
-      })
-    return () => { cancelled = true }
-  }, [activeBrand])
+      setPrograms(res.programs)
+      setProgCounts(res.counts)
+      setProgTotal(res.total)
+      setProgLastPage(res.last_page)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setLoadingPrograms(false)
+    }
+  }, [statusTab, brandFilter, debouncedSearch, progPage])
+
+  useEffect(() => {
+    void loadPrograms()
+  }, [loadPrograms])
 
   const reloadRoom = useCallback(async (pid: number) => {
     setLoadingRoom(true)
@@ -116,16 +164,13 @@ export default function TodoControlRoom() {
       const res = await getControlRoom(pid)
       setData(res)
       setAttrDaysInput(res.program.attribution_days ?? 14)
+      listLeadCsUsers(res.program.brand).then(r => setCsOptions(r.users)).catch(() => {})
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
       setLoadingRoom(false)
     }
   }, [])
-
-  useEffect(() => {
-    listLeadCsUsers(activeBrand).then(r => setCsOptions(r.users)).catch(() => {})
-  }, [activeBrand])
 
   useEffect(() => {
     if (!selectedProgramId) {
@@ -173,6 +218,12 @@ export default function TodoControlRoom() {
       page: listPage,
     })
   }, [listOpen, selectedProgramId, listTodoId, listFilter, listScript, listSearch, listPage, loadCustomerList])
+
+  function pickProgram(id: number) {
+    setNotice(null)
+    setSearchParams({ program: String(id) })
+    setTableExpanded(false)
+  }
 
   function openList(opts: { todoId?: number | null; filter?: string; script?: string }) {
     setListTodoId(opts.todoId ?? null)
@@ -280,15 +331,14 @@ export default function TodoControlRoom() {
 
   async function handleCloseProgram() {
     if (!selectedProgramId || !data) return
-    if (!window.confirm(`Tutup program "${data.program.name}"? Program akan hilang dari antrian CS dan tetap tersimpan di Control Room.`)) return
+    if (!window.confirm(`Tutup program "${data.program.name}"? Program akan pindah ke riwayat CS (hanya lihat) dan tetap tersimpan di Control Room.`)) return
     setBusyAction(true)
     setError(null)
     setNotice(null)
     try {
       await closeTodoProgram(selectedProgramId)
       setNotice('Program ditutup (status selesai).')
-      const list = await listLeadPrograms(activeBrand)
-      setPrograms(list.programs)
+      await loadPrograms()
       await reloadRoom(selectedProgramId)
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
@@ -326,42 +376,235 @@ export default function TodoControlRoom() {
       .join(' lalu ')
   }, [data])
 
+  const isClosed = data?.program.status === 'selesai'
   const rangeStart = listTotal === 0 ? 0 : (listPage - 1) * 50 + 1
   const rangeEnd = Math.min(listPage * 50, listTotal)
+  const progRangeStart = progTotal === 0 ? 0 : (progPage - 1) * 20 + 1
+  const progRangeEnd = Math.min(progPage * 20, progTotal)
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 20, color: '#0F172A', fontSize: 14 }}>
-      <nav aria-label="Program aktif" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
-        <span style={{ fontSize: 12, fontWeight: 600, color: '#475569', marginRight: 4 }}>Program</span>
-        {programs.map(p => {
-          const on = p.id === selectedProgramId
-          return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 18, color: '#0F172A', fontSize: 14, maxWidth: '100%', overflowX: 'hidden' }}>
+      {/* Baris ringkas saat program dipilih dan tabel dilipat (Frame D catatan 2) */}
+      {selectedProgramId && !tableExpanded && (
+        <div style={{
+          display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '8px 12px',
+          padding: '10px 14px', background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 10,
+        }}>
+          <span style={{ fontSize: 13, color: '#475569' }}>Program:</span>
+          <strong style={{ fontSize: 14 }}>{data?.program.name ?? `#${selectedProgramId}`}</strong>
+          {data?.program.status === 'selesai' && (
+            <span style={{ padding: '2px 8px', borderRadius: 6, background: '#F1F5F9', color: '#475569', fontSize: 12, fontWeight: 600 }}>Selesai</span>
+          )}
+          <button
+            type="button"
+            onClick={() => setTableExpanded(true)}
+            style={{
+              height: 34, padding: '0 12px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF',
+              color: '#4F46E5', fontWeight: 600, fontSize: 13, cursor: 'pointer', fontFamily: 'inherit',
+            }}
+          >
+            Ganti
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('/buat-program')}
+            style={{
+              marginLeft: 'auto', height: 36, padding: '0 14px', borderRadius: 8, border: 0,
+              background: '#4F46E5', color: '#FFFFFF', fontWeight: 600, fontSize: 13, cursor: 'pointer', fontFamily: 'inherit',
+            }}
+          >
+            Buat program
+          </button>
+        </div>
+      )}
+
+      {/* Daftar program pengganti baris chip (Frame D) */}
+      {tableExpanded && (
+        <section style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
+            <div role="tablist" style={{ display: 'flex', gap: 4, padding: 3, border: '1px solid #CBD5E1', borderRadius: 8, background: '#FFFFFF' }}>
+              {([
+                ['aktif', `Aktif ${progCounts.aktif}`],
+                ['selesai', `Selesai ${progCounts.selesai}`],
+                ['semua', `Semua ${progCounts.semua}`],
+              ] as const).map(([key, label]) => {
+                const on = statusTab === key
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    role="tab"
+                    aria-selected={on}
+                    onClick={() => { setStatusTab(key); setProgPage(1) }}
+                    style={{
+                      height: 34, padding: '0 12px', border: 0, borderRadius: 6, fontSize: 13, fontWeight: 600,
+                      background: on ? '#0F172A' : 'transparent',
+                      color: on ? '#FFFFFF' : '#334155',
+                      cursor: 'pointer', fontFamily: 'inherit',
+                    }}
+                  >
+                    {label}
+                  </button>
+                )
+              })}
+            </div>
+
+            <select
+              aria-label="Brand"
+              value={brandFilter}
+              onChange={e => { setBrandFilter(e.target.value); setProgPage(1) }}
+              style={{ height: 40, padding: '0 10px', border: '1px solid #CBD5E1', borderRadius: 8, background: '#FFFFFF', fontSize: 13, fontFamily: 'inherit' }}
+            >
+              <option value="">Semua brand</option>
+              <option value="amura">Amura</option>
+              <option value="reglow">Reglow</option>
+            </select>
+
+            <input
+              aria-label="Cari program"
+              value={searchInput}
+              onChange={e => setSearchInput(e.target.value)}
+              placeholder="Cari nama program..."
+              style={{ height: 40, width: narrow ? '100%' : 220, padding: '0 10px', border: '1px solid #CBD5E1', borderRadius: 8, fontSize: 13, fontFamily: 'inherit', boxSizing: 'border-box' }}
+            />
+
             <button
-              key={p.id}
               type="button"
-              onClick={() => setSelectedProgramId(p.id)}
+              onClick={() => navigate('/buat-program')}
               style={{
-                padding: '8px 12px', borderRadius: 8, fontWeight: 600, fontSize: 13, cursor: 'pointer', fontFamily: 'inherit',
-                border: on ? '1px solid #0F172A' : '1px solid #CBD5E1',
-                background: on ? '#0F172A' : '#FFFFFF',
-                color: on ? '#FFFFFF' : '#0F172A',
+                marginLeft: narrow ? 0 : 'auto', height: 40, padding: '0 16px', borderRadius: 8, border: 0,
+                background: '#4F46E5', color: '#FFFFFF', fontWeight: 600, fontSize: 14, cursor: 'pointer', fontFamily: 'inherit',
               }}
             >
-              {p.name}{p.status !== 'aktif' ? ' (Selesai)' : ''}
+              Buat program
             </button>
-          )
-        })}
-        <button
-          type="button"
-          onClick={() => navigate('/buat-program')}
-          style={{
-            marginLeft: 'auto', padding: '10px 16px', borderRadius: 8, border: 0,
-            background: '#4F46E5', color: '#FFFFFF', fontWeight: 600, fontSize: 14, cursor: 'pointer', fontFamily: 'inherit',
-          }}
-        >
-          Buat program
-        </button>
-      </nav>
+          </div>
+
+          {loadingPrograms ? (
+            <div style={{ padding: 24, color: '#64748B', background: '#FFFFFF', borderRadius: 12, border: '1px solid #E2E8F0' }}>Memuat daftar program...</div>
+          ) : programs.length === 0 ? (
+            <section style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 12, padding: 28, textAlign: 'center', color: '#475569' }}>
+              <h2 style={{ margin: '0 0 6px', fontSize: 17, color: '#0F172A' }}>Tidak ada program yang cocok</h2>
+              <p style={{ margin: '0 0 14px', fontSize: 13 }}>Ubah filter atau buat program baru dari file .xlsx To Do CS ({activeBrand.toUpperCase()}).</p>
+            </section>
+          ) : narrow ? (
+            // Daftar kartu untuk HP (< 768 px), tanpa scroll samping di 390 px
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {programs.map(p => {
+                const pct = p.total_customers > 0 ? Math.round((p.contacted / p.total_customers) * 100) : 0
+                const selected = p.id === selectedProgramId
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => pickProgram(p.id)}
+                    style={{
+                      width: '100%', textAlign: 'left', padding: 14, borderRadius: 12, cursor: 'pointer', fontFamily: 'inherit',
+                      background: selected ? '#EEF2FF' : '#FFFFFF',
+                      border: `1px solid ${selected ? '#4F46E5' : '#E2E8F0'}`,
+                      display: 'flex', flexDirection: 'column', gap: 6,
+                    }}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'flex-start' }}>
+                      <strong style={{ color: '#0F172A', fontSize: 14, wordBreak: 'break-word' }}>{p.name}</strong>
+                      <span style={{ padding: '2px 8px', borderRadius: 6, background: '#F1F5F9', color: '#334155', fontSize: 11, fontWeight: 600, flexShrink: 0 }}>
+                        {p.brand === 'amura' ? 'Amura' : 'Reglow'}
+                      </span>
+                    </div>
+                    {p.open_escalations > 0 && (
+                      <div style={{ fontSize: 12, color: '#B45309', fontWeight: 600 }}>{p.open_escalations} eskalasi belum ditangani</div>
+                    )}
+                    {p.not_started && <div style={{ fontSize: 12, color: '#64748B' }}>Belum mulai</div>}
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 12px', fontSize: 12, color: '#475569' }}>
+                      <span>Dichat {pct}% ({p.contacted}/{p.total_customers})</span>
+                      <span>Dibalas {p.replied}</span>
+                      <span>Order lagi {p.reordered}</span>
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
+          ) : (
+            // Tabel desktop berpaging 20 (Frame D)
+            <section style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 12, overflow: 'hidden' }}>
+              <div style={{ overflowX: 'auto' }}>
+                <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+                  <thead>
+                    <tr>
+                      <th scope="col" style={{ textAlign: 'left', padding: '10px 12px', color: '#475569', fontWeight: 600, background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>Program</th>
+                      <th scope="col" style={{ textAlign: 'left', padding: '10px 12px', color: '#475569', fontWeight: 600, background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>Brand</th>
+                      <th scope="col" style={{ textAlign: 'right', padding: '10px 12px', color: '#475569', fontWeight: 600, background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>CS</th>
+                      <th scope="col" style={{ textAlign: 'right', padding: '10px 12px', color: '#475569', fontWeight: 600, background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>Customer</th>
+                      <th scope="col" style={{ textAlign: 'left', padding: '10px 12px', color: '#475569', fontWeight: 600, background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', minWidth: 120 }}>Dichat</th>
+                      <th scope="col" style={{ textAlign: 'right', padding: '10px 12px', color: '#475569', fontWeight: 600, background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>Dibalas</th>
+                      <th scope="col" style={{ textAlign: 'right', padding: '10px 12px', color: '#475569', fontWeight: 600, background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>Order lagi</th>
+                      <th scope="col" style={{ textAlign: 'left', padding: '10px 12px', color: '#475569', fontWeight: 600, background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>Periode</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {programs.map(p => {
+                      const pct = p.total_customers > 0 ? Math.min(100, Math.round((p.contacted / p.total_customers) * 100)) : 0
+                      const selected = p.id === selectedProgramId
+                      return (
+                        <tr
+                          key={p.id}
+                          onClick={() => pickProgram(p.id)}
+                          style={{ cursor: 'pointer', background: selected ? '#EEF2FF' : '#FFFFFF' }}
+                        >
+                          <td style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0' }}>
+                            <div style={{ fontWeight: 600, color: '#0F172A' }}>{p.name}</div>
+                            {p.open_escalations > 0 && (
+                              <div style={{ fontSize: 12, color: '#B45309' }}>{p.open_escalations} eskalasi belum ditangani</div>
+                            )}
+                            {p.not_started && <div style={{ fontSize: 12, color: '#64748B' }}>Belum mulai</div>}
+                          </td>
+                          <td style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0' }}>{p.brand === 'amura' ? 'Amura' : 'Reglow'}</td>
+                          <td style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{p.cs_count}</td>
+                          <td style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{p.total_customers.toLocaleString('id-ID')}</td>
+                          <td style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0' }}>
+                            <div style={{ fontSize: 12, marginBottom: 4, fontVariantNumeric: 'tabular-nums' }}>{pct}%</div>
+                            <div style={{ height: 6, borderRadius: 3, background: '#F1F5F9', overflow: 'hidden' }}>
+                              <div style={{ width: `${pct}%`, height: '100%', background: '#4F46E5' }} />
+                            </div>
+                          </td>
+                          <td style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{p.replied}</td>
+                          <td style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{p.reordered}</td>
+                          <td style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0', whiteSpace: 'nowrap' }}>
+                            {formatPeriod(p.starts_on, p.status === 'selesai' ? (p.closed_at ?? p.deadline) : p.deadline)}
+                          </td>
+                        </tr>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              {progLastPage > 1 && (
+                <nav aria-label="Halaman daftar program" style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderTop: '1px solid #E2E8F0' }}>
+                  <span style={{ fontSize: 12, color: '#475569', marginRight: 'auto' }}>{progRangeStart}-{progRangeEnd} dari {progTotal} · 20 per halaman</span>
+                  <button
+                    type="button"
+                    disabled={progPage <= 1}
+                    onClick={() => setProgPage(p => Math.max(1, p - 1))}
+                    style={{ height: 32, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', color: progPage <= 1 ? '#94A3B8' : '#0F172A', fontWeight: 600, fontSize: 13, fontFamily: 'inherit', cursor: progPage <= 1 ? 'default' : 'pointer' }}
+                  >
+                    Sebelumnya
+                  </button>
+                  <span style={{ fontSize: 13, color: '#475569' }}>Halaman {progPage} / {progLastPage}</span>
+                  <button
+                    type="button"
+                    disabled={progPage >= progLastPage}
+                    onClick={() => setProgPage(p => Math.min(progLastPage, p + 1))}
+                    style={{ height: 32, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', color: progPage >= progLastPage ? '#94A3B8' : '#0F172A', fontWeight: 600, fontSize: 13, fontFamily: 'inherit', cursor: progPage >= progLastPage ? 'default' : 'pointer' }}
+                  >
+                    Berikutnya
+                  </button>
+                </nav>
+              )}
+            </section>
+          )}
+        </section>
+      )}
 
       {error && (
         <div style={{ padding: '12px 16px', borderRadius: 10, background: '#FEF2F2', border: '1px solid #FECACA', color: '#991B1B', fontSize: 13 }}>
@@ -374,23 +617,9 @@ export default function TodoControlRoom() {
         </div>
       )}
 
-      {loadingPrograms ? (
-        <div style={{ padding: 24, color: '#64748B' }}>Memuat daftar program...</div>
-      ) : !selectedProgramId ? (
-        <section style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 12, padding: 32, textAlign: 'center', color: '#475569' }}>
-          <h2 style={{ margin: '0 0 6px', fontSize: 18, color: '#0F172A' }}>Belum ada Program To Do untuk {activeBrand.toUpperCase()}</h2>
-          <p style={{ margin: '0 0 16px', fontSize: 13 }}>Buat program pertama dari file .xlsx To Do CS agar progres per CS terbaca di sini.</p>
-          <button
-            type="button"
-            onClick={() => navigate('/buat-program')}
-            style={{ height: 40, padding: '0 18px', border: 0, borderRadius: 8, background: '#4F46E5', color: '#FFFFFF', fontWeight: 600, fontSize: 14, cursor: 'pointer', fontFamily: 'inherit' }}
-          >
-            Buat program sekarang
-          </button>
-        </section>
-      ) : loadingRoom || !data ? (
+      {selectedProgramId && (loadingRoom || !data) ? (
         <div style={{ padding: 24, color: '#64748B' }}>Memuat data Control Room...</div>
-      ) : (
+      ) : data && (
         <>
           <section style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 12, padding: '20px 24px', display: 'flex', flexWrap: 'wrap', gap: '20px 32px', alignItems: 'center' }}>
             <div style={{ flex: '1 1 380px', minWidth: 0 }}>
@@ -431,29 +660,31 @@ export default function TodoControlRoom() {
               >
                 Lihat daftar ({data.summary.total})
               </button>
-              <button
-                type="button"
-                disabled={data.program.status !== 'aktif'}
-                onClick={() => { setReassignOpen(v => !v); setScriptsOpen(false) }}
-                style={{ height: 38, padding: '0 14px', border: '1px solid #CBD5E1', borderRadius: 8, background: '#FFFFFF', fontWeight: 600, fontSize: 13, color: '#0F172A', cursor: 'pointer', fontFamily: 'inherit' }}
-              >
-                Pindahkan customer
-              </button>
-              <button
-                type="button"
-                disabled={data.program.status !== 'aktif'}
-                onClick={() => navigate(`/buat-program?batch_from=${data.program.id}&name=${encodeURIComponent(data.program.name)}`)}
-                style={{ height: 38, padding: '0 14px', border: '1px solid #CBD5E1', borderRadius: 8, background: '#FFFFFF', fontWeight: 600, fontSize: 13, color: '#0F172A', cursor: 'pointer', fontFamily: 'inherit' }}
-              >
-                Tambah Batch 2
-              </button>
-              <button
-                type="button"
-                onClick={handleOpenScripts}
-                style={{ height: 38, padding: '0 14px', border: '1px solid #CBD5E1', borderRadius: 8, background: '#FFFFFF', fontWeight: 600, fontSize: 13, color: '#0F172A', cursor: 'pointer', fontFamily: 'inherit' }}
-              >
-                Ubah naskah
-              </button>
+              {!isClosed && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => { setReassignOpen(v => !v); setScriptsOpen(false) }}
+                    style={{ height: 38, padding: '0 14px', border: '1px solid #CBD5E1', borderRadius: 8, background: '#FFFFFF', fontWeight: 600, fontSize: 13, color: '#0F172A', cursor: 'pointer', fontFamily: 'inherit' }}
+                  >
+                    Pindahkan customer
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/buat-program?batch_from=${data.program.id}&name=${encodeURIComponent(data.program.name)}`)}
+                    style={{ height: 38, padding: '0 14px', border: '1px solid #CBD5E1', borderRadius: 8, background: '#FFFFFF', fontWeight: 600, fontSize: 13, color: '#0F172A', cursor: 'pointer', fontFamily: 'inherit' }}
+                  >
+                    Tambah Batch 2
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleOpenScripts}
+                    style={{ height: 38, padding: '0 14px', border: '1px solid #CBD5E1', borderRadius: 8, background: '#FFFFFF', fontWeight: 600, fontSize: 13, color: '#0F172A', cursor: 'pointer', fontFamily: 'inherit' }}
+                  >
+                    Ubah naskah
+                  </button>
+                </>
+              )}
               <button
                 type="button"
                 disabled={busyAction}
@@ -462,40 +693,42 @@ export default function TodoControlRoom() {
               >
                 Export xlsx
               </button>
-              {data.program.status === 'aktif' && (
-                <button
-                  type="button"
-                  disabled={busyAction}
-                  onClick={handleCloseProgram}
-                  style={{ height: 38, padding: '0 14px', border: '1px solid #CBD5E1', borderRadius: 8, background: '#FFFFFF', fontWeight: 600, fontSize: 13, color: '#B91C1C', cursor: 'pointer', fontFamily: 'inherit' }}
-                >
-                  Tutup program
-                </button>
+              {!isClosed && (
+                <>
+                  <button
+                    type="button"
+                    disabled={busyAction}
+                    onClick={handleCloseProgram}
+                    style={{ height: 38, padding: '0 14px', border: '1px solid #CBD5E1', borderRadius: 8, background: '#FFFFFF', fontWeight: 600, fontSize: 13, color: '#B91C1C', cursor: 'pointer', fontFamily: 'inherit' }}
+                  >
+                    Tutup program
+                  </button>
+                  <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#475569' }}>
+                    <span>Atribusi</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={90}
+                      value={attrDaysInput}
+                      onChange={e => setAttrDaysInput(Number(e.target.value) || 14)}
+                      style={{ width: 54, height: 32, padding: '0 6px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 13, fontFamily: 'inherit' }}
+                    />
+                    <span>hari</span>
+                    <button
+                      type="button"
+                      disabled={busyAction}
+                      onClick={handleSaveAttribution}
+                      style={{ height: 32, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}
+                    >
+                      Simpan
+                    </button>
+                  </div>
+                </>
               )}
-              <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#475569' }}>
-                <span>Atribusi</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={90}
-                  value={attrDaysInput}
-                  onChange={e => setAttrDaysInput(Number(e.target.value) || 14)}
-                  style={{ width: 54, height: 32, padding: '0 6px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 13, fontFamily: 'inherit' }}
-                />
-                <span>hari</span>
-                <button
-                  type="button"
-                  disabled={busyAction}
-                  onClick={handleSaveAttribution}
-                  style={{ height: 32, padding: '0 10px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: 12, fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}
-                >
-                  Simpan
-                </button>
-              </div>
             </div>
           </section>
 
-          {reassignOpen && (
+          {!isClosed && reassignOpen && (
             <section style={{ background: '#FFFFFF', border: '1px solid #CBD5E1', borderRadius: 12, padding: 16, display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end' }}>
               <div style={{ flexBasis: '100%', fontWeight: 700, fontSize: 15 }}>Pindahkan N customer terbawah yang belum dichat</div>
               <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, fontWeight: 600, color: '#475569' }}>
@@ -534,7 +767,7 @@ export default function TodoControlRoom() {
             </section>
           )}
 
-          {scriptsOpen && (
+          {!isClosed && scriptsOpen && (
             <section style={{ background: '#FFFFFF', border: '1px solid #CBD5E1', borderRadius: 12, padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div>
@@ -587,11 +820,7 @@ export default function TodoControlRoom() {
                   {data.by_cs.map(row => {
                     const pct = row.total > 0 ? Math.min(100, Math.round((row.contacted / row.total) * 100)) : 0
                     return (
-                      <tr
-                        key={row.todo_id}
-                        onClick={() => openList({ todoId: row.todo_id, filter: 'all', script: '' })}
-                        style={{ cursor: 'pointer' }}
-                      >
+                      <tr key={row.todo_id} onClick={() => openList({ todoId: row.todo_id, filter: 'all', script: '' })} style={{ cursor: 'pointer' }}>
                         <th scope="row" style={{ textAlign: 'left', padding: '11px 12px', borderBottom: '1px solid #E2E8F0', fontWeight: 600, color: '#4F46E5' }}>
                           {row.cs_name}
                         </th>
@@ -826,14 +1055,16 @@ export default function TodoControlRoom() {
                 <table style={{ width: '100%', minWidth: 820, borderCollapse: 'separate', borderSpacing: 0, fontSize: 13 }}>
                   <thead>
                     <tr>
-                      <th scope="col" style={{ width: 32, padding: '10px 8px', textAlign: 'center', fontSize: 12, color: '#475569', background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>
-                        <input
-                          type="checkbox"
-                          aria-label="Pilih semua di halaman ini"
-                          checked={listRows.length > 0 && listRows.every(r => selectedRowIds.includes(r.id))}
-                          onChange={e => setSelectedRowIds(e.target.checked ? listRows.map(r => r.id) : [])}
-                        />
-                      </th>
+                      {!isClosed && (
+                        <th scope="col" style={{ width: 32, padding: '10px 8px', textAlign: 'center', fontSize: 12, color: '#475569', background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>
+                          <input
+                            type="checkbox"
+                            aria-label="Pilih semua di halaman ini"
+                            checked={listRows.length > 0 && listRows.every(r => selectedRowIds.includes(r.id))}
+                            onChange={e => setSelectedRowIds(e.target.checked ? listRows.map(r => r.id) : [])}
+                          />
+                        </th>
+                      )}
                       <th scope="col" style={{ padding: '10px 12px', textAlign: 'left', fontSize: 12, color: '#475569', background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>#</th>
                       <th scope="col" style={{ padding: '10px 12px', textAlign: 'left', fontSize: 12, color: '#475569', background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>CS</th>
                       <th scope="col" style={{ padding: '10px 12px', textAlign: 'left', fontSize: 12, color: '#475569', background: '#F8FAFC', borderBottom: '1px solid #E2E8F0' }}>Customer</th>
@@ -845,21 +1076,23 @@ export default function TodoControlRoom() {
                   </thead>
                   <tbody>
                     {loadingList ? (
-                      <tr><td colSpan={8} style={{ padding: 24, textAlign: 'center', color: '#64748B' }}>Memuat daftar customer...</td></tr>
+                      <tr><td colSpan={isClosed ? 7 : 8} style={{ padding: 24, textAlign: 'center', color: '#64748B' }}>Memuat daftar customer...</td></tr>
                     ) : listRows.length === 0 ? (
-                      <tr><td colSpan={8} style={{ padding: 24, textAlign: 'center', color: '#64748B' }}>Tidak ada customer sesuai filter ini.</td></tr>
+                      <tr><td colSpan={isClosed ? 7 : 8} style={{ padding: 24, textAlign: 'center', color: '#64748B' }}>Tidak ada customer sesuai filter ini.</td></tr>
                     ) : listRows.map(r => {
                       const b = statusBadge(r)
                       const checked = selectedRowIds.includes(r.id)
                       return (
                         <tr key={r.id}>
-                          <td style={{ padding: '10px 8px', borderBottom: '1px solid #E2E8F0', textAlign: 'center' }}>
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={e => setSelectedRowIds(prev => e.target.checked ? [...prev, r.id] : prev.filter(id => id !== r.id))}
-                            />
-                          </td>
+                          {!isClosed && (
+                            <td style={{ padding: '10px 8px', borderBottom: '1px solid #E2E8F0', textAlign: 'center' }}>
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={e => setSelectedRowIds(prev => e.target.checked ? [...prev, r.id] : prev.filter(id => id !== r.id))}
+                              />
+                            </td>
+                          )}
                           <td style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0', fontVariantNumeric: 'tabular-nums', color: '#475569' }}>{r.sort_order ?? '-'}</td>
                           <td style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0', fontWeight: 600 }}>{r.cs_name}</td>
                           <td style={{ padding: '10px 12px', borderBottom: '1px solid #E2E8F0' }}>
@@ -886,7 +1119,7 @@ export default function TodoControlRoom() {
                 </table>
               </div>
 
-              {selectedRowIds.length > 0 && (
+              {!isClosed && selectedRowIds.length > 0 && (
                 <div style={{ padding: '10px 16px', background: '#EEF2FF', borderTop: '1px solid #C7D2FE', display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
                   <strong style={{ fontSize: 13, color: '#3730A3' }}>{selectedRowIds.length} customer dipilih</strong>
                   <select
