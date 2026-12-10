@@ -8,10 +8,11 @@ import {
   setNotificationSoundEnabled,
   type NotificationSoundKind,
 } from '../lib/notificationSound'
+import { PushPrompt, PushStatusRow, usePushState } from './PushPermission' // khusus web
 
 export interface NotificationItem {
   key: string
-  kind: 'return_alert' | 'cp_reminder' | 'reward' | 'kpi_drop' | 'target_lag'
+  kind: string
   severity: 'danger' | 'warning' | 'success'
   sound: NotificationSoundKind
   badge: string
@@ -84,6 +85,18 @@ export default function NotificationCenter({
 }) {
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
+  const push = usePushState() // khusus web: notifikasi browser
+
+  // Notifikasi ringkasan dari push membuka '/?notif=1': langsung buka panel lonceng.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('notif') === '1') {
+      setOpen(true)
+      params.delete('notif')
+      const q = params.toString()
+      window.history.replaceState(null, '', window.location.pathname + (q ? `?${q}` : '') + window.location.hash)
+    }
+  }, [])
   const [filter, setFilter] = useState<'all' | 'urgent' | 'reminder'>('all')
   const [items, setItems] = useState<NotificationItem[]>([])
   const [readKeys, setReadKeys] = useState<Set<string>>(() => loadReadKeys(scope))
@@ -184,6 +197,7 @@ export default function NotificationCenter({
 
   return (
     <>
+      <PushPrompt push={push} />
       <div ref={panelRef} style={{ position: 'relative', display: 'inline-flex' }}>
         <button
           type="button"
@@ -267,6 +281,8 @@ export default function NotificationCenter({
                   )}
                 </div>
               </div>
+
+              <PushStatusRow push={push} />
 
               <div style={{ display: 'flex', gap: 6 }}>
                 {([

@@ -42,6 +42,14 @@ return [
         ],
     ],
 
+    // Notifikasi browser (Web Push). Kunci VAPID dibuat sekali dengan `php artisan fairtrack:webpush-keys`.
+    // Kunci privat hanya di .env server; kunci publik boleh dikirim ke browser.
+    'webpush' => [
+        'public_key' => env('WEBPUSH_PUBLIC_KEY'),
+        'private_key' => env('WEBPUSH_PRIVATE_KEY'),
+        'subject' => env('WEBPUSH_SUBJECT', 'https://ft.sinergisuperapp.com'),
+    ],
+
     // Kirimdev API. Satu key per brand, hanya di server (jangan pernah lewat VITE_).
     'kirimdev' => [
         'base_url' => env('KIRIMDEV_API_URL', 'https://api.kirimdev.com/v1'),

@@ -17,7 +17,7 @@ File ini berlaku untuk semua agent (Claude Code, Codex, Cursor). `CLAUDE.md` han
 | Server verify | `sudo -u crm-sinergi env DB_DATABASE=fairtrack_web_verify php artisan serve --host=127.0.0.1 --port=8011` |
 | Matikan server verify | `pkill -f '[a]rtisan serve --host=127.0.0.1 --port=8011'` |
 
-Cron: `* * * * * php artisan schedule:run` di PC kantor (sync Soscom 30 menit, `fairtrack:derived-refresh` 02:00, `fairtrack:derived-run-requested` tiap menit).
+Cron: `* * * * * php artisan schedule:run` di PC kantor (sync Soscom 30 menit, `fairtrack:derived-refresh` 02:00, `fairtrack:derived-run-requested` tiap menit, `fairtrack:push-notify` tiap menit).
 
 `fairtrack:derived-refresh` menghitung `rfm,cltv,btyd,funnel`. Bagian `funnel` mengisi tabel `funnel_gate_rows` untuk halaman Corong Drop-off. Hitung sendiri di verify: `php artisan fairtrack:derived-refresh --only=funnel` (opsional `--today=YYYY-MM-DD` untuk mengunci tanggal).
 
@@ -53,6 +53,7 @@ Agent yang men-deploy di server produksi (`ft.sinergisuperapp.com`): ikuti `depl
 - Fitur khusus web (tidak ada di desktop, jangan tertimpa saat sinkron):
   - Corong Drop-off (`/corong-drop-off`, spec `docs/superpowers/specs/2026-12-04-corong-drop-off-design.md`).
   - Retur Harian per CS di tab Analitik Return Alert: `components/ReturnDailyPerCs.tsx`, `lib/returnDailyPerCs.ts`, endpoint `/api/lead/return-daily-per-cs` (`app/Lead/ReturnDailyPerCs.php`). Di `pages/ReturnAlert.tsx` ada satu import dan satu baris `<ReturnDailyPerCs …/>` bertanda "khusus web": pasang lagi kalau sinkron desktop menimpanya. Spec `docs/superpowers/specs/2026-12-05-retur-harian-per-cs-design.md`.
+  - Notifikasi browser (Web Push): `components/PushPermission.tsx`, `lib/webPush.ts`, handler `push` dan `notificationclick` di `frontend/public/sw.js`, endpoint `/api/push/...`, isi lonceng di `app/Support/NotificationFeed.php`. Di `components/NotificationCenter.tsx` ada import dan dua komponen bertanda `// khusus web`.
   - To Do Program (CS) dan To Do Control Room (Lead) (kartu `docs/tasks/T14-todo-program.md`, `docs/tasks/T15-todo-multi-program.md`): `cs/pages/ProgramTodo.tsx`, `cs/pages/ProgramTodoHub.tsx` (hub daftar program saat URL tanpa `?program=`), `cs/lib/programTodo.ts`, `pages/TodoControlRoom.tsx`, `pages/BuatProgram.tsx`, `lib/todoProgram.ts`, endpoint `/api/todo-programs/...` (termasuk `/api/todo-programs/history` dan `/api/todo-programs/insights`) dan `/api/lead/todo-programs/...`. Di `cs/CsShell.tsx` dan `components/AppShell.tsx` ada menu dan route bertanda `// khusus web`.
 
 ## Paritas Lead
@@ -74,6 +75,7 @@ Bahasa Indonesia, format `feat(cs): ...` / `fix(lead): ...`. Commit hanya kalau 
 ## Proses latar
 
 - Queue `database`. Worker dijalankan scheduler tiap menit (`queue:work --stop-when-empty --max-time=50`). Dipakai callback Everpro dan tombol sinkron Kirimdev.
+- `fairtrack:push-notify` tiap menit: kirim notifikasi browser (Web Push) untuk item lonceng yang baru, satu kali per kejadian (`push_deliveries`). Diam kalau `WEBPUSH_PUBLIC_KEY`/`WEBPUSH_PRIVATE_KEY` kosong. Buat kunci sekali per server: `php artisan fairtrack:webpush-keys` (menulis ke `.env`, kunci privat tidak dicetak). Jangan ganti kunci kalau sudah ada pelanggan: semua langganan lama jadi tidak berlaku.
 - `fairtrack:kirimdev-sync` tiap 15 menit. Brand tanpa `KIRIMDEV_KEY_*` dilewati.
 - Hitung ulang yang diminta dari web (RFM, CLTV, BTYD, duplikasi) masuk cache dan dikerjakan `fairtrack:derived-run-requested` tiap menit. Di verify tidak ada cron: jalankan command itu sendiri setelah menekan tombolnya.
 

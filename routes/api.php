@@ -21,6 +21,7 @@ use App\Http\Controllers\LeadShellController;
 use App\Http\Controllers\LeadWriteController;
 use App\Http\Controllers\IssueReportController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\PushSubscriptionController;
 use App\Http\Controllers\OwnerTokenController;
 use App\Http\Controllers\PengajuanController;
 use App\Http\Controllers\PosController;
@@ -68,6 +69,10 @@ Route::middleware('role:cs')->group(function () {
     Route::post('/auth/avatar', [AuthController::class, 'uploadAvatar'])->middleware('password.changed');
     Route::delete('/auth/avatar', [AuthController::class, 'deleteAvatar'])->middleware('password.changed');
     Route::get('/notifications', [NotificationController::class, 'index'])->middleware('password.changed');
+    Route::get('/push/config', [PushSubscriptionController::class, 'config'])->middleware('password.changed');
+    Route::post('/push/subscribe', [PushSubscriptionController::class, 'subscribe'])->middleware('password.changed');
+    Route::post('/push/unsubscribe', [PushSubscriptionController::class, 'unsubscribe'])->middleware('password.changed');
+    Route::post('/push/test', [PushSubscriptionController::class, 'test'])->middleware(['password.changed', 'throttle:6,1']);
 });
 
 Route::middleware(['role:admin', 'password.changed'])->group(function () {

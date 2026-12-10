@@ -91,6 +91,8 @@ class FairtrackSchemaTest extends TestCase
             'pengajuans->users',
             'pengajuans->users',
             'pengajuans->users',
+            'push_deliveries->users',
+            'push_subscriptions->users',
             'return_alerts->users',
             'return_handling_events->users',
             'stock_snapshots->stock_imports',
