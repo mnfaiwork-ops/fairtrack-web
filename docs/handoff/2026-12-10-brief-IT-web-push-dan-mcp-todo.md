@@ -23,6 +23,7 @@ date: 2026-12-10
    - Command `fairtrack:push-notify`, dijalankan scheduler tiap menit. Cron `schedule:run` yang sudah ada cukup, tidak perlu cron baru.
    - Command `fairtrack:webpush-keys` untuk membuat kunci VAPID sekali saja.
    - Perubahan frontend dan service worker (`/sw.js`), jadi perlu build ulang.
+3. **Dua tool MCP To Do Program.** `get_todo_programs` (baca daftar program, progres per CS, naskah, daftar customer) dan `manage_todo_program` (tutup program, ubah deadline, ubah naskah, pindah customer antar CS, jendela atribusi). Tool tulisnya ikut izin `mcp:todo`. Tanpa migrasi.
 
 ## Langkah
 
@@ -39,7 +40,7 @@ run() { sudo -u "$APP_USER" -H bash -lc "cd $APP_DIR && $*"; }
    run "git fetch origin && git pull --ff-only origin master"
    run "git log -4 --oneline"
    ```
-   Working tree harus bersih. Dua commit teratas: `feat(notif): ...` dan `feat(mcp): izin mcp:todo ...`.
+   Working tree harus bersih. Tiga commit teratas: `feat(mcp): tool get_todo_programs ...`, `feat(notif): ...`, dan `feat(mcp): izin mcp:todo ...`.
 
 2. Backup DB, karena ada migrasi:
    ```bash
@@ -94,7 +95,7 @@ grep -c '\.ERROR' "$APP_DIR/storage/logs/laravel.log"
 
 | Cek | Target |
 |---|---|
-| HEAD | hash commit `feat(notif)` |
+| HEAD | hash commit `feat(mcp): tool get_todo_programs ...` |
 | Migrasi pending | `0` |
 | Kunci Web Push | `kunci ada` |
 | Halaman utama | `200` |

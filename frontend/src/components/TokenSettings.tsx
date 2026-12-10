@@ -352,7 +352,7 @@ export default function TokenSettings() {
       <div style={{ ...cardStyle, padding: 24 }}>
         <h2 style={{ fontSize: 16, fontWeight: 600, color: 'var(--color-text-primary)', margin: '0 0 4px' }}>Token MCP Server (/mcp)</h2>
         <p style={{ fontSize: 12, color: 'var(--color-text-muted)', margin: '0 0 16px' }}>
-          Dipakai untuk menghubungkan Antigravity, Claude Code, atau OpenCode ke FairTrack MCP Server via HTTP. Token biasa hanya bisa baca. Izin tulis (isi harga SKU, target, pasangan CS, alias, buat dan reset akun) hanya untuk akun owner. Izin tulis To Do (buat, ubah, dan tautkan To Do CS) boleh untuk owner dan admin.
+          Dipakai untuk menghubungkan Antigravity, Claude Code, atau OpenCode ke FairTrack MCP Server via HTTP. Token biasa hanya bisa baca. Izin tulis (isi harga SKU, target, pasangan CS, alias, buat dan reset akun) hanya untuk akun owner. Izin tulis To Do (buat, ubah, dan tautkan To Do CS, serta kelola To Do Program: tutup, deadline, naskah, pindah customer) boleh untuk owner dan admin.
         </p>
 
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
@@ -379,7 +379,7 @@ export default function TokenSettings() {
             Izin tulis (setup)
           </label>
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 40, fontSize: 13, color: 'var(--color-text-primary)', cursor: 'pointer' }}
-            title="Lead (admin) bisa membuat, mengubah, dan menautkan To Do CS lewat MCP. Tool tulis lain tetap khusus owner.">
+            title="Lead (admin) bisa membuat, mengubah, dan menautkan To Do CS, serta mengelola To Do Program lewat MCP. Tool tulis lain tetap khusus owner.">
             <input type="checkbox" checked={mcpTodo || (mcpWrite && mcpOwnerSelected)} disabled={mcpWrite && mcpOwnerSelected}
               onChange={e => setMcpTodo(e.target.checked)} style={{ width: 18, height: 18, margin: 0, accentColor: 'var(--color-primary)' }} />
             Izin tulis To Do

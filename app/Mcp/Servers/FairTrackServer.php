@@ -10,6 +10,7 @@ use App\Mcp\Tools\Read\GetReturnAlertsTool;
 use App\Mcp\Tools\Read\GetRfmCltvSummaryTool;
 use App\Mcp\Tools\Read\GetStockSnapshotTool;
 use App\Mcp\Tools\Read\GetSyncAndBroadcastStatusTool;
+use App\Mcp\Tools\Read\GetTodoProgramsTool;
 use App\Mcp\Tools\Read\GetUnassignedOrdersTool;
 use App\Mcp\Tools\Read\ListAccountsTool;
 use App\Mcp\Tools\Read\QueryLeadReadonlyTool;
@@ -21,6 +22,7 @@ use App\Mcp\Tools\Write\ManageCsPairsTool;
 use App\Mcp\Tools\Write\ManageCsTodoCustomersTool;
 use App\Mcp\Tools\Write\ManagePosBundlesTool;
 use App\Mcp\Tools\Write\ManagePosProductsTool;
+use App\Mcp\Tools\Write\ManageTodoProgramTool;
 use App\Mcp\Tools\Write\ResetAccountPasswordsTool;
 use App\Mcp\Tools\Write\SetSkuPricesTool;
 use App\Mcp\Tools\Write\SetTargetsTool;
@@ -32,7 +34,7 @@ use Laravel\Mcp\Server\Attributes\Version;
 #[Name('FairTrack Web')]
 #[Version('1.1.0')]
 #[Instructions(<<<'MARKDOWN'
-    FairTrack Web MCP Server untuk Owner dan CRM Lead. Tool baca untuk owner/admin; tool tulis (setup) hanya untuk owner dengan token mcp:write. Tool To Do (assign_cs_todos, manage_cs_todo_customers, link_todos_to_program) juga untuk owner/admin dengan token mcp:todo; admin dengan brand_scope hanya di brand-nya.
+    FairTrack Web MCP Server untuk Owner dan CRM Lead. Tool baca untuk owner/admin; tool tulis (setup) hanya untuk owner dengan token mcp:write. Tool To Do (assign_cs_todos, manage_cs_todo_customers, link_todos_to_program, manage_todo_program) juga untuk owner/admin dengan token mcp:todo; admin dengan brand_scope hanya di brand-nya.
 
     Aturan bisnis FairTrack:
     - Brand: `amura` dan `reglow`.
@@ -42,8 +44,10 @@ use Laravel\Mcp\Server\Attributes\Version;
     - GMV Finance: order batal bernilai 0, order retur tetap dihitung.
     - Tool baca (get_*, query_lead_readonly) berjalan lewat role PostgreSQL `fairtrack_lead_ro` (read-only).
     - Gunakan tool terstruktur terlebih dahulu sebelum memakai `query_lead_readonly`.
+    - To Do Program (progres per program dan per CS, perlu perhatian, naskah, daftar customer): `get_todo_programs`.
+      Tabel To Do Program tidak terbuka untuk `query_lead_readonly`.
 
-    Tool tulis (set_sku_prices, set_targets, manage_cs_pairs, manage_cs_alias, create_accounts, reset_account_passwords, manage_pos_products, manage_pos_bundles, assign_cs_todos, manage_cs_todo_customers, link_todos_to_program):
+    Tool tulis (set_sku_prices, set_targets, manage_cs_pairs, manage_cs_alias, create_accounts, reset_account_passwords, manage_pos_products, manage_pos_bundles, assign_cs_todos, manage_cs_todo_customers, link_todos_to_program, manage_todo_program):
     - Selalu panggil dulu tanpa apply (pratinjau), tunjukkan perubahan dan peringatan ke pengguna, lalu panggil lagi
       dengan apply=true hanya setelah pengguna menyetujui pratinjau itu.
     - Akun CS terhubung ke datanya lewat nama: display_name akun = nama CS retensi di order (tanpa beda huruf/spasi),
@@ -68,6 +72,7 @@ class FairTrackServer extends Server
         GetSyncAndBroadcastStatusTool::class,
         QueryLeadReadonlyTool::class,
         ListAccountsTool::class,
+        GetTodoProgramsTool::class,
         SetSkuPricesTool::class,
         SetTargetsTool::class,
         ManageCsPairsTool::class,
@@ -79,5 +84,6 @@ class FairTrackServer extends Server
         AssignCsTodosTool::class,
         ManageCsTodoCustomersTool::class,
         LinkTodosToProgramTool::class,
+        ManageTodoProgramTool::class,
     ];
 }

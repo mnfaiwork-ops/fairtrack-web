@@ -137,6 +137,17 @@ class LeadTodoProgramController extends Controller
      */
     public function controlRoom(int $program): JsonResponse
     {
+        return response()->json($this->controlRoomData($program));
+    }
+
+    /**
+     * Data Control Room satu program. $syncAttribution=false dipakai pembaca MCP: omzet atribusi tetap
+     * dihitung, tetapi customer yang order lagi tidak ditandai reordered (tidak ada tulisan).
+     *
+     * @return array<string, mixed>
+     */
+    public function controlRoomData(int $program, bool $syncAttribution = true): array
+    {
         $prog = DB::table('todo_programs')
             ->where('id', $program)
             ->selectRaw("id, brand, name, description, source, starts_on, deadline, status,
@@ -146,7 +157,7 @@ class LeadTodoProgramController extends Controller
         abort_unless($prog, 404);
 
         // Fase 3: sinkronisasi atribusi order sah setelah event sent pertama dalam attribution_days hari
-        $attribution = $this->syncOrderAttribution($program, (string) $prog->brand, (int) $prog->attribution_days);
+        $attribution = $this->syncOrderAttribution($program, (string) $prog->brand, (int) $prog->attribution_days, $syncAttribution);
 
         $today = TodoProgramSupport::todayWib();
         $terminalKeys = DB::table('todo_program_statuses')
@@ -340,7 +351,7 @@ class LeadTodoProgramController extends Controller
             ?: ($b['contacted'] <=> $a['contacted'])
             ?: strcmp($a['code'], $b['code']));
 
-        return response()->json([
+        return [
             'program' => [
                 'id' => (int) $prog->id,
                 'brand' => $prog->brand,
@@ -369,6 +380,7 @@ class LeadTodoProgramController extends Controller
                 'reordered' => $totalReordered,
                 'reorder_revenue' => round((float) $attribution['total_revenue']),
                 'initial_order_value' => round($totalInitialValue),
+                'pending_reorder_marks' => $attribution['pending_reorder_marks'],
             ],
             'by_cs' => $byCs,
             'positions' => $positions,
@@ -387,7 +399,7 @@ class LeadTodoProgramController extends Controller
                 'lagging_cs' => $laggingCs,
             ],
             'scripts' => $scripts,
-        ]);
+        ];
     }
 
     /**
@@ -969,9 +981,9 @@ class LeadTodoProgramController extends Controller
      * Hitung atribusi order dari tabel orders (tanpa duplikasi data order) dan otomatis tandai reordered
      * untuk customer yang punya order sah dalam $attributionDays hari setelah event sent pertama.
      *
-     * @return array{revenue_by_todo: array<int, float>, total_revenue: float}
+     * @return array{revenue_by_todo: array<int, float>, total_revenue: float, pending_reorder_marks: int}
      */
-    private function syncOrderAttribution(int $program, string $brand, int $attributionDays): array
+    private function syncOrderAttribution(int $program, string $brand, int $attributionDays, bool $write = true): array
     {
         $rows = OrderAttribution::rowsForProgram($program, $brand, $attributionDays);
 
@@ -990,7 +1002,7 @@ class LeadTodoProgramController extends Controller
             }
         }
 
-        if ($toMarkReordered !== []) {
+        if ($write && $toMarkReordered !== []) {
             $now = Carbon::now();
             DB::transaction(function () use ($toMarkReordered, $now) {
                 DB::table('todo_customers')
@@ -1022,6 +1034,7 @@ class LeadTodoProgramController extends Controller
         return [
             'revenue_by_todo' => $revenueByTodo,
             'total_revenue' => $totalRevenue,
+            'pending_reorder_marks' => $write ? 0 : count($toMarkReordered),
         ];
     }
 
