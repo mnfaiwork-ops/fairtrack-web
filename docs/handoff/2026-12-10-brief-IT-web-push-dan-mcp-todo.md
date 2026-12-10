@@ -11,6 +11,7 @@ date: 2026-12-10
 - **Tanggal:** 10 Desember 2026
 - **Repo:** `mnfaiwork-ops/fairtrack-web`, branch `master`
 - **Acuan:** `deploy/DEPLOY-AGENT.md` (semua aturannya tetap berlaku)
+- **Versi untuk agent IT:** `docs/handoff/2026-12-10-agent-IT-deploy-web-push-dan-mcp-todo-program.md`
 - **Commit sebelum rilis ini:** `238b430` (tool `link_todos_to_program`)
 
 ## Isi rilis
