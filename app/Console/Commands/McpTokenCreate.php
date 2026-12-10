@@ -62,7 +62,7 @@ class McpTokenCreate extends Command
 
             return self::FAILURE;
         }
-        if (in_array(McpToken::ABILITY_WRITE, $abilities, true)) {
+        if (array_intersect([McpToken::ABILITY_WRITE, McpToken::ABILITY_TODO], $abilities) !== []) {
             $abilities = array_values(array_unique([...$abilities, McpToken::ABILITY_READ]));
         }
 

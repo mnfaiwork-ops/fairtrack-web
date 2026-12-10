@@ -35,6 +35,11 @@ class LinkTodosToProgramTool extends WriteTool
         'komplain_retur' => 'replied',
     ];
 
+    protected function writeScope(): ?string
+    {
+        return McpWrite::SCOPE_TODO;
+    }
+
     protected function toolName(): string
     {
         return 'link_todos_to_program';
@@ -110,6 +115,9 @@ class LinkTodosToProgramTool extends WriteTool
             return Response::error('Semua To Do harus satu brand dan brand-nya terisi. Ditemukan: '.$brands->implode(', ').'.');
         }
         $brand = $brands->first();
+        if ($brandError = McpWrite::brandDenied($brand)) {
+            return Response::error($brandError);
+        }
 
         // 2. Program tujuan
         $programId = $input['program_id'] !== null ? (int) $input['program_id'] : null;

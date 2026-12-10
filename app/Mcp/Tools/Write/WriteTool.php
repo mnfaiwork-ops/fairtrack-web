@@ -9,7 +9,8 @@ use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Tool;
 
 /**
- * Dasar tool tulis: hanya tampil dan jalan untuk owner dengan izin mcp:write, mencatat audit,
+ * Dasar tool tulis: hanya tampil dan jalan untuk owner dengan izin mcp:write (tool To Do juga untuk
+ * owner/admin dengan mcp:todo), mencatat audit,
  * dan meneruskan flag apply (default pratinjau).
  */
 abstract class WriteTool extends Tool
@@ -18,17 +19,23 @@ abstract class WriteTool extends Tool
 
     abstract protected function run(Request $request, bool $apply): Response;
 
+    /** null = khusus owner dengan mcp:write; McpWrite::SCOPE_TODO = juga admin dengan mcp:todo. */
+    protected function writeScope(): ?string
+    {
+        return null;
+    }
+
     public function shouldRegister(): bool
     {
-        return McpWrite::allowed();
+        return McpWrite::allowed($this->writeScope());
     }
 
     public function handle(Request $request): Response
     {
         $started = microtime(true);
         $args = $request->all();
-        if ($denied = McpWrite::denied()) {
-            McpAudit::record($this->toolName(), $args, $started, null, 'ditolak: bukan owner atau tanpa mcp:write');
+        if ($denied = McpWrite::denied($this->writeScope())) {
+            McpAudit::record($this->toolName(), $args, $started, null, 'ditolak: izin tulis tidak cukup');
 
             return $denied;
         }

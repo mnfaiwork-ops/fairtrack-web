@@ -18,7 +18,10 @@ class McpToken extends Model
 
     public const ABILITY_WRITE = 'mcp:write';
 
-    public const VALID_ABILITIES = [self::ABILITY_READ, self::ABILITY_WRITE];
+    /** Izin tulis terbatas pada tool To Do (assign, kelola customer, tautkan ke program). Boleh untuk owner dan admin (Lead). */
+    public const ABILITY_TODO = 'mcp:todo';
+
+    public const VALID_ABILITIES = [self::ABILITY_READ, self::ABILITY_WRITE, self::ABILITY_TODO];
 
     public $timestamps = false;
 

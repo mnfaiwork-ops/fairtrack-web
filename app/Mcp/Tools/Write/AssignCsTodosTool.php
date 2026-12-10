@@ -28,6 +28,11 @@ class AssignCsTodosTool extends WriteTool
 
     private const MAX_SAMPLE_IDS = 20;
 
+    protected function writeScope(): ?string
+    {
+        return McpWrite::SCOPE_TODO;
+    }
+
     protected function toolName(): string
     {
         return 'assign_cs_todos';
@@ -63,6 +68,9 @@ class AssignCsTodosTool extends WriteTool
         }
 
         $brand = (string) $input['brand'];
+        if ($brandError = McpWrite::brandDenied($brand)) {
+            return Response::error($brandError);
+        }
         $title = (string) $input['title'];
         $description = isset($input['description']) && trim((string) $input['description']) !== ''
             ? trim((string) $input['description'])

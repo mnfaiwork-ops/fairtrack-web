@@ -25,22 +25,49 @@ final class McpWrite
         return $user ?? auth()->user();
     }
 
-    public static function allowed(): bool
+    /** Lingkup tool tulis To Do: owner dengan mcp:write, atau owner/admin dengan mcp:todo. */
+    public const SCOPE_TODO = 'todo';
+
+    public static function allowed(?string $scope = null): bool
     {
         $user = self::user();
-        if (! $user instanceof User || $user->role !== 'owner' || ! $user->is_active) {
+        if (! $user instanceof User || ! $user->is_active) {
             return false;
         }
         $token = app()->bound('request') ? request()->attributes->get('mcp_token') : null;
+        $has = fn (string $ability) => ! $token instanceof McpToken || $token->hasAbility($ability);
 
-        return ! $token instanceof McpToken || $token->hasAbility(McpToken::ABILITY_WRITE);
+        if ($user->role === 'owner' && $has(McpToken::ABILITY_WRITE)) {
+            return true;
+        }
+
+        // Tanpa token (stdio) hanya owner; admin wajib token HTTP berizin mcp:todo.
+        return $scope === self::SCOPE_TODO
+            && in_array($user->role, ['owner', 'admin'], true)
+            && $token instanceof McpToken
+            && $token->hasAbility(McpToken::ABILITY_TODO);
     }
 
-    public static function denied(): ?Response
+    public static function denied(?string $scope = null): ?Response
     {
-        return self::allowed()
-            ? null
-            : Response::error('Tool tulis hanya untuk akun owner dengan token MCP berizin mcp:write.');
+        if (self::allowed($scope)) {
+            return null;
+        }
+
+        return Response::error($scope === self::SCOPE_TODO
+            ? 'Tool To Do hanya untuk owner (mcp:write) atau owner/admin dengan token MCP berizin mcp:todo.'
+            : 'Tool tulis hanya untuk akun owner dengan token MCP berizin mcp:write.');
+    }
+
+    /** Admin dengan brand_scope hanya boleh menulis di brand-nya; owner bebas. */
+    public static function brandDenied(string $brand): ?string
+    {
+        $user = self::user();
+        if (! $user instanceof User || $user->role === 'owner' || $user->brand_scope === null || $user->brand_scope === '') {
+            return null;
+        }
+
+        return $user->brand_scope === $brand ? null : "Akun ini hanya boleh menulis di brand {$user->brand_scope}, bukan {$brand}.";
     }
 
     public static function apply(mixed $value): bool

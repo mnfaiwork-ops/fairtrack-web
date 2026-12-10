@@ -32,7 +32,7 @@ use Laravel\Mcp\Server\Attributes\Version;
 #[Name('FairTrack Web')]
 #[Version('1.1.0')]
 #[Instructions(<<<'MARKDOWN'
-    FairTrack Web MCP Server untuk Owner dan CRM Lead. Tool baca untuk owner/admin; tool tulis (setup) hanya untuk owner dengan token mcp:write.
+    FairTrack Web MCP Server untuk Owner dan CRM Lead. Tool baca untuk owner/admin; tool tulis (setup) hanya untuk owner dengan token mcp:write. Tool To Do (assign_cs_todos, manage_cs_todo_customers, link_todos_to_program) juga untuk owner/admin dengan token mcp:todo; admin dengan brand_scope hanya di brand-nya.
 
     Aturan bisnis FairTrack:
     - Brand: `amura` dan `reglow`.

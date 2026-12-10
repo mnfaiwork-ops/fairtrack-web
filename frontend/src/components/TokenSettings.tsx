@@ -81,6 +81,7 @@ export default function TokenSettings() {
   const [mcpName, setMcpName] = useState('')
   const [mcpDays, setMcpDays] = useState('90')
   const [mcpWrite, setMcpWrite] = useState(false)
+  const [mcpTodo, setMcpTodo] = useState(false)
   const [creatingMcp, setCreatingMcp] = useState(false)
 
   async function load() {
@@ -156,12 +157,17 @@ export default function TokenSettings() {
       const res = await api.post<{ token: McpTokenRow, plain_token: string }>('/owner/tokens/mcp', {
         user_id: Number(mcpUserId),
         name: mcpName.trim(),
-        abilities: mcpWrite && mcpOwnerSelected ? ['mcp:read', 'mcp:write'] : ['mcp:read'],
+        abilities: [
+          'mcp:read',
+          ...(mcpWrite && mcpOwnerSelected ? ['mcp:write'] : []),
+          ...(mcpTodo && !(mcpWrite && mcpOwnerSelected) ? ['mcp:todo'] : []),
+        ],
         days: Number(mcpDays) >= 0 ? Number(mcpDays) : 90,
       })
       setIssued({ kind: 'MCP', name: res.token.name, plain: res.plain_token })
       setMcpName('')
       setMcpWrite(false)
+      setMcpTodo(false)
       await load()
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
@@ -346,7 +352,7 @@ export default function TokenSettings() {
       <div style={{ ...cardStyle, padding: 24 }}>
         <h2 style={{ fontSize: 16, fontWeight: 600, color: 'var(--color-text-primary)', margin: '0 0 4px' }}>Token MCP Server (/mcp)</h2>
         <p style={{ fontSize: 12, color: 'var(--color-text-muted)', margin: '0 0 16px' }}>
-          Dipakai untuk menghubungkan Antigravity, Claude Code, atau OpenCode ke FairTrack MCP Server via HTTP. Token biasa hanya bisa baca. Izin tulis (isi harga SKU, target, pasangan CS, alias, buat dan reset akun) hanya untuk akun owner.
+          Dipakai untuk menghubungkan Antigravity, Claude Code, atau OpenCode ke FairTrack MCP Server via HTTP. Token biasa hanya bisa baca. Izin tulis (isi harga SKU, target, pasangan CS, alias, buat dan reset akun) hanya untuk akun owner. Izin tulis To Do (buat, ubah, dan tautkan To Do CS) boleh untuk owner dan admin.
         </p>
 
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
@@ -371,6 +377,12 @@ export default function TokenSettings() {
             <input type="checkbox" checked={mcpWrite && mcpOwnerSelected} disabled={!mcpOwnerSelected}
               onChange={e => setMcpWrite(e.target.checked)} style={{ width: 18, height: 18, margin: 0, accentColor: 'var(--color-primary)' }} />
             Izin tulis (setup)
+          </label>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 40, fontSize: 13, color: 'var(--color-text-primary)', cursor: 'pointer' }}
+            title="Lead (admin) bisa membuat, mengubah, dan menautkan To Do CS lewat MCP. Tool tulis lain tetap khusus owner.">
+            <input type="checkbox" checked={mcpTodo || (mcpWrite && mcpOwnerSelected)} disabled={mcpWrite && mcpOwnerSelected}
+              onChange={e => setMcpTodo(e.target.checked)} style={{ width: 18, height: 18, margin: 0, accentColor: 'var(--color-primary)' }} />
+            Izin tulis To Do
           </label>
           <button onClick={handleCreateMcp} disabled={creatingMcp || !mcpUserId || !mcpName.trim()} style={primaryBtnStyle}>
             {creatingMcp ? <Loader2 size={15} className="animate-spin" /> : <Plus size={15} />} Buat Token MCP

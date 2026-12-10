@@ -20,6 +20,11 @@ class ManageCsTodoCustomersTool extends WriteTool
 
     private const MAX_ITEMS = 1000;
 
+    protected function writeScope(): ?string
+    {
+        return McpWrite::SCOPE_TODO;
+    }
+
     protected function toolName(): string
     {
         return 'manage_cs_todo_customers';
@@ -35,6 +40,10 @@ class ManageCsTodoCustomersTool extends WriteTool
         ]);
         if ($v->fails()) {
             return Response::error(implode("\n", $v->errors()->all()));
+        }
+
+        if ($brandError = $this->brandGuard($request)) {
+            return Response::error($brandError);
         }
 
         if ($action === 'delete_todo') {
@@ -235,6 +244,41 @@ class ManageCsTodoCustomersTool extends WriteTool
         ]], [], [
             'totals' => ['todos_dihapus' => 1, 'customers_dihapus' => $totalRows],
         ]);
+    }
+
+    /** Admin dengan brand_scope tidak boleh menyentuh To Do brand lain. */
+    private function brandGuard(Request $request): ?string
+    {
+        $todoIds = [];
+        $rowIds = [];
+        if (is_numeric($request->get('todo_id'))) {
+            $todoIds[] = (int) $request->get('todo_id');
+        }
+        foreach ((array) ($request->get('items') ?? []) as $it) {
+            if (! is_array($it)) {
+                continue;
+            }
+            if (! empty($it['todo_id']) && is_numeric($it['todo_id'])) {
+                $todoIds[] = (int) $it['todo_id'];
+            }
+            if (! empty($it['todo_customer_id']) && is_numeric($it['todo_customer_id'])) {
+                $rowIds[] = (int) $it['todo_customer_id'];
+            }
+        }
+        if ($rowIds !== []) {
+            foreach (array_chunk(array_values(array_unique($rowIds)), 1000) as $chunk) {
+                $todoIds = [...$todoIds, ...DB::table('todo_customers')->whereIn('id', $chunk)->pluck('todo_id')->all()];
+            }
+        }
+        $brands = $todoIds === [] ? [] : DB::table('todos')->whereIn('id', array_values(array_unique($todoIds)))
+            ->distinct()->pluck('brand')->map(fn ($b) => strtolower(trim((string) $b)))->all();
+        foreach ($brands as $brand) {
+            if ($error = McpWrite::brandDenied($brand)) {
+                return $error;
+            }
+        }
+
+        return null;
     }
 
     private function findTodoCustomer(array $it): ?object
