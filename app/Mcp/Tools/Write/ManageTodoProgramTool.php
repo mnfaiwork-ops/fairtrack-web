@@ -22,7 +22,7 @@ use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
  * Penulisan memakai method controller yang sama dengan web, jadi aturan dan event-nya identik.
  */
 #[Name('manage_todo_program')]
-#[Description('Kelola To Do Program yang sudah ada, sama dengan tombol di To Do Control Room Lead. action: close (tutup program, hilang dari antrean CS), set_deadline (ubah deadline program dan semua To Do CS-nya), update_scripts (tambah/ubah naskah per kode + langkah; pesan yang sudah terkirim tidak berubah), reassign (pindahkan customer ke CS lain: pilih todo_customer_ids, atau N customer terbawah yang belum dichat dari satu CS), set_attribution_days (jendela atribusi omzet). Program yang sudah selesai hanya bisa diubah attribution_days. Baca dulu dengan get_todo_programs. Tanpa apply=true hanya pratinjau.')]
+#[Description('Kelola To Do Program yang sudah ada, sama dengan tombol di To Do Control Room Lead. action: close (tutup program, hilang dari antrean CS), set_deadline (ubah deadline program dan semua To Do CS-nya; isi todo_ids untuk ubah deadline CS tertentu saja, deadline program tetap), update_scripts (tambah/ubah naskah per kode + langkah; pesan yang sudah terkirim tidak berubah), reassign (pindahkan customer ke CS lain: pilih todo_customer_ids, atau N customer terbawah yang belum dichat dari satu CS), set_attribution_days (jendela atribusi omzet). Program yang sudah selesai hanya bisa diubah attribution_days. Baca dulu dengan get_todo_programs. Tanpa apply=true hanya pratinjau.')]
 class ManageTodoProgramTool extends WriteTool
 {
     private const ACTIONS = ['close', 'set_deadline', 'update_scripts', 'reassign', 'set_attribution_days'];
@@ -122,8 +122,18 @@ class ManageTodoProgramTool extends WriteTool
             return Response::error("deadline tidak boleh sebelum tanggal mulai program ({$prog->starts_on}).");
         }
 
+        $todoIds = array_values(array_unique(array_map('intval', (array) ($request->get('todo_ids') ?? []))));
+        if ($todoIds) {
+            return $this->setCsDeadline($todoIds, $deadline, $prog, $apply, $program);
+        }
+
         $todoCount = DB::table('todos')->where('program_id', $prog->id)->count();
         $warnings = $deadline < TodoProgramSupport::todayWib() ? ['deadline baru sudah lewat dari hari ini.'] : [];
+        $overrides = DB::table('todos')->where('program_id', $prog->id)
+            ->whereNotNull('deadline')->where('deadline', '<>', $prog->deadline)->count();
+        if ($prog->deadline !== null && $overrides > 0) {
+            $warnings[] = "{$overrides} To Do CS punya deadline sendiri dan ikut ditimpa ke deadline baru.";
+        }
         if ($apply) {
             $now = Carbon::now();
             $userId = McpWrite::user()?->id;
@@ -354,12 +364,43 @@ class ManageTodoProgramTool extends WriteTool
         return $http;
     }
 
+    /** Deadline untuk To Do CS tertentu saja. Deadline program tidak berubah; CS melihat deadline To Do-nya. */
+    private function setCsDeadline(array $todoIds, string $deadline, object $prog, bool $apply, array $program): Response
+    {
+        $todos = DB::table('todos as t')
+            ->leftJoin('users as u', 'u.id', '=', 't.user_id')
+            ->where('t.program_id', $prog->id)
+            ->whereIn('t.id', $todoIds)
+            ->get(['t.id', 't.deadline', DB::raw("COALESCE(u.display_name, t.cs_name, 'CS') AS cs_name")]);
+        $missing = array_diff($todoIds, $todos->pluck('id')->map(fn ($v) => (int) $v)->all());
+        if ($missing) {
+            return Response::error('todo_id bukan milik program #'.$prog->id.': '.implode(', ', $missing).'. Lihat by_cs di get_todo_programs.');
+        }
+
+        $warnings = $deadline < TodoProgramSupport::todayWib() ? ['deadline baru sudah lewat dari hari ini.'] : [];
+        if ($apply) {
+            DB::table('todos')->whereIn('id', $todoIds)->update([
+                'deadline' => $deadline, 'updated_by' => McpWrite::user()?->id, 'updated_at' => Carbon::now(),
+            ]);
+        }
+
+        $changes = $todos->map(fn ($t) => [
+            'todo_id' => (int) $t->id, 'cs' => $t->cs_name,
+            'deadline_lama' => $t->deadline ?? $prog->deadline, 'deadline_baru' => $deadline,
+        ])->values()->all();
+
+        return McpWrite::result($apply, $changes, $warnings, [
+            'action' => 'set_deadline', 'scope' => 'per_cs', 'deadline_program_tetap' => $prog->deadline, 'program' => $program,
+        ]);
+    }
+
     public function schema(JsonSchema $schema): array
     {
         return [
             'program_id' => $schema->integer()->required()->description('ID program (lihat get_todo_programs).'),
             'action' => $schema->string()->enum(self::ACTIONS)->required(),
             'deadline' => $schema->string()->description('set_deadline: YYYY-MM-DD, tidak boleh sebelum tanggal mulai.'),
+            'todo_ids' => $schema->array()->items($schema->integer())->max(50)->description('set_deadline: hanya To Do CS ini (todo_id dari by_cs). Kosong = seluruh program.'),
             'scripts' => $schema->array()->items($schema->object([
                 'code' => $schema->string()->max(50)->required()->description('Kode naskah, mis. AM-N1.'),
                 'angle' => $schema->string()->max(255),

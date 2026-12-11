@@ -189,12 +189,13 @@ class LeadTodoProgramController extends Controller
                     (SELECT to_char(max(e.created_at) AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI')
                        FROM todo_customer_events e
                        JOIN todo_customers tc2 ON tc2.id = e.todo_customer_id
-                      WHERE tc2.todo_id = t.id) AS last_active_at
+                      WHERE tc2.todo_id = t.id) AS last_active_at,
+                    t.deadline AS todo_deadline
              FROM todos t
              LEFT JOIN users u ON u.id = t.user_id
              LEFT JOIN todo_customers tc ON tc.todo_id = t.id
              WHERE t.program_id = ?
-             GROUP BY t.id, t.user_id, u.display_name, t.cs_name, u.username
+             GROUP BY t.id, t.user_id, u.display_name, t.cs_name, u.username, t.deadline
              ORDER BY contacted DESC, cs_name ASC",
             [$today, $today, $today, $today, $program]
         );
@@ -234,6 +235,7 @@ class LeadTodoProgramController extends Controller
                 'initial_order_value' => round($initVal),
                 'last_active_at' => $r->last_active_at,
                 'active_today' => $activeToday,
+                'deadline' => $r->todo_deadline,
             ];
 
             $totalAll += $total;

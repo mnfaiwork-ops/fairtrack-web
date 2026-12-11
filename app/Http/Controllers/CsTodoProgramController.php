@@ -71,7 +71,7 @@ class CsTodoProgramController extends Controller
 
         $programs = $query
             ->selectRaw("p.id, p.brand, p.name, p.description, p.sop, p.source,
-                p.starts_on, p.deadline, p.status,
+                p.starts_on, COALESCE(NULLIF(t.deadline, ''), p.deadline::text) AS deadline, p.status,
                 to_char(p.closed_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI:SS') AS closed_at,
                 to_char(p.created_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI:SS') AS created_at,
                 t.id AS todo_id")
@@ -348,7 +348,7 @@ class CsTodoProgramController extends Controller
         $offset = ($page - 1) * $perPage;
 
         $programs = $base
-            ->selectRaw("p.id, p.name, p.brand, p.description, p.sop, p.starts_on, p.deadline, p.status,
+            ->selectRaw("p.id, p.name, p.brand, p.description, p.sop, p.starts_on, COALESCE(NULLIF(t.deadline, ''), p.deadline::text) AS deadline, p.status,
                 to_char(p.closed_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI:SS') AS closed_at,
                 t.id AS todo_id")
             ->orderByRaw('p.closed_at DESC NULLS LAST, p.id DESC')
@@ -757,7 +757,7 @@ class CsTodoProgramController extends Controller
                 'description' => $programMeta->description,
                 'sop' => $programMeta->sop,
                 'starts_on' => $programMeta->starts_on,
-                'deadline' => $programMeta->deadline,
+                'deadline' => $todo->deadline ?? $programMeta->deadline,
                 'status' => $programMeta->status,
                 'closed_at' => $programMeta->closed_at,
                 'statuses' => $statuses->map(fn ($st) => [
@@ -1237,7 +1237,7 @@ class CsTodoProgramController extends Controller
             $q->where('p.brand', $user->brand_scope);
         }
 
-        $todo = $q->first(['t.id', 't.program_id', 'p.brand', 'p.status']);
+        $todo = $q->first(['t.id', 't.program_id', 'p.brand', 'p.status', 't.deadline']);
         abort_unless($todo, 404);
 
         return $todo;

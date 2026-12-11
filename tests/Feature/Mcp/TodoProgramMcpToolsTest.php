@@ -101,6 +101,31 @@ class TodoProgramMcpToolsTest extends TestCase
         $this->assertStringContainsString('brand reglow', $this->mcp(GetTodoProgramsTool::class, $lead, ['program_id' => $this->programId]));
     }
 
+    public function test_deadline_per_cs_tidak_mengubah_program(): void
+    {
+        $base = ['program_id' => $this->programId, 'action' => 'set_deadline'];
+        $todoId = (int) DB::table('todos')->where('program_id', $this->programId)->value('id');
+        $progDeadline = DB::table('todo_programs')->value('deadline');
+
+        $preview = $this->mcp(ManageTodoProgramTool::class, $this->owner, [...$base, 'deadline' => '2026-12-20', 'todo_ids' => [$todoId]]);
+        $this->assertFalse($preview['applied']);
+        $this->assertSame('Siti Asiah', $preview['changes'][0]['cs']);
+        $this->assertSame('per_cs', $preview['scope']);
+
+        $this->mcp(ManageTodoProgramTool::class, $this->owner, [...$base, 'deadline' => '2026-12-20', 'todo_ids' => [$todoId], 'apply' => true]);
+        $this->assertSame('2026-12-20', DB::table('todos')->where('id', $todoId)->value('deadline'));
+        $this->assertSame($progDeadline, DB::table('todo_programs')->value('deadline'));
+
+        $detail = $this->mcp(GetTodoProgramsTool::class, $this->owner, ['program_id' => $this->programId]);
+        $this->assertSame('2026-12-20', $detail['by_cs'][0]['deadline']);
+
+        $this->actingAs($this->asiah);
+        $list = $this->getJson('/api/todo-programs')->assertOk()->json('programs');
+        $this->assertSame('2026-12-20', $list[0]['deadline']);
+
+        $this->assertStringContainsString('bukan milik program', $this->mcp(ManageTodoProgramTool::class, $this->owner, [...$base, 'deadline' => '2026-12-20', 'todo_ids' => [999999]]));
+    }
+
     public function test_deadline_naskah_dan_pindah_customer_pratinjau_lalu_apply(): void
     {
         $base = ['program_id' => $this->programId];
