@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Cs\CsScope;
+use App\Cs\ManualEntryLinker;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -137,7 +138,15 @@ class TrackerController extends Controller
         $now = Carbon::now();
         abort_if($data['customer_id'] && ! CsScope::ownsCustomer($user, $data['customer_id']), 422, 'Customer bukan milik akun ini');
 
-        $id = DB::transaction(function () use ($data, $user, $now) {
+        $linker = app(ManualEntryLinker::class);
+        $result = DB::transaction(function () use ($data, $user, $now, $linker) {
+            // Customer dengan CP jatuh tempo: entri jadi tanda CP itu, tidak disimpan dobel sebagai manual.
+            $day = $now->copy()->setTimezone('Asia/Jakarta')->toDateString();
+            if ($data['customer_id'] && $target = $linker->findTarget($user, (int) $data['customer_id'], $day)) {
+                $linker->mark($target, $user->id, $data['channel'], $data['status'], $data['note'], $now);
+
+                return ['id' => null, 'linked' => ManualEntryLinker::label($target), 'order_id' => $target->order_id];
+            }
             $id = DB::table('daily_tracker')->insertGetId([
                 ...$data,
                 'track_date' => $now->copy()->setTimezone('Asia/Jakarta')->toDateString(),
@@ -149,10 +158,10 @@ class TrackerController extends Controller
                 DB::table('customers')->where('id', $data['customer_id'])->update(['last_closing_at' => $now]);
             }
 
-            return $id;
+            return ['id' => $id, 'linked' => null];
         });
 
-        return response()->json(['id' => $id], 201);
+        return response()->json($result, 201);
     }
 
     public function update(Request $request, int $entry): JsonResponse

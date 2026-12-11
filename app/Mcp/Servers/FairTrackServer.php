@@ -23,6 +23,7 @@ use App\Mcp\Tools\Write\ManageCsTodoCustomersTool;
 use App\Mcp\Tools\Write\ManagePosBundlesTool;
 use App\Mcp\Tools\Write\ManagePosProductsTool;
 use App\Mcp\Tools\Write\ManageTodoProgramTool;
+use App\Mcp\Tools\Write\LinkManualTrackerEntriesTool;
 use App\Mcp\Tools\Write\MoveScheduleMarksTool;
 use App\Mcp\Tools\Write\ResetAccountPasswordsTool;
 use App\Mcp\Tools\Write\SetSkuPricesTool;
@@ -57,8 +58,10 @@ use Laravel\Mcp\Server\Attributes\Version;
          tandai flow_status=dead + cs_note lewat action=update_customers.
     - Tanda checkpoint Onboarding/Follow Up yang salah tahap (mis. CS menandai CP5 padahal CP4): `move_schedule_marks`
       (action=move ke tahap yang benar, atau action=reset untuk membatalkan). Saring dengan completed_on dan cs.
+    - Entri manual Daily Report yang sebenarnya pekerjaan CP (CS tidak menandai di Onboarding/Follow Up):
+      `link_manual_tracker_entries` (date_from wajib, cs opsional). Entri baru sudah otomatis terhubung saat disimpan.
 
-    Tool tulis (set_sku_prices, set_targets, manage_cs_pairs, manage_cs_alias, create_accounts, reset_account_passwords, manage_pos_products, manage_pos_bundles, assign_cs_todos, manage_cs_todo_customers, link_todos_to_program, manage_todo_program, move_schedule_marks):
+    Tool tulis (set_sku_prices, set_targets, manage_cs_pairs, manage_cs_alias, create_accounts, reset_account_passwords, manage_pos_products, manage_pos_bundles, assign_cs_todos, manage_cs_todo_customers, link_todos_to_program, manage_todo_program, move_schedule_marks, link_manual_tracker_entries):
     - Selalu panggil dulu tanpa apply (pratinjau), tunjukkan perubahan dan peringatan ke pengguna, lalu panggil lagi
       dengan apply=true hanya setelah pengguna menyetujui pratinjau itu.
     - Akun CS terhubung ke datanya lewat nama: display_name akun = nama CS retensi di order (tanpa beda huruf/spasi),
@@ -97,5 +100,6 @@ class FairTrackServer extends Server
         LinkTodosToProgramTool::class,
         ManageTodoProgramTool::class,
         MoveScheduleMarksTool::class,
+        LinkManualTrackerEntriesTool::class,
     ];
 }
