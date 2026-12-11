@@ -18,6 +18,7 @@ import {
   type LeadProgramCustomerRow,
   type LeadProgramListItem,
 } from '../lib/todoProgram'
+import { AddCustomersPanel, SelectedRowsActions } from '../components/TodoCustomerEdit' // khusus web
 
 const FILTER_OPTIONS = [
   { key: 'all', label: 'Semua' },
@@ -99,6 +100,7 @@ export default function TodoControlRoom() {
   const [editScripts, setEditScripts] = useState<{ code: string; angle: string; step_no: number; body: string }[]>([])
   const [attrDaysInput, setAttrDaysInput] = useState(14)
   const [busyAction, setBusyAction] = useState(false)
+  const [addOpen, setAddOpen] = useState(false)
 
   // Daftar customer berpaging 50
   const [listOpen, setListOpen] = useState(false)
@@ -281,6 +283,22 @@ export default function TodoControlRoom() {
       setError(err instanceof Error ? err.message : String(err))
     } finally {
       setBusyAction(false)
+    }
+  }
+
+  async function afterCustomerEdit(message: string) {
+    if (!selectedProgramId) return
+    setError(null)
+    setNotice(message)
+    setAddOpen(false)
+    setSelectedRowIds([])
+    try {
+      await reloadRoom(selectedProgramId)
+      if (listOpen) {
+        await loadCustomerList(selectedProgramId, { todoId: listTodoId, filter: listFilter, script: listScript, q: listSearch, page: listPage })
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
     }
   }
 
@@ -664,7 +682,14 @@ export default function TodoControlRoom() {
                 <>
                   <button
                     type="button"
-                    onClick={() => { setReassignOpen(v => !v); setScriptsOpen(false) }}
+                    onClick={() => { setAddOpen(v => !v); setReassignOpen(false); setScriptsOpen(false) }}
+                    style={{ height: 38, padding: '0 14px', border: '1px solid #CBD5E1', borderRadius: 8, background: '#FFFFFF', fontWeight: 600, fontSize: 13, color: '#0F172A', cursor: 'pointer', fontFamily: 'inherit' }}
+                  >
+                    Tambah customer
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => { setReassignOpen(v => !v); setScriptsOpen(false); setAddOpen(false) }}
                     style={{ height: 38, padding: '0 14px', border: '1px solid #CBD5E1', borderRadius: 8, background: '#FFFFFF', fontWeight: 600, fontSize: 13, color: '#0F172A', cursor: 'pointer', fontFamily: 'inherit' }}
                   >
                     Pindahkan customer
@@ -727,6 +752,15 @@ export default function TodoControlRoom() {
               )}
             </div>
           </section>
+
+          {!isClosed && addOpen && (
+            <AddCustomersPanel
+              programId={data.program.id}
+              csOptions={csOptions}
+              onClose={() => setAddOpen(false)}
+              onSaved={afterCustomerEdit}
+            />
+          )}
 
           {!isClosed && reassignOpen && (
             <section style={{ background: '#FFFFFF', border: '1px solid #CBD5E1', borderRadius: 12, padding: 16, display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end' }}>
@@ -1138,6 +1172,13 @@ export default function TodoControlRoom() {
                   >
                     Pindahkan
                   </button>
+                  <SelectedRowsActions
+                    programId={data.program.id}
+                    brand={data.program.brand}
+                    selectedIds={selectedRowIds}
+                    csOptions={csOptions}
+                    onDone={afterCustomerEdit}
+                  />
                 </div>
               )}
 

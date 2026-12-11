@@ -553,6 +553,90 @@ export function appendProgramBatch(
   return api.post(`/lead/todo-programs/${programId}/batch`, payload)
 }
 
+export interface ProgramCustomerSearchRow {
+  id: number
+  customer_name: string | null
+  customer_phone: string | null
+  in_program: boolean
+}
+
+export function searchProgramCustomers(programId: number, q: string): Promise<{ customers: ProgramCustomerSearchRow[] }> {
+  return api.get(`/lead/todo-programs/${programId}/customer-search${qs({ q })}`)
+}
+
+export interface AddCustomersFlags {
+  include_duplicates?: boolean
+  include_order_problem?: boolean
+  include_shipping?: boolean
+  include_repeated?: boolean
+  include_overlap_cp?: boolean
+}
+
+export interface AddCustomersSkipped {
+  cs: string
+  customer_id: number | null
+  nama: string | null
+  no_wa: string | null
+  status: string
+  keterangan: string
+}
+
+export interface AddCustomersResponse {
+  applied: boolean
+  added: number
+  todos_baru: number
+  per_cs: { cs: string; user_id: number; todo_id: number | null; todo: string; ditambah: number; dilewati: number }[]
+  skipped: AddCustomersSkipped[]
+}
+
+export function addProgramCustomers(
+  programId: number,
+  payload: AddCustomersFlags & {
+    apply: boolean
+    items: { customer_id?: number; customer_phone?: string; user_id: number }[]
+  },
+): Promise<AddCustomersResponse> {
+  return api.post(`/lead/todo-programs/${programId}/customers/add`, payload)
+}
+
+export interface RemoveCustomersResponse {
+  applied: boolean
+  removed: { todo_customer_id: number }[]
+  skipped: { todo_customer_id: number; status: string; keterangan: string }[]
+}
+
+export function removeProgramCustomers(
+  programId: number,
+  payload: { mode: 'remove'; todo_customer_ids: number[]; force_contacted?: boolean; apply?: boolean },
+): Promise<RemoveCustomersResponse> {
+  return api.post(`/lead/todo-programs/${programId}/customers/remove`, payload)
+}
+
+export function markProgramCustomersDead(
+  programId: number,
+  payload: { todo_customer_ids: number[]; note?: string },
+): Promise<{ marked_dead: number }> {
+  return api.post(`/lead/todo-programs/${programId}/customers/remove`, { mode: 'mark_dead', ...payload })
+}
+
+export interface MoveCustomersResponse {
+  applied: boolean
+  program_tujuan: { id: number; name: string }
+  moved: { todo_customer_id: number }[]
+  per_cs: { cs: string; user_id: number; todo_tujuan: number | 'baru'; dipindah: number }[]
+  skipped: { todo_customer_id: number; status: string; keterangan: string }[]
+  warnings: { todo_customer_id: number; alasan: string; keterangan: string }[]
+  todo_sumber_kosong: number[]
+  program_sumber_kosong: number[]
+}
+
+export function moveProgramCustomers(
+  programId: number,
+  payload: { todo_customer_ids: number[]; target_program_id: number; target_user_id?: number; close_empty_source?: boolean; apply: boolean },
+): Promise<MoveCustomersResponse> {
+  return api.post(`/lead/todo-programs/${programId}/customers/move`, payload)
+}
+
 export function getProgramScripts(programId: number): Promise<{ scripts: { id: number; code: string; angle: string | null; step_no: number; body: string }[] }> {
   return api.get(`/lead/todo-programs/${programId}/scripts`)
 }
