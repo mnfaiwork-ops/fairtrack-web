@@ -23,6 +23,7 @@ use App\Mcp\Tools\Write\ManageCsTodoCustomersTool;
 use App\Mcp\Tools\Write\ManagePosBundlesTool;
 use App\Mcp\Tools\Write\ManagePosProductsTool;
 use App\Mcp\Tools\Write\ManageTodoProgramTool;
+use App\Mcp\Tools\Write\MoveScheduleMarksTool;
 use App\Mcp\Tools\Write\ResetAccountPasswordsTool;
 use App\Mcp\Tools\Write\SetSkuPricesTool;
 use App\Mcp\Tools\Write\SetTargetsTool;
@@ -54,8 +55,10 @@ use Laravel\Mcp\Server\Attributes\Version;
          `manage_todo_program` action=reassign.
       3. Keluarkan: `manage_cs_todo_customers` action=delete_customers untuk yang belum dihubungi; yang sudah dihubungi
          tandai flow_status=dead + cs_note lewat action=update_customers.
+    - Tanda checkpoint Onboarding/Follow Up yang salah tahap (mis. CS menandai CP5 padahal CP4): `move_schedule_marks`
+      (action=move ke tahap yang benar, atau action=reset untuk membatalkan). Saring dengan completed_on dan cs.
 
-    Tool tulis (set_sku_prices, set_targets, manage_cs_pairs, manage_cs_alias, create_accounts, reset_account_passwords, manage_pos_products, manage_pos_bundles, assign_cs_todos, manage_cs_todo_customers, link_todos_to_program, manage_todo_program):
+    Tool tulis (set_sku_prices, set_targets, manage_cs_pairs, manage_cs_alias, create_accounts, reset_account_passwords, manage_pos_products, manage_pos_bundles, assign_cs_todos, manage_cs_todo_customers, link_todos_to_program, manage_todo_program, move_schedule_marks):
     - Selalu panggil dulu tanpa apply (pratinjau), tunjukkan perubahan dan peringatan ke pengguna, lalu panggil lagi
       dengan apply=true hanya setelah pengguna menyetujui pratinjau itu.
     - Akun CS terhubung ke datanya lewat nama: display_name akun = nama CS retensi di order (tanpa beda huruf/spasi),
@@ -93,5 +96,6 @@ class FairTrackServer extends Server
         ManageCsTodoCustomersTool::class,
         LinkTodosToProgramTool::class,
         ManageTodoProgramTool::class,
+        MoveScheduleMarksTool::class,
     ];
 }
