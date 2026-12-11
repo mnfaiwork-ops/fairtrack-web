@@ -46,6 +46,14 @@ use Laravel\Mcp\Server\Attributes\Version;
     - Gunakan tool terstruktur terlebih dahulu sebelum memakai `query_lead_readonly`.
     - To Do Program (progres per program dan per CS, perlu perhatian, naskah, daftar customer): `get_todo_programs`.
       Tabel To Do Program tidak terbuka untuk `query_lead_readonly`.
+    - Ubah isi customer To Do yang sudah tayang, tiga jalur:
+      1. Tambah ke program yang ada: `manage_cs_todo_customers` action=add_customers (program_id atau todo_id),
+         atau `assign_cs_todos` dengan program_id. Tanpa program_id, assign_cs_todos membuat program baru.
+      2. Pindah antar program: `manage_cs_todo_customers` action=move_customers (baris utuh, riwayat dan atribusi ikut;
+         close_empty_source=true merapikan To Do/program sumber yang kosong). Pindah antar CS dalam satu program:
+         `manage_todo_program` action=reassign.
+      3. Keluarkan: `manage_cs_todo_customers` action=delete_customers untuk yang belum dihubungi; yang sudah dihubungi
+         tandai flow_status=dead + cs_note lewat action=update_customers.
 
     Tool tulis (set_sku_prices, set_targets, manage_cs_pairs, manage_cs_alias, create_accounts, reset_account_passwords, manage_pos_products, manage_pos_bundles, assign_cs_todos, manage_cs_todo_customers, link_todos_to_program, manage_todo_program):
     - Selalu panggil dulu tanpa apply (pratinjau), tunjukkan perubahan dan peringatan ke pengguna, lalu panggil lagi

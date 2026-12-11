@@ -6,6 +6,7 @@ use App\Cs\CsScope;
 use App\Mcp\Support\McpWrite;
 use App\Models\User;
 use App\Soscom\OrderMapper;
+use App\TodoProgram\TodoCustomerEditor;
 use App\TodoProgram\TodoProgramSupport;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\Support\Facades\DB;
@@ -17,7 +18,7 @@ use Laravel\Mcp\Server\Attributes\Description;
 use Laravel\Mcp\Server\Attributes\Name;
 
 #[Name('assign_cs_todos')]
-#[Description('Bagikan daftar customer ke To Do masing-masing akun CS (muncul langsung di halaman To Do CS). Mendukung assign_mode=explicit (cs_name per item) atau last_cs (otomatis ke CS retensi order sah terakhir di brand tersebut). Idempoten per (brand, title, user_id, hari WIB). Tanpa apply=true hanya pratinjau.')]
+#[Description('Bagikan daftar customer ke To Do masing-masing akun CS (muncul langsung di halaman To Do CS). Mendukung assign_mode=explicit (cs_name per item) atau last_cs (otomatis ke CS retensi order sah terakhir di brand tersebut). Tanpa program_id: membuat program + To Do baru, idempoten per (brand, title, user_id, hari WIB); dipanggil di hari lain dengan judul sama akan membuat program baru. Dengan program_id: customer ditambahkan ke program yang sudah ada (To Do CS yang sudah ada dipakai, yang belum dibuat), title boleh kosong, dan klasifikasi sama dengan manage_cs_todo_customers action=add_customers. Untuk memindah customer antar program pakai manage_cs_todo_customers action=move_customers. Tanpa apply=true hanya pratinjau.')]
 class AssignCsTodosTool extends WriteTool
 {
     private const PRIORITIES = ['rendah', 'sedang', 'tinggi'];
@@ -50,11 +51,13 @@ class AssignCsTodosTool extends WriteTool
             'assign_mode' => $request->get('assign_mode') ?? 'explicit',
             'skip_dead' => $request->get('skip_dead') ?? true,
             'customers' => $request->get('customers'),
+            'program_id' => $request->get('program_id'),
         ];
 
         $v = Validator::make($input, [
             'brand' => ['required', 'string', Rule::in(McpWrite::BRANDS)],
-            'title' => ['required', 'string', 'max:200'],
+            'title' => ['required_without:program_id', 'nullable', 'string', 'max:200'],
+            'program_id' => ['nullable', 'integer', 'min:1'],
             'description' => ['nullable', 'string', 'max:2000'],
             'deadline' => ['nullable', 'date_format:Y-m-d'],
             'priority' => ['required', 'string', Rule::in(self::PRIORITIES)],
@@ -71,7 +74,21 @@ class AssignCsTodosTool extends WriteTool
         if ($brandError = McpWrite::brandDenied($brand)) {
             return Response::error($brandError);
         }
-        $title = (string) $input['title'];
+        $program = null;
+        if ($input['program_id'] !== null) {
+            $program = DB::table('todo_programs')->where('id', (int) $input['program_id'])
+                ->first(['id', 'brand', 'name', 'description', 'source', 'deadline', 'status']);
+            if (! $program) {
+                return Response::error("Program #{$input['program_id']} tidak ditemukan.");
+            }
+            if ($program->status !== 'aktif') {
+                return Response::error("Program #{$program->id} sudah ditutup.");
+            }
+            if (strtolower((string) $program->brand) !== $brand) {
+                return Response::error("Program #{$program->id} brand {$program->brand}, bukan {$brand}.");
+            }
+        }
+        $title = (string) ($input['title'] ?? $program?->name ?? '');
         $description = isset($input['description']) && trim((string) $input['description']) !== ''
             ? trim((string) $input['description'])
             : null;
@@ -160,14 +177,18 @@ class AssignCsTodosTool extends WriteTool
             }
         }
 
+        $overlapSources = [];
         // 3b. Peringatan informatif saat pratinjau: order terakhir bermasalah atau overlap CP (tidak memblokir)
         if (! $apply && $uniqueItems) {
             $cids = array_keys($uniqueItems);
             foreach ($this->findProblemOrderCustomerIds($cids) as $pid) {
                 $addWarning('order_bermasalah', $pid);
             }
-            foreach ($this->findOverlapCpCustomerIds($cids) as $cid) {
+            foreach (app(TodoCustomerEditor::class)->overlapCp($cids) as $cid => $cp) {
                 $addWarning('overlap_cp', $cid);
+                if (count($overlapSources) < self::MAX_SAMPLE_IDS) {
+                    $overlapSources[] = ['customer_id' => $cid, 'alasan' => $cp['reason'], ...$cp['sumber']];
+                }
             }
         }
 
@@ -204,6 +225,11 @@ class AssignCsTodosTool extends WriteTool
                 'customer_id' => $custId,
                 'note' => $entry['note'],
             ];
+        }
+
+        // 6b. Dengan program_id: tambah ke program yang ada lewat service bersama (tanpa program/To Do baru per hari).
+        if ($program !== null) {
+            return $this->addToProgram($request, $program, $grouped, $warningCounts, $items, $apply);
         }
 
         // 7. Siapkan rencana per CS (cek idempotensi source_key)
@@ -374,6 +400,9 @@ class AssignCsTodosTool extends WriteTool
                 if ($info['sample_customer_ids']) {
                     $w['contoh_customer_id'] = $info['sample_customer_ids'];
                 }
+                if ($reason === 'overlap_cp' && $overlapSources) {
+                    $w['sumber'] = $overlapSources;
+                }
                 $warnings[] = $w;
             }
         }
@@ -387,6 +416,54 @@ class AssignCsTodosTool extends WriteTool
                 'customers_baru' => $totalNewCustomers,
                 'customers_sudah_ada' => $totalExistingCustomers,
             ],
+        ]);
+    }
+
+    /**
+     * @param  array<int, array{user:User, items:list<array{customer_id:int, note:?string}>}>  $grouped
+     */
+    private function addToProgram(Request $request, object $program, array $grouped, array $warningCounts, array $items, bool $apply): Response
+    {
+        $sheets = [];
+        foreach ($grouped as $userId => $group) {
+            $sheets[] = [
+                'tab_name' => CsScope::name($group['user']),
+                'cs_user_id' => (int) $userId,
+                'rows' => array_map(fn ($it) => ['customer_id' => $it['customer_id'], 'note' => $it['note']], $group['items']),
+            ];
+        }
+        $flags = [];
+        foreach (['include_duplicates', 'include_order_problem', 'include_shipping', 'include_repeated', 'include_overlap_cp'] as $f) {
+            if ($request->get($f) !== null) {
+                $flags[$f] = filter_var($request->get($f), FILTER_VALIDATE_BOOLEAN);
+            }
+        }
+
+        $editor = app(TodoCustomerEditor::class);
+        $result = ['added' => 0, 'todos_baru' => 0, 'per_cs' => [], 'skipped' => []];
+        $summary = null;
+        if ($sheets) {
+            $analysis = $editor->analyze((string) $program->brand, $sheets, (int) $program->id);
+            $summary = $analysis['summary'];
+            $result = $editor->add($program, $analysis, TodoCustomerEditor::allowedStatuses($flags), McpWrite::user()?->id, $apply);
+        }
+
+        $warnings = [];
+        foreach (['tidak_ketemu', 'dobel', 'dead', 'tanpa_cs', 'beda_brand'] as $reason) {
+            if (($warningCounts[$reason]['count'] ?? 0) > 0) {
+                $warnings[] = ['alasan' => $reason, 'jumlah' => $warningCounts[$reason]['count'], 'contoh_customer_id' => $warningCounts[$reason]['sample_customer_ids']];
+            }
+        }
+
+        return McpWrite::result($apply, $result['per_cs'], [...$warnings, ...$result['skipped']], [
+            'program' => ['id' => (int) $program->id, 'name' => $program->name, 'brand' => $program->brand],
+            'totals' => [
+                'input_items' => count($items),
+                'customers_baru' => $result['added'],
+                'todos_baru' => $result['todos_baru'],
+                'dilewati' => count($result['skipped']) + array_sum(array_map(fn ($w) => $w['jumlah'], $warnings)),
+            ],
+            'klasifikasi' => $summary,
         ]);
     }
 
@@ -509,34 +586,6 @@ class AssignCsTodosTool extends WriteTool
         return $out;
     }
 
-    /** @param list<int> $customerIds @return list<int> */
-    private function findOverlapCpCustomerIds(array $customerIds): array
-    {
-        $dueCutoff = now('Asia/Jakarta')->addDays(3)->toDateString();
-        $recentCutoff = now()->subDays(14);
-        $out = [];
-        foreach (array_chunk($customerIds, 1000) as $chunk) {
-            $rows = DB::table('follow_ups')
-                ->whereIn('customer_id', $chunk)
-                ->where(function ($sub) use ($dueCutoff, $recentCutoff) {
-                    $sub->where(function ($s1) use ($dueCutoff) {
-                        $s1->where(function ($s2) {
-                            $s2->whereNull('completed_at')->orWhereIn('status', ['pending', 'belum']);
-                        })->whereNotNull('scheduled_date')->where('scheduled_date', '<=', $dueCutoff);
-                    })->orWhere(function ($s3) use ($recentCutoff) {
-                        $s3->whereNotNull('completed_at')->where('completed_at', '>=', $recentCutoff);
-                    });
-                })
-                ->distinct()
-                ->pluck('customer_id');
-            foreach ($rows as $id) {
-                $out[] = (int) $id;
-            }
-        }
-
-        return array_values(array_unique($out));
-    }
-
     /** @return array<string, User> */
     private function loadCsUserMap(): array
     {
@@ -596,7 +645,12 @@ class AssignCsTodosTool extends WriteTool
     {
         return [
             'brand' => $schema->string()->enum(McpWrite::BRANDS)->required()->description('Brand target: amura atau reglow.'),
-            'title' => $schema->string()->max(200)->required()->description('Judul To Do (maks 200 karakter).'),
+            'title' => $schema->string()->max(200)->description('Judul To Do (maks 200 karakter). Wajib bila program_id kosong.'),
+            'program_id' => $schema->integer()->description('Opsional. ID program yang sudah ada (lihat get_todo_programs): customer ditambahkan ke program ini, bukan membuat program baru. Brand harus sama.'),
+            'include_overlap_cp' => $schema->boolean()->description('Hanya dengan program_id: ikutkan customer yang bentrok antrean CP (default false).'),
+            'include_order_problem' => $schema->boolean()->description('Hanya dengan program_id: ikutkan order terakhir bermasalah (default false).'),
+            'include_duplicates' => $schema->boolean()->description('Hanya dengan program_id: ikutkan customer yang ada di program aktif lain (default false).'),
+            'include_repeated' => $schema->boolean()->description('Hanya dengan program_id: ikutkan yang sudah order lagi (default false).'),
             'description' => $schema->string()->max(2000)->description('Deskripsi atau arahan untuk CS (opsional, maks 2000 karakter).'),
             'deadline' => $schema->string()->description('Batas waktu format YYYY-MM-DD (opsional).'),
             'priority' => $schema->string()->enum(self::PRIORITIES)->description('Prioritas: rendah, sedang (default), atau tinggi.'),
