@@ -57,6 +57,14 @@ function formatShortDate(raw?: string | null): string {
   return `${Number(parts[2])} ${months[m - 1] ?? parts[1]} ${parts[0]}`
 }
 
+function formatSentStamp(raw: string): string {
+  const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Jakarta' })
+  const time = raw.slice(11, 16)
+  if (raw.slice(0, 10) === today) return `hari ini ${time}`
+  const parts = formatShortDate(raw).split(' ')
+  return `${parts[0]} ${parts[1]} ${time}`
+}
+
 function shortCity(kota?: string): string {
   if (!kota) return '-'
   const parts = kota.split(',').map(s => s.trim()).filter(Boolean)
@@ -1308,7 +1316,7 @@ function ProgramQueue() {
                             fontWeight: 600, fontSize: 13.5, fontFamily: 'inherit',
                           }}
                         >
-                          {primaryStep.sent_at ? `Terkirim (${primaryStep.sent_at.slice(11, 16)})` : `Tandai ${primaryStep.label} terkirim`}
+                          {primaryStep.sent_at ? `Terkirim ${formatSentStamp(primaryStep.sent_at)}` : `Tandai ${primaryStep.label} terkirim`}
                         </button>
                         {canUndoPrimary && (
                           <button
