@@ -24,6 +24,7 @@ Empat commit kode, ditambah satu commit brief ini:
 | `2cb96a7` | `feat(todo)`: tombol Tambah customer, Keluarkan, dan Pindah ke program lain di To Do Control Room |
 | `fdd3658` | `test(todo)`: test kasus pindah 40 baris |
 
+- Dua perbaikan ikut rilis ini: `36f7a80` (pesan Kirim WA tanpa label `PESAN 1:` dan data order) dan `c9d07c4` (daftar To Do CS di HP tidak lagi terpotong 10 baris).
 - **Tanpa migrasi.** Tidak ada tabel atau kolom baru.
 - **Tanpa paket Composer atau npm baru.**
 - **Frontend berubah, jadi build ulang wajib.**
@@ -49,7 +50,7 @@ run() { sudo -u "$APP_USER" -H bash -lc "cd $APP_DIR && $*"; }
    run "git fetch origin && git pull --ff-only origin master"
    run "git log -5 --oneline"
    ```
-   Working tree harus bersih. Commit teratas adalah `docs(handoff): brief IT edit customer To Do Program`, lalu empat commit di tabel atas.
+   Working tree harus bersih. Commit teratas adalah commit brief ini, lalu `c9d07c4`, `36f7a80`, `e61553e`, dan empat commit di tabel atas.
 
 2. Pastikan tidak ada migrasi yang tertunda:
    ```bash
@@ -84,7 +85,7 @@ grep -c '\.ERROR' "$APP_DIR/storage/logs/laravel.log"
 
 | Cek | Target |
 |---|---|
-| HEAD | commit `docs(handoff): brief IT edit customer To Do Program` |
+| HEAD | `c9d07c4` (`fix(cs): daftar Berikutnya di HP ...`) atau lebih baru |
 | Route `customers/add`, `remove`, `move` | `3` |
 | Route `customer-search` | `1` |
 | Halaman utama | `200` |
