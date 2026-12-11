@@ -1033,7 +1033,7 @@ function ProgramQueue() {
               <>
                 <div style={{ fontSize: 12, fontWeight: 600, color: '#475569' }}>Berikutnya</div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  {remainingRows.slice(0, 10).map(r => {
+                  {remainingRows.map(r => {
                     const m = statusChipMeta(r, isClosedProgram)
                     return (
                       <button
