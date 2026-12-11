@@ -28,6 +28,7 @@ use App\Http\Controllers\PosController;
 use App\Http\Controllers\PreferenceController;
 use App\Http\Controllers\ReturnAlertController;
 use App\Http\Controllers\ReturnDailyPerCsController;
+use App\Http\Controllers\LeadFollowUpBulananController;
 use App\Http\Controllers\ScheduleController;
 use App\Http\Controllers\SyncController;
 use App\Http\Controllers\CsTodoProgramController;
@@ -239,6 +240,9 @@ Route::middleware(['role:admin', 'password.changed'])->group(function () {
     Route::get('/lead/corong-dropoff/sku', [CorongDropOffController::class, 'sku']);
     Route::get('/lead/return-daily-per-cs', [ReturnDailyPerCsController::class, 'show']);
     Route::get('/lead/return-daily-per-cs/orders', [ReturnDailyPerCsController::class, 'orders']);
+    // Khusus web: Follow Up Bulanan tab Jatuh Tempo Siklus + kolom segmen dan CP terakhir
+    Route::get('/lead/follow-up-bulanan/jatuh-tempo', [LeadFollowUpBulananController::class, 'jatuhTempo']);
+    Route::post('/lead/follow-up-bulanan/extra', [LeadFollowUpBulananController::class, 'extra']);
     // Khusus web: To Do Program Lead (T14)
     Route::get('/lead/todo-programs', [LeadTodoProgramController::class, 'index']);
     Route::get('/lead/todo-programs/cs-users', [LeadTodoProgramController::class, 'csUsers']);

@@ -8,6 +8,11 @@ import Select from '../../components/Select'
 import { cardStyle } from '../../lib/styles'
 import ExportXlsxButton from '../../components/ExportXlsxButton'
 import CardTable from '../components/mobile/CardTable'
+// khusus web: tab Jatuh Tempo Siklus, kolom Segmen dan CP Terakhir
+import {
+  FollowUpViewTabs, SegmenCell, CpCell, SiklusCell, JatuhTempoCell, exportExtra, jatuhTempoSubtitle, todayYmd,
+  type FollowUpView, type FollowUpBulananSubMode,
+} from '../../lib/followUpBulananExtra' // khusus web
 
 const MONTH_NAMES = [
   'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
@@ -45,11 +50,6 @@ function last12Months(): { value: string, label: string }[] {
 function rupiah(n: number): string {
   return new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', maximumFractionDigits: 0 }).format(n)
 }
-
-const MODES: { key: FollowUpBulananMode, label: string }[] = [
-  { key: 'berjalan', label: 'Bulan Berjalan' },
-  { key: 'sebelumnya', label: 'Bulan Sebelumnya (2 Bulan Lalu)' },
-]
 
 // Duplicated from DataPelanggan.tsx's local CustomerDrawer — this repo doesn't have a shared
 // drawer component, each page that needs one defines its own (same convention as the per-file
@@ -147,7 +147,11 @@ function CustomerDrawer({ id, onClose }: { id: number, onClose: () => void }) {
 }
 
 export default function FollowUpBulanan() {
-  const [mode, setMode] = useState<FollowUpBulananMode>('berjalan')
+  // khusus web: dua tab utama, mode dikirim ke API dari tab + sub-mode
+  const [view, setView] = useState<FollowUpView>('bulanan')
+  const [sub, setSub] = useState<FollowUpBulananSubMode>('berjalan')
+  const mode: FollowUpBulananMode = view === 'jatuh_tempo' ? 'jatuh_tempo' : sub
+  const today = todayYmd()
   const [month, setMonth] = useState(() => {
     const now = new Date()
     return `${now.getFullYear()}-${pad2(now.getMonth() + 1)}`
@@ -191,7 +195,8 @@ export default function FollowUpBulanan() {
       Nama: r.customer_name, HP: r.customer_phone, CS: r.cs,
       ...(mode === 'berjalan' ? { Tipe: r.tipe === 'lama' ? 'Lama' : '1x Beli' } : {}),
       'Tanggal Beli': r.tanggal_beli?.slice(0, 10) ?? '—',
-      ...(mode === 'berjalan' ? { Status: r.closing_date ? `Sudah Beli (${r.closing_date.slice(0, 10)})` : 'Belum Beli' } : {}),
+      ...(mode !== 'sebelumnya' ? { Status: r.closing_date ? `Sudah Beli (${r.closing_date.slice(0, 10)})` : 'Belum Beli' } : {}),
+      ...exportExtra(r, view),
       'Jenis Barang': r.jenis_barang,
       'Harga Terakhir': r.harga_terakhir,
     }))
@@ -199,22 +204,13 @@ export default function FollowUpBulanan() {
   }
 
   const months = last12Months()
-  const subtitle = mode === 'berjalan'
+  const subtitle = mode === 'jatuh_tempo' ? jatuhTempoSubtitle(monthLabel(month)) : mode === 'berjalan'
     ? `Semua yang beli di ${monthLabel(shiftMonth(month, -1))} — status pembelian di ${monthLabel(month)}`
     : `Terakhir beli di ${monthLabel(shiftMonth(month, -2))}`
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div style={{ display: 'flex', gap: 4, borderBottom: '1px solid var(--color-border)' }}>
-        {MODES.map(m => (
-          <button key={m.key} onClick={() => setMode(m.key)} style={{
-            border: 'none', background: 'transparent', cursor: 'pointer', fontFamily: 'inherit',
-            padding: '10px 16px', fontSize: 13, fontWeight: 600,
-            color: mode === m.key ? 'var(--color-primary)' : 'var(--color-text-secondary)',
-            borderBottom: mode === m.key ? '2px solid var(--color-primary)' : '2px solid transparent',
-          }}>{m.label}</button>
-        ))}
-      </div>
+      <FollowUpViewTabs view={view} setView={setView} sub={sub} setSub={setSub} />
 
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
         <Select value={month} onChange={setMonth} style={{ width: 170 }}>
@@ -236,9 +232,13 @@ export default function FollowUpBulanan() {
                 <th style={{ padding: '8px 10px', fontWeight: 600 }}>Nama</th>
                 <th style={{ padding: '8px 10px', fontWeight: 600 }}>HP</th>
                 <th style={{ padding: '8px 10px', fontWeight: 600 }}>CS</th>
+                <th style={{ padding: '8px 10px', fontWeight: 600 }}>Segmen</th>
                 {mode === 'berjalan' && <th style={{ padding: '8px 10px', fontWeight: 600 }}>Tipe</th>}
-                <th style={{ padding: '8px 10px', fontWeight: 600 }}>Tanggal Beli</th>
+                <th style={{ padding: '8px 10px', fontWeight: 600 }}>{mode === 'jatuh_tempo' ? 'Beli Terakhir' : 'Tanggal Beli'}</th>
+                {mode === 'jatuh_tempo' && <th style={{ padding: '8px 10px', fontWeight: 600 }}>Siklus</th>}
+                {mode === 'jatuh_tempo' && <th style={{ padding: '8px 10px', fontWeight: 600 }}>Jatuh Tempo</th>}
                 {mode === 'berjalan' && <th style={{ padding: '8px 10px', fontWeight: 600 }}>Status</th>}
+                <th style={{ padding: '8px 10px', fontWeight: 600 }}>CP Terakhir</th>
                 <th style={{ padding: '8px 10px', fontWeight: 600 }}>Jenis Barang</th>
                 <th style={{ padding: '8px 10px', fontWeight: 600 }}>Harga Terakhir</th>
                 <th style={{ padding: '8px 10px', fontWeight: 600 }}></th>
@@ -250,6 +250,7 @@ export default function FollowUpBulanan() {
                   <td style={{ padding: '10px', fontWeight: 600, color: 'var(--color-text-primary)' }}>{r.customer_name}</td>
                   <td className="font-mono" style={{ padding: '10px', color: 'var(--color-text-secondary)' }}>{r.customer_phone}</td>
                   <td style={{ padding: '10px', color: 'var(--color-text-secondary)' }}>{r.cs ?? '—'}</td>
+                  <SegmenCell r={r} />
                   {mode === 'berjalan' && (
                     <td style={{ padding: '10px' }}>
                       <span style={{
@@ -259,7 +260,9 @@ export default function FollowUpBulanan() {
                       }}>{r.tipe === 'lama' ? 'Lama' : '1x Beli'}</span>
                     </td>
                   )}
-                  <td style={{ padding: '10px', color: 'var(--color-text-secondary)' }}>{r.tanggal_beli?.slice(0, 10) ?? '—'}</td>
+                  <td style={{ padding: '10px', color: 'var(--color-text-secondary)', whiteSpace: 'nowrap' }}>{r.tanggal_beli?.slice(0, 10) ?? '—'}</td>
+                  {mode === 'jatuh_tempo' && <SiklusCell r={r} />}
+                  {mode === 'jatuh_tempo' && <JatuhTempoCell r={r} today={today} />}
                   {mode === 'berjalan' && (
                     <td style={{ padding: '10px' }}>
                       <span style={{
@@ -269,6 +272,7 @@ export default function FollowUpBulanan() {
                       }}>{r.closing_date ? `Sudah Beli (${r.closing_date.slice(0, 10)})` : 'Belum Beli'}</span>
                     </td>
                   )}
+                  <CpCell r={r} />
                   <td style={{ padding: '10px', maxWidth: 180, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={r.jenis_barang ?? ''}>{r.jenis_barang}</td>
                   <td style={{ padding: '10px' }}>{r.harga_terakhir != null ? rupiah(r.harga_terakhir) : '—'}</td>
                   <td style={{ padding: '10px' }}>

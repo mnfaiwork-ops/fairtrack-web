@@ -1,9 +1,11 @@
 // Padanan followUpBulananQueries.ts FT CS: nama fungsi sama, data lewat /api/follow-up-bulanan.
 import { api, qs } from '../../web/api'
+import type { FollowUpExtraFields } from '../../lib/followUpBulananExtra'
 
-export type FollowUpBulananMode = 'berjalan' | 'sebelumnya'
+// jatuh_tempo, segment, cp_*, siklus_*: khusus web (lib/followUpBulananExtra.tsx)
+export type FollowUpBulananMode = 'berjalan' | 'sebelumnya' | 'jatuh_tempo'
 
-export interface FollowUpBulananRow {
+export interface FollowUpBulananRow extends FollowUpExtraFields {
   customer_id: number
   customer_name: string | null
   customer_phone: string | null

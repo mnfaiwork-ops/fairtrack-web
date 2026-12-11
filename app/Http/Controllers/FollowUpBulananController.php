@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Cs\CsScope;
+use App\FollowUp\FollowUpBulananExtra;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -12,6 +13,8 @@ use Illuminate\Support\Facades\DB;
  * Follow Up Bulanan sisi CS (followUpBulananQueries.ts FT CS).
  *   berjalan    customer yang beli bulan lalu, dan tanggal closing-nya bulan ini kalau ada
  *   sebelumnya  customer yang order terakhirnya 2 bulan lalu
+ *   jatuh_tempo khusus web: jatuh tempo beli ulang bulan ini menurut siklus beli (FollowUpBulananExtra)
+ * Semua mode membawa segmen RFM dan CP terakhir yang ditandai (khusus web).
  * Bulan dihitung WIB. Hanya order milik akun yang login yang menentukan daftar.
  */
 class FollowUpBulananController extends Controller
@@ -19,7 +22,7 @@ class FollowUpBulananController extends Controller
     public function index(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'mode' => ['required', 'in:berjalan,sebelumnya'],
+            'mode' => ['required', 'in:berjalan,sebelumnya,jatuh_tempo'],
             'month' => ['required', 'date_format:Y-m'],
             'brand' => ['nullable', 'in:amura,reglow'],
             'page' => ['nullable', 'integer', 'min:0'],
@@ -31,6 +34,13 @@ class FollowUpBulananController extends Controller
         $wibAt = fn (string $alias) => "({$alias}.order_at AT TIME ZONE 'Asia/Jakarta')";
         $brandCond = fn (string $alias) => $brand ? "AND {$alias}.brand = ?" : '';
         $brandArg = $brand ? [$brand] : [];
+        $size = $data['page_size'] ?? 50;
+
+        if ($data['mode'] === 'jatuh_tempo') {
+            $res = FollowUpBulananExtra::jatuhTempo($scope, $scopeBindings, $brand, $month, $data['page'] ?? 0, $size);
+
+            return response()->json(['total' => $res['total'], 'rows' => FollowUpBulananExtra::attach($res['rows'], $brand)]);
+        }
 
         if ($data['mode'] === 'berjalan') {
             $baseStart = $month->copy()->subMonth()->toDateString();
@@ -77,18 +87,17 @@ class FollowUpBulananController extends Controller
               SELECT x.cs_new_name, x.cs_retention_name, x.cs_raw, x.product_summary, x.total FROM orders x
                WHERE x.customer_id = c.id AND {$wibAt('x')} = bo.tanggal_beli ORDER BY x.id DESC LIMIT 1
             ) o2 ON true";
-        $size = $data['page_size'] ?? 50;
 
         return response()->json([
             'total' => (int) DB::selectOne("SELECT count(*) AS n {$core} JOIN customers c ON c.id = bo.customer_id {$outerWhere}", [...$coreArgs, ...$outerArgs])->n,
-            'rows' => array_map(function ($r) {
+            'rows' => FollowUpBulananExtra::attach(array_map(function ($r) {
                 $r->harga_terakhir = $r->harga_terakhir === null ? null : (float) $r->harga_terakhir;
 
                 return $r;
             }, DB::select(
                 "SELECT {$select} {$core} {$join} {$outerWhere} ORDER BY bo.tanggal_beli DESC, c.id DESC LIMIT ? OFFSET ?",
                 [...$selectArgs, ...$coreArgs, ...$outerArgs, $size, ($data['page'] ?? 0) * $size]
-            )),
+            )), $brand),
         ]);
     }
 }
