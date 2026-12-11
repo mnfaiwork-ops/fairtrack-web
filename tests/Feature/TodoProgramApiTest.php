@@ -611,4 +611,82 @@ class TodoProgramApiTest extends TestCase
         $notifs = $this->actingAs($csAmura)->getJson('/api/notifications?scope=cs')->assertOk()->json('items');
         $this->assertFalse(collect($notifs)->contains(fn ($n) => str_contains($n['title'] ?? '', 'Bocoran Reglow')));
     }
+
+    public function test_undo_terkirim_dan_pencarian_antrean_cs(): void
+    {
+        Carbon::setTestNow(Carbon::create(2026, 12, 11, 13, 0, 0, 'Asia/Jakarta'));
+
+        try {
+            $lead = $this->makeUser('admin', 'lead1', 'Lead Amura');
+            $cs = $this->makeUser('cs', 'asiah', 'Siti Asiah', 'amura');
+            $this->makeCustomer('Dewi Sartika', '628199001122', 'amura');
+            $this->makeCustomer('Ratna Sari', '628199003344', 'amura');
+
+            $programId = $this->actingAs($lead)->postJson('/api/lead/todo-programs', [
+                'brand' => 'amura',
+                'name' => 'Program Undo & Search',
+                'steps' => [
+                    ['step_no' => 1, 'label' => 'Pesan 1', 'offset_days' => 0],
+                    ['step_no' => 2, 'label' => 'Pesan 2', 'offset_days' => 3],
+                ],
+                'sheets' => [[
+                    'tab_name' => 'CS Asiah',
+                    'cs_user_id' => $cs->id,
+                    'rows' => [
+                        ['no' => 1, 'nama' => 'Dewi Sartika', 'no_wa' => '628199001122'],
+                        ['no' => 2, 'nama' => 'Ratna Sari', 'no_wa' => '628199003344'],
+                    ],
+                ]],
+            ])->assertCreated()->json('id');
+
+            $todoId = DB::table('todos')->where('program_id', $programId)->where('user_id', $cs->id)->value('id');
+            $tc1 = DB::table('todo_customers')->where('todo_id', $todoId)->where('sort_order', 1)->value('id');
+
+            $this->flushSession();
+            $this->actingAs($cs);
+
+            // 1. Pencarian cepat berdasarkan nama, 4 digit akhir HP, dan nomor urut
+            $byName = $this->getJson("/api/todo-programs/{$programId}/queue?tab=belum&q=Ratna")->assertOk();
+            $this->assertSame(1, $byName->json('total'));
+            $this->assertSame('Ratna Sari', $byName->json('rows.0.customer_name'));
+
+            $byPhone = $this->getJson("/api/todo-programs/{$programId}/queue?tab=belum&q=1122")->assertOk();
+            $this->assertSame(1, $byPhone->json('total'));
+            $this->assertSame('Dewi Sartika', $byPhone->json('rows.0.customer_name'));
+
+            // 2. Tandai Pesan 1 terkirim -> Undo Pesan 1 kembali ke 'belum'
+            $this->postJson("/api/todo-programs/{$programId}/customers/{$tc1}/sent", ['step_no' => 1])
+                ->assertOk()
+                ->assertJsonPath('flow_status', 'p1_sent')
+                ->assertJsonPath('next_due_on', '2026-12-14');
+
+            $this->postJson("/api/todo-programs/{$programId}/customers/{$tc1}/undo-sent", ['step_no' => 1])
+                ->assertOk()
+                ->assertJsonPath('flow_status', 'belum')
+                ->assertJsonPath('next_due_on', null)
+                ->assertJsonPath('contacted_at', null);
+
+            // 3. Tandai Pesan 1 lalu Pesan 2 -> tidak boleh undo Pesan 1 sebelum Pesan 2 dibatalkan
+            $this->postJson("/api/todo-programs/{$programId}/customers/{$tc1}/sent", ['step_no' => 1])->assertOk();
+            $this->postJson("/api/todo-programs/{$programId}/customers/{$tc1}/sent", ['step_no' => 2])
+                ->assertOk()
+                ->assertJsonPath('flow_status', 'p2_sent');
+
+            $this->postJson("/api/todo-programs/{$programId}/customers/{$tc1}/undo-sent", ['step_no' => 1])
+                ->assertUnprocessable();
+
+            // Undo Pesan 2 -> kembali ke p1_sent dan next_due_on terhitung ulang (H+3)
+            $this->postJson("/api/todo-programs/{$programId}/customers/{$tc1}/undo-sent", ['step_no' => 2])
+                ->assertOk()
+                ->assertJsonPath('flow_status', 'p1_sent')
+                ->assertJsonPath('next_due_on', '2026-12-14');
+
+            // 4. Setelah outcome terminal dicatat, tidak bisa undo
+            $this->postJson("/api/todo-programs/{$programId}/customers/{$tc1}/outcome", ['flow_status' => 'reordered'])->assertOk();
+            $this->postJson("/api/todo-programs/{$programId}/customers/{$tc1}/undo-sent", ['step_no' => 1])
+                ->assertUnprocessable();
+        } finally {
+            Carbon::setTestNow();
+        }
+    }
 }

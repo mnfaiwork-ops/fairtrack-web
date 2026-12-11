@@ -139,6 +139,7 @@ Route::middleware(['role:cs', 'password.changed', 'brand.scope'])->group(functio
     Route::get('/todo-programs/{program}/queue', [CsTodoProgramController::class, 'queue']);
     Route::get('/todo-programs/{program}/customers/{todoCustomer}', [CsTodoProgramController::class, 'showCustomer']);
     Route::post('/todo-programs/{program}/customers/{todoCustomer}/sent', [CsTodoProgramController::class, 'markSent']);
+    Route::post('/todo-programs/{program}/customers/{todoCustomer}/undo-sent', [CsTodoProgramController::class, 'undoSent']);
     Route::post('/todo-programs/{program}/customers/{todoCustomer}/outcome', [CsTodoProgramController::class, 'saveOutcome']);
     Route::post('/todo-programs/{program}/customers/{todoCustomer}/escalate', [CsTodoProgramController::class, 'escalate']);
 

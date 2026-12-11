@@ -280,7 +280,7 @@ final class NotificationFeed
         );
         foreach ($newTodos as $td) {
             $isProgram = $td->program_id !== null;
-            $deadlinePart = $td->deadline ? " · Deadline {$td->deadline}" : '';
+            $deadlinePart = $td->deadline ? " · Deadline Pesan 1 {$td->deadline}" : '';
             $items[] = [
                 'key' => "todo_new:{$td->id}",
                 'kind' => 'todo_new',

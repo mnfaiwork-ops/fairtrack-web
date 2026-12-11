@@ -61,10 +61,11 @@ function pct(part: number, whole: number): number {
   return whole > 0 ? Math.round((part / whole) * 100) : 0
 }
 
-type DeadlineInfo = { text: string; tone: 'normal' | 'near' | 'late' } | null
+type DeadlineInfo = { text: string; tone: 'normal' | 'near' | 'late' | 'done' } | null
 
-function deadlineInfo(deadline: string | null, today: string): DeadlineInfo {
+function deadlineInfo(deadline: string | null, today: string, p1Done = false): DeadlineInfo {
   if (!deadline) return null
+  if (p1Done) return { text: 'Pesan 1 selesai', tone: 'done' }
   const left = daysBetween(today, deadline)
   if (left < 0) return { text: `Lewat ${-left} hari`, tone: 'late' }
   if (left === 0) return { text: 'Hari ini', tone: 'near' }
@@ -163,11 +164,12 @@ export default function ProgramTodoHub() {
   const running = useMemo(() => programs.filter(p => !p.not_started), [programs])
   const upcoming = useMemo(() => programs.filter(p => p.not_started), [programs])
 
-  // Program tanpa customer menunggu disembunyikan, kecuali deadline 3 hari lagi atau sudah lewat.
+  // Program tanpa customer menunggu disembunyikan, kecuali Pesan 1 belum selesai dan deadline 3 hari lagi atau sudah lewat.
   const visibleRunning = useMemo(() => running.filter(p => {
     if (p.needs_today > 0) return true
-    const d = deadlineInfo(p.deadline, today)
-    return d !== null && d.tone !== 'normal'
+    const p1Done = p.needs_unsent === 0 && p.progress.total > 0
+    const d = deadlineInfo(p.deadline, today, p1Done)
+    return d !== null && (d.tone === 'near' || d.tone === 'late')
   }), [running, today])
   const quietCount = running.length - visibleRunning.length
   const shownRunning = showAllPrograms ? running : visibleRunning.slice(0, MAX_PROGRAM_ROWS)
@@ -234,12 +236,15 @@ export default function ProgramTodoHub() {
   ]
 
   const deadlineCell = (p: CsProgramSummary) => {
-    const d = deadlineInfo(p.deadline, today)
+    const p1Done = p.needs_unsent === 0 && p.progress.total > 0
+    const d = deadlineInfo(p.deadline, today, p1Done)
     if (!p.deadline) return <span style={{ color: C.faint }}>-</span>
     return (
       <>
         {shortDate(p.deadline)}
-        {d && d.tone === 'late' ? (
+        {d && d.tone === 'done' ? (
+          <div style={{ fontSize: 12, color: '#047857', fontWeight: 600 }}>{d.text}</div>
+        ) : d && d.tone === 'late' ? (
           <div><span style={{ display: 'inline-block', marginTop: 4, padding: '2px 8px', borderRadius: 6, fontSize: 12, fontWeight: 600, background: C.lateBg, color: C.lateInk }}>{d.text}</span></div>
         ) : d ? (
           <div style={{ fontSize: 12, color: d.tone === 'near' ? C.warnInk : C.faint, fontWeight: d.tone === 'near' ? 600 : 400 }}>{d.text}</div>
@@ -343,7 +348,7 @@ export default function ProgramTodoHub() {
       <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
         <thead>
           <tr style={{ background: C.soft }}>
-            {['Program', 'Sudah dichat', 'Dibalas', 'Order lagi', 'Deadline', 'Hari ini'].map((h, i) => (
+            {['Program', 'Sudah dichat', 'Dibalas', 'Order lagi', 'Deadline Pesan 1', 'Hari ini'].map((h, i) => (
               <th key={h} scope="col" style={{ textAlign: i >= 2 && i <= 3 ? 'right' : i === 5 ? 'right' : 'left', padding: '10px 14px', color: C.muted, fontWeight: 600, borderBottom: `1px solid ${C.line}`, width: i === 0 ? '28%' : i === 5 ? '27%' : undefined }}>{h}</th>
             ))}
           </tr>
@@ -392,7 +397,8 @@ export default function ProgramTodoHub() {
   const programCards = (
     <div style={{ display: 'flex', flexDirection: 'column', background: C.bg, border: `1px solid ${C.line}`, borderRadius: 12 }}>
       {shownRunning.map((p, i) => {
-        const d = deadlineInfo(p.deadline, today)
+        const p1Done = p.needs_unsent === 0 && p.progress.total > 0
+        const d = deadlineInfo(p.deadline, today, p1Done)
         const breakdown = breakdownText(p)
         return (
           <div key={p.id} style={{ padding: '12px 14px', borderTop: i === 0 ? 0 : `1px solid ${C.line}`, display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -404,9 +410,11 @@ export default function ProgramTodoHub() {
               <span>Dichat {p.progress.contacted}/{p.progress.total}</span>
               <span>Dibalas {p.progress.replied_any}</span>
               {p.deadline && (
-                d?.tone === 'late'
-                  ? <span style={{ padding: '0 6px', borderRadius: 4, background: C.lateBg, color: C.lateInk, fontWeight: 600 }}>Deadline {shortDate(p.deadline)} · {d.text}</span>
-                  : <span style={{ color: d?.tone === 'near' ? C.warnInk : C.muted, fontWeight: d?.tone === 'near' ? 600 : 400 }}>Deadline {shortDate(p.deadline)}{d?.tone === 'near' ? ` · ${d.text}` : ''}</span>
+                d?.tone === 'done'
+                  ? <span style={{ color: '#047857', fontWeight: 600 }}>Deadline P1 {shortDate(p.deadline)} · {d.text}</span>
+                  : d?.tone === 'late'
+                    ? <span style={{ padding: '0 6px', borderRadius: 4, background: C.lateBg, color: C.lateInk, fontWeight: 600 }}>Deadline P1 {shortDate(p.deadline)} · {d.text}</span>
+                    : <span style={{ color: d?.tone === 'near' ? C.warnInk : C.muted, fontWeight: d?.tone === 'near' ? 600 : 400 }}>Deadline P1 {shortDate(p.deadline)}{d?.tone === 'near' ? ` · ${d.text}` : ''}</span>
               )}
             </div>
             {progressBar(pct(p.progress.contacted, p.progress.total), 4)}
@@ -429,7 +437,7 @@ export default function ProgramTodoHub() {
           <strong>Akan mulai</strong>
           <span>{p.name}</span>
           <span style={{ color: C.faint }}>
-            {p.progress.total} customer · mulai {shortDate(p.starts_on)}{p.deadline ? ` · deadline ${shortDate(p.deadline)}` : ''}
+            {p.progress.total} customer · mulai {shortDate(p.starts_on)}{p.deadline ? ` · deadline P1 ${shortDate(p.deadline)}` : ''}
           </span>
           <button type="button" onClick={() => openProgram(p.id)} style={{ ...linkBtn, fontSize: 13, marginLeft: narrow ? 0 : 'auto', minHeight: 44 }}>Lihat daftar</button>
         </div>

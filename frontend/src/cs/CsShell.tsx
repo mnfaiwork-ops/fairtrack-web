@@ -56,7 +56,7 @@ const PAGE_TITLES: Record<string, string> = {
   [MOBILE_MENU_PATH]: 'Semua Menu',
 }
 
-const CS_MOBILE_TAB_PATHS = new Set(['/dashboard', '/onboarding', '/follow-up', '/daily-tracker'])
+const CS_MOBILE_TAB_PATHS = new Set(['/dashboard', '/onboarding', '/follow-up', '/todo']) // /todo khusus web
 
 // disabled: menu desktop yang belum ada di web, tampil redup dan tidak bisa diklik.
 interface NavItem { to: string, label: string, icon: LucideIcon, badge?: { text: string, bg: string } | null, disabled?: boolean }
@@ -173,7 +173,7 @@ export default function CsShell({ onLogout }: { onLogout: () => void, onSwitchWo
     { to: '/dashboard', label: 'Dashboard', icon: BarChart2 },
     { to: '/onboarding', label: 'Onboarding', icon: UserCheck, badge: onboardingCount || undefined },
     { to: '/follow-up', label: 'Follow Up', icon: MessageCircle, badge: followUpCount || undefined },
-    { to: '/daily-tracker', label: 'Tracker', icon: ClipboardList, alert: trackerAlert },
+    { to: '/todo', label: 'To Do', icon: ListTodo, badge: todoCount || undefined }, // khusus web
   ]
   const mobileMenuGroups = navGroups.map(g => ({
     label: g.label,
@@ -183,7 +183,8 @@ export default function CsShell({ onLogout }: { onLogout: () => void, onSwitchWo
         to: i.to,
         label: i.label,
         icon: i.icon,
-        badge: i.to === '/return-alert' ? (returnCount || undefined) : i.to === '/todo' ? (todoCount || undefined) : undefined, // /todo khusus web
+        badge: i.to === '/return-alert' ? (returnCount || undefined) : undefined,
+        alert: i.to === '/daily-tracker' ? trackerAlert : undefined,
       })),
   }))
   const mobileMenu = (
@@ -235,6 +236,8 @@ export default function CsShell({ onLogout }: { onLogout: () => void, onSwitchWo
       <header className="m-header">
         <FairTrackLogo size={28} showText={false} />
         <h1 className="m-title">{pageTitle}</h1>
+        {/* khusus web: lonceng & izin notifikasi layar di HP / PWA */}
+        <NotificationCenter scope="cs" brand={activeBrand} compact />
         {activeBrand && (
           <div className="m-ws-chip m-ws-chip--static" data-ws={activeBrand}>
             <span className="m-ws-dot" aria-hidden="true" />
@@ -245,7 +248,7 @@ export default function CsShell({ onLogout }: { onLogout: () => void, onSwitchWo
       <main className="m-main">
         {pageRoutes}
       </main>
-      <LeadBottomNav otherBadge={returnCount + todoCount /* todoCount khusus web */} tabs={csMobileTabs} />
+      <LeadBottomNav otherBadge={returnCount} tabs={csMobileTabs} />
     </div>
   )
 

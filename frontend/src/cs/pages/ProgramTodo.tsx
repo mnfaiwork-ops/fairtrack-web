@@ -9,16 +9,19 @@ import {
   escalateCustomer,
   getProgramCustomerDetail,
   getProgramQueue,
+  getStep2GuardWarning,
   listCsHistoryPrograms,
   listCsPrograms,
   markStepSent,
   saveCustomerOutcome,
+  undoStepSent,
   type ClosedProgramMeta,
   type CsHistoryProgramItem,
   type CsProgramSummary,
   type CustomerDetailResponse,
   type CustomerEventItem,
   type QueueRow,
+  type Step2GuardWarning,
   readSavedPosition,
   writeSavedPosition,
 } from '../lib/programTodo'
@@ -147,6 +150,7 @@ function ProgramQueue() {
   const [pickerIndex, setPickerIndex] = useState(0)
   const switcherBtnRef = useRef<HTMLButtonElement | null>(null)
   const popoverRef = useRef<HTMLDivElement | null>(null)
+  const mobileCardRef = useRef<HTMLElement | null>(null)
 
   const [programId, setProgramId] = useState<number | null>(urlProgramId)
   const [closedMeta, setClosedMeta] = useState<ClosedProgramMeta | null>(null)
@@ -156,6 +160,8 @@ function ProgramQueue() {
 
   const [tab, setTab] = useState<string>('hari')
   const [page, setPage] = useState(1)
+  const [searchInput, setSearchInput] = useState('')
+  const [searchQuery, setSearchQuery] = useState('')
   const [rows, setRows] = useState<QueueRow[]>([])
   const [total, setTotal] = useState(0)
   const [lastPage, setLastPage] = useState(1)
@@ -174,7 +180,19 @@ function ProgramQueue() {
   const [escalateOpen, setEscalateOpen] = useState(false)
   const [escalateNote, setEscalateNote] = useState('')
   const [busyAction, setBusyAction] = useState(false)
-  const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
+  const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; text: string; undo?: { customerId: number; stepNo: number } } | null>(null)
+  const [mobileShowStep2Early, setMobileShowStep2Early] = useState(false)
+  const [pendingWaReturn, setPendingWaReturn] = useState<{
+    customerId: number
+    customerName: string
+    stepNo: number
+    stepLabel: string
+    returned: boolean
+  } | null>(null)
+  const [step2Confirm, setStep2Confirm] = useState<{
+    action: 'copy' | 'wa' | 'mark_sent'
+    warning: Step2GuardWarning
+  } | null>(null)
 
   const activeProgram = useMemo(
     () => programs.find(p => p.id === programId) ?? null,
@@ -247,6 +265,9 @@ function ProgramQueue() {
     setSelectedId(urlTab ? null : saved?.selectedId ?? null)
     setShowSop(false)
     setFeedback(null)
+    setSearchInput('')
+    setSearchQuery('')
+    setPendingWaReturn(null)
     if (isKnownActive) {
       setClosedMeta(null)
     }
@@ -294,17 +315,49 @@ function ProgramQueue() {
     return () => clearTimeout(timer)
   }, [pickerSearch, pickerOpen, historyTotal])
 
-  const loadQueue = useCallback(async (pid: number, qTab: string, qPage: number, preferredSelectId?: number | null) => {
+  // Debounce pencarian cepat customer (nama, 4 digit akhir HP, atau #urut)
+  useEffect(() => {
+    const trimmed = searchInput.trim()
+    const timer = setTimeout(() => {
+      setSearchQuery(prev => {
+        if (prev !== trimmed) setPage(1)
+        return trimmed
+      })
+    }, 250)
+    return () => clearTimeout(timer)
+  }, [searchInput])
+
+  // Deteksi saat CS kembali ke PWA/tab setelah membuka WhatsApp -> tampilkan bar konfirmasi aman (tidak otomatis menandai terkirim)
+  useEffect(() => {
+    if (!pendingWaReturn || pendingWaReturn.returned) return
+    const onBack = () => {
+      if (document.visibilityState === 'visible') {
+        setPendingWaReturn(prev => (prev ? { ...prev, returned: true } : null))
+      }
+    }
+    const onFocus = () => {
+      setPendingWaReturn(prev => (prev ? { ...prev, returned: true } : null))
+    }
+    document.addEventListener('visibilitychange', onBack)
+    window.addEventListener('focus', onFocus)
+    return () => {
+      document.removeEventListener('visibilitychange', onBack)
+      window.removeEventListener('focus', onFocus)
+    }
+  }, [pendingWaReturn])
+
+  const loadQueue = useCallback(async (pid: number, qTab: string, qPage: number, preferredSelectId?: number | null, qSearch?: string) => {
     setLoadingQueue(true)
+    const activeQuery = (qSearch !== undefined ? qSearch : searchQuery).trim() || undefined
     try {
       let res: Awaited<ReturnType<typeof getProgramQueue>>
       try {
-        res = await getProgramQueue(pid, { tab: qTab, page: qPage, per_page: 50 })
+        res = await getProgramQueue(pid, { tab: qTab, page: qPage, per_page: 50, q: activeQuery })
       } catch (err) {
         // Jika URL memuat program selesai tapi tab default masih 'hari', ulangi dengan tab 'semua'
         if (err instanceof ApiError && err.status === 422 && qTab !== 'semua') {
           setTab('semua')
-          res = await getProgramQueue(pid, { tab: 'semua', page: 1, per_page: 50 })
+          res = await getProgramQueue(pid, { tab: 'semua', page: 1, per_page: 50, q: activeQuery })
         } else if (err instanceof ApiError && err.status === 404) {
           const fallback = programs[0]?.id ?? null
           setNotFoundMsg('Program tidak ditemukan')
@@ -326,7 +379,7 @@ function ProgramQueue() {
       if (res.rows.length === 0 && qPage > 1 && res.total > 0) {
         const targetPage = Math.min(qPage - 1, res.last_page)
         setPage(targetPage)
-        const retry = await getProgramQueue(pid, { tab: qTab, page: targetPage, per_page: 50 })
+        const retry = await getProgramQueue(pid, { tab: qTab, page: targetPage, per_page: 50, q: activeQuery })
         setRows(retry.rows)
         setTotal(retry.total)
         setLastPage(retry.last_page)
@@ -349,13 +402,13 @@ function ProgramQueue() {
     } finally {
       setLoadingQueue(false)
     }
-  }, [programs, setSearchParams])
+  }, [programs, setSearchParams, searchQuery])
 
   useEffect(() => {
     if (!programId) return
-    void loadQueue(programId, tab, page, selectedId)
+    void loadQueue(programId, tab, page, selectedId, searchQuery)
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [programId, tab, page])
+  }, [programId, tab, page, searchQuery])
 
   const loadDetail = useCallback(async (pid: number, tcId: number) => {
     setLoadingDetail(true)
@@ -370,6 +423,8 @@ function ProgramQueue() {
       setCopiedStep(null)
       setEscalateOpen(false)
       setEscalateNote('')
+      setMobileShowStep2Early(false)
+      setStep2Confirm(null)
     } catch (err) {
       setFeedback({ kind: 'err', text: err instanceof Error ? err.message : String(err) })
     } finally {
@@ -469,20 +524,203 @@ function ProgramQueue() {
     setCopiedStep(stepNo)
   }
 
-  async function handleMarkSent(stepNo: number) {
+  async function handleMarkSent(stepNo: number, advanceToNext = false) {
     if (!programId || !selectedId || isClosedProgram) return
+    const targetCustomerId = selectedId
+    const curIdx = rows.findIndex(r => r.id === targetCustomerId)
+    const nextRowId = rows[curIdx + 1]?.id ?? rows[curIdx - 1]?.id ?? null
     setBusyAction(true)
     setFeedback(null)
+    setPendingWaReturn(null)
     try {
-      await markStepSent(programId, selectedId, stepNo)
-      setFeedback({ kind: 'ok', text: `Pesan ${stepNo} ditandai terkirim.` })
-      await loadQueue(programId, tab, page, selectedId)
-      await loadDetail(programId, selectedId)
+      await markStepSent(programId, targetCustomerId, stepNo)
+      setFeedback({
+        kind: 'ok',
+        text: `Pesan ${stepNo} ditandai terkirim.`,
+        undo: { customerId: targetCustomerId, stepNo },
+      })
+      const preferred = advanceToNext ? nextRowId : targetCustomerId
+      await loadQueue(programId, tab, page, preferred, searchQuery)
+      if (!advanceToNext || preferred === targetCustomerId) {
+        await loadDetail(programId, targetCustomerId)
+      } else if (narrow) {
+        mobileCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      }
     } catch (err) {
       setFeedback({ kind: 'err', text: err instanceof Error ? err.message : String(err) })
     } finally {
       setBusyAction(false)
     }
+  }
+
+  async function handleUndoSent(customerId: number, stepNo: number) {
+    if (!programId || isClosedProgram) return
+    setBusyAction(true)
+    setFeedback(null)
+    try {
+      await undoStepSent(programId, customerId, stepNo)
+      setFeedback({ kind: 'ok', text: `Tanda terkirim Pesan ${stepNo} dibatalkan.` })
+      await loadQueue(programId, tab, page, customerId, searchQuery)
+      await loadDetail(programId, customerId)
+    } catch (err) {
+      setFeedback({ kind: 'err', text: err instanceof Error ? err.message : String(err) })
+    } finally {
+      setBusyAction(false)
+    }
+  }
+
+  function selectMobileCustomer(id: number) {
+    setSelectedId(id)
+    setPendingWaReturn(null)
+    requestAnimationFrame(() => {
+      mobileCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    })
+  }
+
+  function trackWaOpen(customer: QueueRow, stepNo: number, stepLabel: string, alreadySent: boolean) {
+    if (alreadySent || isClosedProgram) return
+    setPendingWaReturn({
+      customerId: customer.id,
+      customerName: customer.customer_name || 'customer ini',
+      stepNo,
+      stepLabel,
+      returned: false,
+    })
+  }
+
+  useEffect(() => {
+    if (!step2Confirm) return
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        setStep2Confirm(null)
+      }
+    }
+    document.addEventListener('keydown', onKeyDown)
+    return () => document.removeEventListener('keydown', onKeyDown)
+  }, [step2Confirm])
+
+  function currentStep2Warning(): Step2GuardWarning | null {
+    const cust = detail?.customer ?? null
+    const s1 = detail?.steps.find(s => s.step_no === 1) ?? null
+    const s2 = detail?.steps.find(s => s.step_no === 2) ?? null
+    if (!cust || !s2) return null
+    return getStep2GuardWarning({
+      step1SentAt: s1?.sent_at ?? null,
+      step2SentAt: s2.sent_at,
+      step2OffsetDays: s2.offset_days,
+      flowStatus: cust.flow_status,
+      isDue: cust.is_due,
+      nextDueOn: cust.next_due_on,
+    })
+  }
+
+  function executeStep2Action(action: 'copy' | 'wa' | 'mark_sent') {
+    const cust = detail?.customer ?? null
+    const s2 = detail?.steps.find(s => s.step_no === 2) ?? null
+    if (!cust || !s2) return
+    if (action === 'copy') {
+      void handleCopy(2, s2.body)
+    } else if (action === 'wa') {
+      trackWaOpen(cust, 2, s2.label, Boolean(s2.sent_at))
+      window.open(buildWaLink(cust.customer_phone, s2.body), '_blank', 'noopener,noreferrer')
+    } else {
+      void handleMarkSent(2)
+    }
+  }
+
+  function runStep2Action(action: 'copy' | 'wa' | 'mark_sent') {
+    const warning = currentStep2Warning()
+    if (warning) {
+      setStep2Confirm({ action, warning })
+      return
+    }
+    executeStep2Action(action)
+  }
+
+  function confirmStep2Action() {
+    if (!step2Confirm) return
+    const action = step2Confirm.action
+    setStep2Confirm(null)
+    executeStep2Action(action)
+  }
+
+  function renderStep2ConfirmDialog() {
+    if (!step2Confirm) return null
+    const confirmLabel = step2Confirm.action === 'copy'
+      ? 'Tetap salin Pesan 2'
+      : step2Confirm.action === 'wa'
+        ? 'Tetap buka WA Pesan 2'
+        : 'Tetap tandai Pesan 2 terkirim'
+    return (
+      <div
+        style={{
+          position: 'fixed', inset: 0, zIndex: 80, background: 'rgba(15,23,42,0.52)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 16,
+        }}
+        onClick={() => setStep2Confirm(null)}
+      >
+        <div
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="step2-guard-title"
+          aria-describedby="step2-guard-body"
+          onClick={e => e.stopPropagation()}
+          style={{
+            width: 'min(440px, 100%)', background: '#FFFFFF', borderRadius: 14,
+            border: '1px solid #FDE68A', boxShadow: '0 18px 40px rgba(15,23,42,0.24)',
+            padding: 20, display: 'flex', flexDirection: 'column', gap: 14, color: '#0F172A',
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
+            <span
+              aria-hidden="true"
+              style={{
+                width: 36, height: 36, borderRadius: 10, flexShrink: 0,
+                background: '#FFFBEB', border: '1px solid #FDE68A', color: '#B45309',
+                display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                fontSize: 18, fontWeight: 700,
+              }}
+            >
+              !
+            </span>
+            <div style={{ minWidth: 0 }}>
+              <h4 id="step2-guard-title" style={{ margin: 0, fontSize: 16, lineHeight: 1.35, color: '#92400E' }}>
+                {step2Confirm.warning.title}
+              </h4>
+              <p id="step2-guard-body" style={{ margin: '6px 0 0', fontSize: 13.5, lineHeight: 1.55, color: '#334155' }}>
+                {step2Confirm.warning.body}
+              </p>
+            </div>
+          </div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, justifyContent: 'flex-end' }}>
+            <button
+              type="button"
+              autoFocus
+              onClick={() => setStep2Confirm(null)}
+              style={{
+                height: 40, padding: '0 16px', border: 0, borderRadius: 8,
+                background: '#0F172A', color: '#FFFFFF', fontWeight: 600, fontSize: 13.5,
+                cursor: 'pointer', fontFamily: 'inherit',
+              }}
+            >
+              Batal, kembali
+            </button>
+            <button
+              type="button"
+              onClick={confirmStep2Action}
+              style={{
+                height: 40, padding: '0 14px', border: '1px solid #F59E0B', borderRadius: 8,
+                background: '#FFFBEB', color: '#92400E', fontWeight: 600, fontSize: 13,
+                cursor: 'pointer', fontFamily: 'inherit',
+              }}
+            >
+              {confirmLabel}
+            </button>
+          </div>
+        </div>
+      </div>
+    )
   }
 
   async function handleSaveOutcome() {
@@ -639,7 +877,7 @@ function ProgramQueue() {
                 <div style={{ fontSize: 12, color: '#475569', marginTop: 2 }}>
                   {p.not_started
                     ? `Dichat ${p.progress.contacted}/${p.progress.total} · mulai ${formatShortDate(p.starts_on)}`
-                    : `Dichat ${p.progress.contacted}/${p.progress.total}${p.deadline ? ` · deadline ${formatShortDate(p.deadline)}` : ''}`}
+                    : `Dichat ${p.progress.contacted}/${p.progress.total}${p.deadline ? ` · deadline P1 ${formatShortDate(p.deadline)}` : ''}`}
                 </div>
               </div>
               <div style={{ display: 'flex', gap: 6, flexShrink: 0, alignItems: 'center' }}>
@@ -719,68 +957,83 @@ function ProgramQueue() {
     const activeCustomer = detail?.customer ?? rows[0] ?? null
     const step1 = detail?.steps.find(s => s.step_no === 1) ?? null
     const step2 = detail?.steps.find(s => s.step_no === 2) ?? null
-    const showStep2Primary = Boolean(!isClosedProgram && activeCustomer && (activeCustomer.is_due || (step1?.sent_at && !step2?.sent_at && activeCustomer.flow_status === 'p1_sent')))
+    const showStep2Primary = Boolean(!isClosedProgram && activeCustomer && step2 && (activeCustomer.is_due || Boolean(step2.sent_at) || mobileShowStep2Early))
     const primaryStep = showStep2Primary && step2 ? step2 : step1
     const chip = activeCustomer ? statusChipMeta(activeCustomer, isClosedProgram) : null
     const remainingRows = rows.filter(r => r.id !== selectedId)
+    const prevRow = selectedIndex > 0 ? rows[selectedIndex - 1] : null
+    const canUndoPrimary = Boolean(
+      !isClosedProgram
+      && activeCustomer
+      && primaryStep?.sent_at
+      && activeCustomer.flow_status !== 'replied'
+      && !['reordered', 'no_response', 'dead'].includes(activeCustomer.flow_status)
+      && (primaryStep.step_no === 2 || !step2?.sent_at),
+    )
 
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12, color: '#0F172A', fontSize: 14, maxWidth: '100%', overflowX: 'hidden' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10, color: '#0F172A', fontSize: 14, maxWidth: '100%', overflowX: 'hidden' }}>
         {notFoundMsg && (
           <div role="status" style={{ padding: '10px 12px', borderRadius: 8, background: '#FFFBEB', border: '1px solid #FDE68A', color: '#92400E', fontSize: 13 }}>
             {notFoundMsg}
           </div>
         )}
 
-        <section style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 12, padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <button
-            type="button"
-            onClick={() => setSearchParams({})}
-            style={{ alignSelf: 'flex-start', height: 44, padding: '0 4px', border: 0, background: 'transparent', color: '#0F172A', fontWeight: 600, fontSize: 14, fontFamily: 'inherit', textDecoration: 'underline' }}
-          >
-            Semua program
-          </button>
-          <button
-            ref={switcherBtnRef}
-            type="button"
-            aria-haspopup="dialog"
-            aria-expanded={pickerOpen}
-            onClick={() => { setPickerOpen(true); setPickerIndex(0) }}
-            style={{
-              width: '100%', height: 44, padding: '0 12px', borderRadius: 8,
-              border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#0F172A',
-              fontWeight: 600, fontSize: 14, fontFamily: 'inherit',
-              display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, textAlign: 'left',
-            }}
-          >
-            <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{displayProgramName}</span>
-            <span aria-hidden="true">▾</span>
-          </button>
-
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 12, color: '#475569' }}>
-            <span>
-              {isClosedProgram
-                ? `Riwayat · ditutup ${formatShortDate(displayClosedAt)}`
-                : `Program aktif ${Math.max(1, activeProgramIndex + 1)} dari ${Math.max(1, programs.length)} · dichat ${contactedCust}/${totalCust}`}
-            </span>
+        {/* Header program ringkas 1 baris agar kartu customer langsung masuk layar HP */}
+        <section style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 12, padding: '10px 12px', display: 'flex', flexDirection: 'column', gap: 7 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+            <button
+              type="button"
+              aria-label="Kembali ke semua program"
+              title="Semua program"
+              onClick={() => setSearchParams({})}
+              style={{
+                width: 36, height: 36, flexShrink: 0, borderRadius: 8,
+                border: '1px solid #CBD5E1', background: '#FFFFFF', color: '#0F172A',
+                fontWeight: 700, fontSize: 16, fontFamily: 'inherit',
+                display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+              }}
+            >
+              ←
+            </button>
+            <button
+              ref={switcherBtnRef}
+              type="button"
+              aria-haspopup="dialog"
+              aria-expanded={pickerOpen}
+              onClick={() => { setPickerOpen(true); setPickerIndex(0) }}
+              style={{
+                flex: 1, minWidth: 0, height: 36, padding: '0 10px', borderRadius: 8,
+                border: '1px solid #CBD5E1', background: '#F8FAFC', color: '#0F172A',
+                fontWeight: 600, fontSize: 13.5, fontFamily: 'inherit',
+                display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, textAlign: 'left',
+              }}
+            >
+              <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{displayProgramName}</span>
+              <span aria-hidden="true">▾</span>
+            </button>
             {!isClosedProgram && (
               <button
                 type="button"
                 onClick={() => setShowSop(s => !s)}
-                style={{ border: 0, background: 'transparent', color: '#4F46E5', fontWeight: 600, fontSize: 12, padding: 0, fontFamily: 'inherit' }}
+                style={{
+                  height: 36, padding: '0 10px', flexShrink: 0, borderRadius: 8,
+                  border: '1px solid #E2E8F0', background: showSop ? '#EEF2FF' : '#FFFFFF',
+                  color: '#4F46E5', fontWeight: 600, fontSize: 12, fontFamily: 'inherit',
+                }}
               >
-                {showSop ? 'Tutup SOP' : 'Cara kerja'}
+                {showSop ? 'Tutup' : 'SOP'}
               </button>
             )}
           </div>
 
           {!isClosedProgram ? (
             <>
-              <div style={{ height: 6, borderRadius: 3, background: '#F1F5F9', overflow: 'hidden' }}>
-                <div style={{ width: `${progressPct}%`, height: 6, borderRadius: 3, background: '#4F46E5' }} />
+              <div style={{ height: 4, borderRadius: 2, background: '#F1F5F9', overflow: 'hidden' }}>
+                <div style={{ width: `${progressPct}%`, height: 4, borderRadius: 2, background: '#4F46E5' }} />
               </div>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 12px', fontSize: 12, color: '#475569' }}>
-                <span>{repliedCust} dibalas</span>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, fontSize: 11.5, color: '#475569' }}>
+                <span>Dichat <strong>{contactedCust}/{totalCust}</strong> · {repliedCust} dibalas</span>
                 <span>{dueCust} Pesan 2 hari ini</span>
               </div>
             </>
@@ -817,10 +1070,10 @@ function ProgramQueue() {
                 aria-selected={on}
                 onClick={() => handleTabChange(t.key)}
                 style={{
-                  flexShrink: 0, height: 36, padding: '0 12px', border: 0, borderRadius: 8,
+                  flexShrink: 0, height: 34, padding: '0 11px', border: 0, borderRadius: 8,
                   background: on ? '#EEF2FF' : '#FFFFFF',
                   color: on ? '#4338CA' : '#475569',
-                  fontWeight: 600, fontSize: 13, fontFamily: 'inherit',
+                  fontWeight: 600, fontSize: 12.5, fontFamily: 'inherit',
                 }}
               >
                 {t.shortLabel} {counts[t.key] ?? 0}
@@ -829,14 +1082,58 @@ function ProgramQueue() {
           })}
         </div>
 
+        {/* Pencarian cepat customer di antrean */}
+        <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+          <input
+            type="search"
+            aria-label="Cari nama atau nomor HP customer"
+            value={searchInput}
+            onChange={e => setSearchInput(e.target.value)}
+            placeholder="Cari nama, 4 digit HP, atau #urut..."
+            style={{
+              width: '100%', height: 38, padding: searchInput ? '0 36px 0 12px' : '0 12px',
+              borderRadius: 8, border: '1px solid #CBD5E1', background: '#FFFFFF',
+              color: '#0F172A', fontSize: 13.5, fontFamily: 'inherit', boxSizing: 'border-box',
+            }}
+          />
+          {searchInput && (
+            <button
+              type="button"
+              aria-label="Hapus pencarian"
+              onClick={() => setSearchInput('')}
+              style={{
+                position: 'absolute', right: 6, width: 28, height: 28, border: 0, borderRadius: 6,
+                background: '#F1F5F9', color: '#475569', fontWeight: 700, fontSize: 14, fontFamily: 'inherit',
+              }}
+            >
+              ×
+            </button>
+          )}
+        </div>
+
         {feedback && (
           <div style={{
             padding: '10px 12px', borderRadius: 8, fontSize: 13,
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10,
             background: feedback.kind === 'ok' ? '#ECFDF5' : '#FEF2F2',
             color: feedback.kind === 'ok' ? '#047857' : '#991B1B',
             border: `1px solid ${feedback.kind === 'ok' ? '#A7F3D0' : '#FECACA'}`,
           }}>
-            {feedback.text}
+            <span>{feedback.text}</span>
+            {feedback.undo && (
+              <button
+                type="button"
+                disabled={busyAction}
+                onClick={() => feedback.undo && handleUndoSent(feedback.undo.customerId, feedback.undo.stepNo)}
+                style={{
+                  flexShrink: 0, height: 30, padding: '0 10px', borderRadius: 6,
+                  border: '1px solid #047857', background: '#FFFFFF', color: '#047857',
+                  fontWeight: 600, fontSize: 12, cursor: 'pointer', fontFamily: 'inherit',
+                }}
+              >
+                Batalkan
+              </button>
+            )}
           </div>
         )}
 
@@ -844,11 +1141,11 @@ function ProgramQueue() {
           <div style={{ padding: 24, textAlign: 'center', color: '#64748B' }}>Memuat antrian...</div>
         ) : !activeCustomer ? (
           <div style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 12, padding: 24, textAlign: 'center', color: '#475569', fontSize: 13 }}>
-            Tidak ada customer di tab ini.
+            {searchQuery ? `Tidak ada customer cocok dengan "${searchQuery}" di tab ini.` : 'Tidak ada customer di tab ini.'}
           </div>
         ) : (
           <>
-            <section style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 12, padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <section ref={mobileCardRef} style={{ background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 12, padding: 14, display: 'flex', flexDirection: 'column', gap: 10, scrollMarginTop: 12 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'flex-start' }}>
                 <div style={{ minWidth: 0 }}>
                   <div style={{ fontSize: 12, color: '#64748B', fontWeight: 600 }}>
@@ -861,11 +1158,46 @@ function ProgramQueue() {
                     </span>
                   )}
                 </div>
-                {chip && (
-                  <span style={{ padding: '3px 8px', borderRadius: 6, background: chip.bg, color: chip.fg, fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap', flexShrink: 0 }}>
-                    {chip.label}
-                  </span>
-                )}
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 6, flexShrink: 0 }}>
+                  {chip && (
+                    <span style={{ padding: '3px 8px', borderRadius: 6, background: chip.bg, color: chip.fg, fontSize: 12, fontWeight: 600, whiteSpace: 'nowrap' }}>
+                      {chip.label}
+                    </span>
+                  )}
+                  {rows.length > 1 && (
+                    <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      <button
+                        type="button"
+                        aria-label="Customer sebelumnya"
+                        disabled={!prevRow}
+                        onClick={() => prevRow && selectMobileCustomer(prevRow.id)}
+                        style={{
+                          width: 30, height: 28, borderRadius: 6, border: '1px solid #CBD5E1',
+                          background: '#FFFFFF', color: prevRow ? '#0F172A' : '#CBD5E1',
+                          fontWeight: 700, fontSize: 14, fontFamily: 'inherit',
+                        }}
+                      >
+                        ‹
+                      </button>
+                      <span style={{ fontSize: 11, color: '#64748B', minWidth: 34, textAlign: 'center', fontVariantNumeric: 'tabular-nums' }}>
+                        {selectedIndex + 1}/{rows.length}
+                      </span>
+                      <button
+                        type="button"
+                        aria-label="Customer berikutnya"
+                        disabled={!nextRow}
+                        onClick={() => nextRow && selectMobileCustomer(nextRow.id)}
+                        style={{
+                          width: 30, height: 28, borderRadius: 6, border: '1px solid #CBD5E1',
+                          background: '#FFFFFF', color: nextRow ? '#0F172A' : '#CBD5E1',
+                          fontWeight: 700, fontSize: 14, fontFamily: 'inherit',
+                        }}
+                      >
+                        ›
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
 
               <div style={{ fontSize: 12, color: '#475569', lineHeight: 1.5 }}>
@@ -903,37 +1235,132 @@ function ProgramQueue() {
                       <div style={{ padding: 10, border: '1px solid #E2E8F0', borderRadius: 8, lineHeight: 1.5, fontSize: 13, color: '#1E293B', whiteSpace: 'pre-line', wordBreak: 'break-word' }}>
                         {primaryStep.body || 'Belum ada naskah untuk kode ini.'}
                       </div>
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
-                        <button
-                          type="button"
-                          onClick={() => handleCopy(primaryStep.step_no, primaryStep.body)}
-                          style={{ height: 44, border: 0, borderRadius: 8, background: '#4F46E5', color: '#FFFFFF', fontWeight: 600, fontSize: 14, fontFamily: 'inherit' }}
-                        >
-                          {copiedStep === primaryStep.step_no ? 'Tersalin' : `Salin ${primaryStep.label}`}
-                        </button>
+                      {pendingWaReturn && pendingWaReturn.returned && pendingWaReturn.customerId === activeCustomer.id && !primaryStep.sent_at && (
+                        <div style={{
+                          padding: '10px 12px', borderRadius: 10, background: '#ECFDF5', border: '1px solid #6EE7B7',
+                          display: 'flex', flexDirection: 'column', gap: 8,
+                        }}>
+                          <div style={{ fontSize: 13, fontWeight: 600, color: '#065F46' }}>
+                            Sudah kirim {pendingWaReturn.stepLabel} ke {pendingWaReturn.customerName} di WhatsApp?
+                          </div>
+                          <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 8 }}>
+                            <button
+                              type="button"
+                              disabled={busyAction}
+                              onClick={() => handleMarkSent(pendingWaReturn.stepNo, true)}
+                              style={{
+                                height: 40, padding: '0 12px', border: 0, borderRadius: 8,
+                                background: '#059669', color: '#FFFFFF', fontWeight: 600, fontSize: 13, fontFamily: 'inherit',
+                              }}
+                            >
+                              {nextRow ? 'Ya, terkirim & lanjut' : 'Ya, tandai terkirim'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setPendingWaReturn(null)}
+                              style={{
+                                height: 40, padding: '0 12px', border: '1px solid #A7F3D0', borderRadius: 8,
+                                background: '#FFFFFF', color: '#065F46', fontWeight: 600, fontSize: 12.5, fontFamily: 'inherit',
+                              }}
+                            >
+                              Belum
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                      <div style={{ display: 'grid', gridTemplateColumns: '1.35fr 1fr', gap: 8 }}>
                         <a
                           href={buildWaLink(activeCustomer.customer_phone, primaryStep.body)}
                           target="_blank"
                           rel="noreferrer"
+                          onClick={e => {
+                            if (primaryStep.step_no === 2 && currentStep2Warning()) {
+                              e.preventDefault()
+                              runStep2Action('wa')
+                              return
+                            }
+                            trackWaOpen(activeCustomer, primaryStep.step_no, primaryStep.label, Boolean(primaryStep.sent_at))
+                          }}
                           style={{
-                            height: 44, border: '1px solid #CBD5E1', borderRadius: 8, background: '#FFFFFF', color: '#0F172A',
+                            height: 44, border: 0, borderRadius: 8, background: '#16A34A', color: '#FFFFFF',
                             fontWeight: 600, fontSize: 14, textDecoration: 'none', display: 'flex', alignItems: 'center', justifyContent: 'center',
                           }}
                         >
                           Buka WA
                         </a>
+                        <button
+                          type="button"
+                          onClick={() => primaryStep.step_no === 2 ? runStep2Action('copy') : handleCopy(primaryStep.step_no, primaryStep.body)}
+                          style={{ height: 44, border: '1px solid #CBD5E1', borderRadius: 8, background: '#FFFFFF', color: '#0F172A', fontWeight: 600, fontSize: 13.5, fontFamily: 'inherit' }}
+                        >
+                          {copiedStep === primaryStep.step_no ? 'Tersalin' : `Salin ${primaryStep.label}`}
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        disabled={busyAction}
-                        onClick={() => handleMarkSent(primaryStep.step_no)}
-                        style={{
-                          height: 44, border: '1px solid #4F46E5', borderRadius: 8, background: '#EEF2FF', color: '#4338CA',
-                          fontWeight: 600, fontSize: 14, fontFamily: 'inherit',
-                        }}
-                      >
-                        {primaryStep.sent_at ? `Terkirim (${primaryStep.sent_at})` : `Tandai ${primaryStep.label} terkirim`}
-                      </button>
+                      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                        <button
+                          type="button"
+                          disabled={busyAction || Boolean(primaryStep.sent_at)}
+                          onClick={() => primaryStep.step_no === 2 ? runStep2Action('mark_sent') : handleMarkSent(primaryStep.step_no)}
+                          style={{
+                            flex: 1, height: 42, border: `1px solid ${primaryStep.sent_at ? '#A7F3D0' : '#4F46E5'}`, borderRadius: 8,
+                            background: primaryStep.sent_at ? '#ECFDF5' : '#EEF2FF',
+                            color: primaryStep.sent_at ? '#047857' : '#4338CA',
+                            fontWeight: 600, fontSize: 13.5, fontFamily: 'inherit',
+                          }}
+                        >
+                          {primaryStep.sent_at ? `Terkirim (${primaryStep.sent_at.slice(11, 16)})` : `Tandai ${primaryStep.label} terkirim`}
+                        </button>
+                        {canUndoPrimary && (
+                          <button
+                            type="button"
+                            disabled={busyAction}
+                            onClick={() => handleUndoSent(activeCustomer.id, primaryStep.step_no)}
+                            style={{
+                              height: 42, padding: '0 12px', border: '1px solid #FECACA', borderRadius: 8,
+                              background: '#FEF2F2', color: '#B91C1C', fontWeight: 600, fontSize: 12.5, fontFamily: 'inherit',
+                              flexShrink: 0,
+                            }}
+                          >
+                            Batalkan
+                          </button>
+                        )}
+                      </div>
+                      {step1?.sent_at && step2 && !showStep2Primary && (
+                        <div style={{
+                          padding: '10px 12px', borderRadius: 8, background: '#FFFBEB', border: '1px solid #FDE68A',
+                          display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12.5, color: '#92400E',
+                        }}>
+                          <div>
+                            {activeCustomer.flow_status === 'replied'
+                              ? 'Customer sudah membalas Pesan 1. Lanjutkan konsultasi di WA tanpa kirim Pesan 2.'
+                              : activeCustomer.next_due_on
+                                ? `Pesan 1 baru terkirim. Jadwal Pesan 2 jatuh tempo pada ${formatShortDate(activeCustomer.next_due_on)}.`
+                                : `Pesan 1 baru terkirim. Pesan 2 dijadwalkan H+${step2.offset_days} setelah Pesan 1.`}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setMobileShowStep2Early(true)}
+                            style={{
+                              alignSelf: 'flex-start', border: 0, background: 'transparent', padding: 0,
+                              color: '#B45309', fontWeight: 600, fontSize: 12, textDecoration: 'underline', fontFamily: 'inherit',
+                            }}
+                          >
+                            Lihat Pesan 2 lebih awal
+                          </button>
+                        </div>
+                      )}
+                      {mobileShowStep2Early && !activeCustomer.is_due && !step2?.sent_at && (
+                        <button
+                          type="button"
+                          onClick={() => setMobileShowStep2Early(false)}
+                          style={{
+                            alignSelf: 'flex-start', border: 0, background: 'transparent', padding: 0,
+                            color: '#475569', fontWeight: 600, fontSize: 12, textDecoration: 'underline', fontFamily: 'inherit',
+                          }}
+                        >
+                          Kembali ke Pesan 1
+                        </button>
+                      )}
                     </>
                   )}
 
@@ -1039,7 +1466,7 @@ function ProgramQueue() {
                       <button
                         key={r.id}
                         type="button"
-                        onClick={() => setSelectedId(r.id)}
+                        onClick={() => selectMobileCustomer(r.id)}
                         style={{
                           width: '100%', textAlign: 'left', background: '#FFFFFF', border: '1px solid #E2E8F0',
                           borderRadius: 10, padding: '10px 12px', display: 'flex', justifyContent: 'space-between',
@@ -1114,6 +1541,7 @@ function ProgramQueue() {
             </div>
           </div>
         )}
+        {renderStep2ConfirmDialog()}
       </div>
     )
   }
@@ -1199,7 +1627,7 @@ function ProgramQueue() {
               <div style={{ display: 'flex', gap: 16, marginTop: 8, fontSize: 12, color: '#475569' }}>
                 <span>Dibalas {repliedCust}</span>
                 <span>Order lagi {reorderedCust}</span>
-                <span>Deadline {displayDeadline ? formatShortDate(displayDeadline) : '-'}</span>
+                <span>Deadline P1 {displayDeadline ? formatShortDate(displayDeadline) : '-'}</span>
               </div>
             </div>
             <button
@@ -1246,17 +1674,33 @@ function ProgramQueue() {
       {feedback && (
         <div style={{
           padding: '10px 14px', borderRadius: 8, fontSize: 13,
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12,
           background: feedback.kind === 'ok' ? '#ECFDF5' : '#FEF2F2',
           color: feedback.kind === 'ok' ? '#047857' : '#991B1B',
           border: `1px solid ${feedback.kind === 'ok' ? '#A7F3D0' : '#FECACA'}`,
         }}>
-          {feedback.text}
+          <span>{feedback.text}</span>
+          {feedback.undo && (
+            <button
+              type="button"
+              disabled={busyAction}
+              onClick={() => feedback.undo && handleUndoSent(feedback.undo.customerId, feedback.undo.stepNo)}
+              style={{
+                height: 30, padding: '0 12px', borderRadius: 6,
+                border: '1px solid #047857', background: '#FFFFFF', color: '#047857',
+                fontWeight: 600, fontSize: 12, cursor: 'pointer', fontFamily: 'inherit',
+              }}
+            >
+              Batalkan (Undo)
+            </button>
+          )}
         </div>
       )}
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 20, alignItems: 'flex-start' }}>
         <section style={{ flex: '999 1 560px', minWidth: 0, background: '#FFFFFF', border: '1px solid #E2E8F0', borderRadius: 12, overflow: 'hidden' }}>
-          <div role="tablist" style={{ display: 'flex', flexWrap: 'wrap', gap: 4, padding: '10px 12px', borderBottom: '1px solid #E2E8F0' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, padding: '10px 12px', borderBottom: '1px solid #E2E8F0' }}>
+            <div role="tablist" style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
             {tabDefs.map(t => {
               const on = tab === t.key
               return (
@@ -1280,6 +1724,34 @@ function ProgramQueue() {
                 </button>
               )
             })}
+            </div>
+            <div style={{ position: 'relative', display: 'flex', alignItems: 'center', flex: '0 1 230px', minWidth: 180 }}>
+              <input
+                type="search"
+                aria-label="Cari nama atau nomor HP customer"
+                value={searchInput}
+                onChange={e => setSearchInput(e.target.value)}
+                placeholder="Cari nama, HP, atau #urut..."
+                style={{
+                  width: '100%', height: 34, padding: searchInput ? '0 30px 0 10px' : '0 10px',
+                  borderRadius: 8, border: '1px solid #CBD5E1', background: '#F8FAFC',
+                  color: '#0F172A', fontSize: 13, fontFamily: 'inherit', boxSizing: 'border-box',
+                }}
+              />
+              {searchInput && (
+                <button
+                  type="button"
+                  aria-label="Hapus pencarian"
+                  onClick={() => setSearchInput('')}
+                  style={{
+                    position: 'absolute', right: 4, width: 24, height: 24, border: 0, borderRadius: 6,
+                    background: '#E2E8F0', color: '#475569', fontWeight: 700, fontSize: 13, cursor: 'pointer', fontFamily: 'inherit',
+                  }}
+                >
+                  ×
+                </button>
+              )}
+            </div>
           </div>
 
           <div style={{ overflowX: 'auto' }}>
@@ -1548,6 +2020,20 @@ function ProgramQueue() {
                         <span style={{ fontSize: 12, color: '#475569' }}>
                           {step1.sent_at ? `Terkirim ${step1.sent_at}` : 'Belum terkirim'}
                         </span>
+                        {step1.sent_at && !step2?.sent_at && detailCustomer.flow_status === 'p1_sent' && (
+                          <button
+                            type="button"
+                            disabled={busyAction}
+                            onClick={() => handleUndoSent(detailCustomer.id, 1)}
+                            style={{
+                              border: 0, background: 'transparent', padding: 0,
+                              color: '#B91C1C', fontWeight: 600, fontSize: 12,
+                              textDecoration: 'underline', cursor: 'pointer', fontFamily: 'inherit',
+                            }}
+                          >
+                            Batalkan terkirim
+                          </button>
+                        )}
                       </div>
                     </div>
                   )}
@@ -1578,7 +2064,7 @@ function ProgramQueue() {
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
                         <button
                           type="button"
-                          onClick={() => handleCopy(2, step2.body)}
+                          onClick={() => runStep2Action('copy')}
                           style={{ height: 38, padding: '0 14px', border: '1px solid #CBD5E1', borderRadius: 8, background: '#FFFFFF', color: '#0F172A', fontWeight: 600, fontSize: 13, cursor: 'pointer', fontFamily: 'inherit' }}
                         >
                           {copiedStep === 2 ? 'Tersalin' : 'Salin Pesan 2'}
@@ -1587,6 +2073,12 @@ function ProgramQueue() {
                           href={buildWaLink(detailCustomer.customer_phone, step2.body)}
                           target="_blank"
                           rel="noreferrer"
+                          onClick={e => {
+                            if (currentStep2Warning()) {
+                              e.preventDefault()
+                              runStep2Action('wa')
+                            }
+                          }}
                           style={{
                             height: 38, padding: '0 14px', border: '1px solid #CBD5E1', borderRadius: 8, background: '#FFFFFF', color: '#0F172A',
                             fontWeight: 600, fontSize: 13, textDecoration: 'none', display: 'inline-flex', alignItems: 'center',
@@ -1597,7 +2089,7 @@ function ProgramQueue() {
                         <button
                           type="button"
                           disabled={busyAction}
-                          onClick={() => handleMarkSent(2)}
+                          onClick={() => runStep2Action('mark_sent')}
                           style={{
                             height: 38, padding: '0 14px', border: '1px solid #4F46E5', borderRadius: 8, background: '#EEF2FF', color: '#4338CA',
                             fontWeight: 600, fontSize: 13, cursor: 'pointer', fontFamily: 'inherit',
@@ -1605,6 +2097,20 @@ function ProgramQueue() {
                         >
                           Tandai Pesan 2 terkirim
                         </button>
+                        {step2.sent_at && detailCustomer.flow_status === 'p2_sent' && (
+                          <button
+                            type="button"
+                            disabled={busyAction}
+                            onClick={() => handleUndoSent(detailCustomer.id, 2)}
+                            style={{
+                              border: 0, background: 'transparent', padding: 0,
+                              color: '#B91C1C', fontWeight: 600, fontSize: 12,
+                              textDecoration: 'underline', cursor: 'pointer', fontFamily: 'inherit',
+                            }}
+                          >
+                            Batalkan terkirim
+                          </button>
+                        )}
                       </div>
                     </div>
                   )}
@@ -1705,6 +2211,7 @@ function ProgramQueue() {
           )}
         </aside>
       </div>
+      {renderStep2ConfirmDialog()}
     </div>
   )
 }

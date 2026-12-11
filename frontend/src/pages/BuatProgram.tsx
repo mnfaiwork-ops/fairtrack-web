@@ -358,13 +358,16 @@ export default function BuatProgram() {
                   />
                 </label>
                 <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, fontWeight: 600, color: '#475569' }}>
-                  Deadline (opsional)
+                  Deadline Pesan 1 (opsional)
                   <input
                     type="date"
                     value={deadline}
                     onChange={e => setDeadline(e.target.value)}
                     style={{ height: 38, width: 155, padding: '0 10px', border: '1px solid #CBD5E1', borderRadius: 8, fontSize: 14, color: '#0F172A', fontFamily: 'inherit' }}
                   />
+                  <span style={{ fontSize: 11, fontWeight: 400, color: '#64748B' }}>
+                    Batas kirim Pesan 1. Pesan 2 otomatis H+N setelah Pesan 1.
+                  </span>
                 </label>
               </div>
             </section>
@@ -714,7 +717,7 @@ export default function BuatProgram() {
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, padding: 14, borderRadius: 10, background: '#F8FAFC', border: '1px solid #E2E8F0' }}>
               <div><div style={{ fontSize: 12, color: '#64748B' }}>Nama program</div><div style={{ fontWeight: 700 }}>{programName}</div></div>
               <div><div style={{ fontSize: 12, color: '#64748B' }}>Brand</div><div style={{ fontWeight: 700 }}>{activeBrand.toUpperCase()}</div></div>
-              <div><div style={{ fontSize: 12, color: '#64748B' }}>Deadline</div><div style={{ fontWeight: 700 }}>{deadline || 'Tidak ditentukan'}</div></div>
+              <div><div style={{ fontSize: 12, color: '#64748B' }}>Deadline Pesan 1</div><div style={{ fontWeight: 700 }}>{deadline || 'Tidak ditentukan'}</div></div>
               <div><div style={{ fontSize: 12, color: '#64748B' }}>Customer masuk</div><div style={{ fontWeight: 700, color: '#047857' }}>{effectiveReadyCount}</div></div>
             </div>
 

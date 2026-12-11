@@ -476,9 +476,24 @@ class CsTodoProgramController extends Controller
         $lastPage = max(1, (int) ceil($total / $perPage));
         $offset = ($page - 1) * $perPage;
 
+        $search = trim((string) $request->query('q', ''));
+
         $q = DB::table('todo_customers as tc')
             ->join('customers as c', 'c.id', '=', 'tc.customer_id')
             ->where('tc.todo_id', $todo->id);
+
+        if ($search !== '') {
+            $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search);
+            $like = '%'.$escaped.'%';
+            $digits = preg_replace('/\D+/', '', $search);
+            $q->where(function ($sub) use ($like, $digits) {
+                $sub->where('c.customer_name', 'ILIKE', $like)
+                    ->orWhere('c.customer_phone', 'ILIKE', $like);
+                if ($digits !== '' && strlen($digits) <= 6) {
+                    $sub->orWhere('tc.sort_order', (int) $digits);
+                }
+            });
+        }
 
         switch ($tab) {
             case 'belum':
@@ -523,6 +538,10 @@ class CsTodoProgramController extends Controller
                 );
                 break;
         }
+
+        $total = $search !== '' ? (clone $q)->count() : ($counts[$tab] ?? 0);
+        $lastPage = max(1, (int) ceil($total / $perPage));
+        $offset = ($page - 1) * $perPage;
 
         $rawRows = $q
             ->selectRaw("tc.id, tc.todo_id, tc.customer_id, tc.sort_order, tc.context,
@@ -624,9 +643,24 @@ class CsTodoProgramController extends Controller
         $lastPage = max(1, (int) ceil($total / $perPage));
         $offset = ($page - 1) * $perPage;
 
+        $search = trim((string) $request->query('q', ''));
+
         $q = DB::table('todo_customers as tc')
             ->join('customers as c', 'c.id', '=', 'tc.customer_id')
             ->where('tc.todo_id', $todo->id);
+
+        if ($search !== '') {
+            $escaped = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $search);
+            $like = '%'.$escaped.'%';
+            $digits = preg_replace('/\D+/', '', $search);
+            $q->where(function ($sub) use ($like, $digits) {
+                $sub->where('c.customer_name', 'ILIKE', $like)
+                    ->orWhere('c.customer_phone', 'ILIKE', $like);
+                if ($digits !== '' && strlen($digits) <= 6) {
+                    $sub->orWhere('tc.sort_order', (int) $digits);
+                }
+            });
+        }
 
         if ($tab === 'replied') {
             $q->where('tc.flow_status', 'replied');
@@ -635,6 +669,10 @@ class CsTodoProgramController extends Controller
         } elseif (str_starts_with($tab, 'final:')) {
             $q->where('tc.flow_status', substr($tab, 6));
         }
+
+        $total = $search !== '' ? (clone $q)->count() : ($counts[$tab] ?? 0);
+        $lastPage = max(1, (int) ceil($total / $perPage));
+        $offset = ($page - 1) * $perPage;
 
         $rawRows = $q
             ->selectRaw("tc.id, tc.todo_id, tc.customer_id, tc.sort_order, tc.context,
@@ -940,6 +978,104 @@ class CsTodoProgramController extends Controller
             'next_step_no' => $nextStepNo,
             'next_due_on' => $nextDueOn,
             'contacted_at' => $now->copy()->setTimezone('Asia/Jakarta')->format('Y-m-d H:i:s'),
+        ]);
+    }
+
+    /** Batalkan tanda terkirim pada langkah terakhir (jika CS tidak sengaja menekan Tandai terkirim). */
+    public function undoSent(Request $request, int $program, int $todoCustomer): JsonResponse
+    {
+        $data = $request->validate([
+            'step_no' => ['required', 'integer', 'min:1'],
+        ]);
+        $stepNo = (int) $data['step_no'];
+
+        $todo = $this->ownedProgramTodo($request, $program);
+        abort_unless($todo->status === 'aktif', 422, 'Program sudah ditutup');
+        $row = DB::table('todo_customers')
+            ->where('id', $todoCustomer)
+            ->where('todo_id', $todo->id)
+            ->first(['id', 'customer_id', 'flow_status']);
+        abort_unless($row, 404);
+
+        $terminalKeys = $this->terminalKeys($program);
+        if (in_array($row->flow_status, $terminalKeys, true)) {
+            abort(422, 'Hasil akhir sudah dicatat, tidak bisa membatalkan tanda terkirim.');
+        }
+        if ($row->flow_status === 'replied') {
+            abort(422, 'Customer sudah berstatus Dibalas, tidak bisa membatalkan tanda terkirim.');
+        }
+
+        $sentEvents = DB::table('todo_customer_events')
+            ->where('todo_customer_id', $row->id)
+            ->where('kind', 'sent')
+            ->orderByDesc('step_no')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
+            ->get(['id', 'step_no', 'created_at']);
+
+        $hasTarget = $sentEvents->contains(fn ($e) => (int) $e->step_no === $stepNo);
+        if (! $hasTarget) {
+            abort(422, "Pesan {$stepNo} belum ditandai terkirim.");
+        }
+
+        $higherStep = $sentEvents->first(fn ($e) => (int) $e->step_no > $stepNo);
+        if ($higherStep) {
+            abort(422, "Batalkan Pesan {$higherStep->step_no} lebih dulu sebelum membatalkan Pesan {$stepNo}.");
+        }
+
+        $steps = DB::table('todo_program_steps')
+            ->where('program_id', $program)
+            ->orderBy('step_no')
+            ->get(['step_no', 'offset_days']);
+
+        $prevEvent = $sentEvents->first(fn ($e) => (int) $e->step_no < $stepNo);
+        $newStatus = 'belum';
+        $nextStepNo = null;
+        $nextDueOn = null;
+        $contactedAt = null;
+        $contactedBy = null;
+
+        if ($prevEvent) {
+            $prevStepNo = (int) $prevEvent->step_no;
+            $newStatus = $prevStepNo === 1 ? 'p1_sent' : ($prevStepNo === 2 ? 'p2_sent' : 'p'.$prevStepNo.'_sent');
+            $prevStepDef = $steps->firstWhere('step_no', $prevStepNo);
+            $nextStepDef = $steps->first(fn ($s) => (int) $s->step_no > $prevStepNo);
+            if ($prevStepDef && $nextStepDef) {
+                $nextStepNo = (int) $nextStepDef->step_no;
+                $deltaDays = max(0, (int) $nextStepDef->offset_days - (int) $prevStepDef->offset_days);
+                $nextDueOn = Carbon::parse($prevEvent->created_at)->setTimezone('Asia/Jakarta')->addDays($deltaDays)->toDateString();
+            }
+            $contactedAt = $prevEvent->created_at;
+            $contactedBy = $request->user()->id;
+        }
+
+        $user = $request->user();
+        $now = Carbon::now();
+
+        DB::transaction(function () use ($row, $stepNo, $newStatus, $nextStepNo, $nextDueOn, $contactedAt, $contactedBy, $user, $now) {
+            DB::table('todo_customer_events')
+                ->where('todo_customer_id', $row->id)
+                ->where('kind', 'sent')
+                ->where('step_no', $stepNo)
+                ->delete();
+
+            DB::table('todo_customers')->where('id', $row->id)->update([
+                'flow_status' => $newStatus,
+                'next_step_no' => $nextStepNo,
+                'next_due_on' => $nextDueOn,
+                'contacted_at' => $contactedAt,
+                'contacted_by' => $contactedBy,
+                'updated_by' => $user->id,
+                'updated_at' => $now,
+            ]);
+        });
+
+        return response()->json([
+            'id' => (int) $row->id,
+            'flow_status' => $newStatus,
+            'next_step_no' => $nextStepNo,
+            'next_due_on' => $nextDueOn,
+            'contacted_at' => $contactedAt ? Carbon::parse($contactedAt)->setTimezone('Asia/Jakarta')->format('Y-m-d H:i:s') : null,
         ]);
     }
 
