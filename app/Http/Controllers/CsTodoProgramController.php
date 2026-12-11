@@ -802,10 +802,8 @@ class CsTodoProgramController extends Controller
             $script = $scriptsByStep[$st->step_no] ?? null;
             if ($script) {
                 $body = TodoProgramSupport::renderScript($script->body, $row->customer_name, $csName);
-            } elseif ((int) $st->step_no === 1 && ! empty($row->note)) {
-                $body = (string) $row->note;
             } else {
-                $body = '';
+                $body = TodoProgramSupport::messageFromNote($row->note, (int) $st->step_no);
             }
 
             return [

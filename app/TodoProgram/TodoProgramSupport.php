@@ -63,6 +63,47 @@ class TodoProgramSupport
         return CustomerGreetingFormatter::renderTemplate($template, $customerName, $csName)['body'];
     }
 
+    /**
+     * Teks pesan siap kirim dari kolom note, untuk program tanpa naskah.
+     * Note dari MCP berformat "PESAN 1: ... || PESAN 2: ... || DATA: ...": ambil bagian
+     * untuk langkah ini, buang label "PESAN n:" dan bagian DATA (konteks order untuk CS).
+     * Note polos tanpa label tetap dipakai utuh sebagai Pesan 1.
+     */
+    public static function messageFromNote(?string $note, int $stepNo): string
+    {
+        $note = trim((string) $note);
+        if ($note === '') {
+            return '';
+        }
+
+        $label = '/^\s*PESAN\s*(\d+)\s*[:.\-]\s*/iu';
+        $data = '/^\s*DATA\s*:/iu';
+        $parts = preg_split('/\s*\|\|\s*|\n\s*(?=(?:PESAN\s*\d+|DATA)\s*:)/iu', $note) ?: [$note];
+
+        $labeled = [];
+        $plain = [];
+        foreach ($parts as $part) {
+            $part = trim($part);
+            if ($part === '' || preg_match($data, $part)) {
+                continue;
+            }
+            if (preg_match($label, $part, $m)) {
+                $labeled[(int) $m[1]] = trim((string) preg_replace($label, '', $part, 1));
+            } else {
+                $plain[] = $part;
+            }
+        }
+
+        if (isset($labeled[$stepNo])) {
+            return $labeled[$stepNo];
+        }
+        if ($stepNo === 1 && $labeled === [] && $plain !== []) {
+            return implode("\n", $plain);
+        }
+
+        return '';
+    }
+
     /** Ambil nama panggilan CS untuk naskah (mis. Siti Asiah -> Asiah, Dwi Lestari -> Dwi). */
     public static function shortCsName(string $displayName): string
     {
