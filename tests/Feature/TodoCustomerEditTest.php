@@ -322,4 +322,49 @@ class TodoCustomerEditTest extends TestCase
             ->assertCreated()->assertJsonPath('added', 1);
         $this->assertSame(1, DB::table('todo_customers')->count());
     }
+
+    /** Kasus nyata handoff E (program #5 ke #3, 40 baris, 7 CS), dibangun ulang karena verify tidak punya datanya. */
+    public function test_kasus_nyata_40_baris_tujuh_cs_pindah_dan_program_sumber_ditutup(): void
+    {
+        $target = $this->makeProgram('G1 Follow Up Luar CP3');
+        $source = $this->makeProgram('G1 duplikat');
+        $plan = [
+            'Dwi Lestari' => 16, 'Melisa' => 12, 'Fetiya Rahmawati' => 4, 'Nurul Khadijah' => 1,
+            'Putri Fauziah' => 4, 'Siti Asiah' => 2, 'Maudy Fitri Fazriani' => 1,
+        ];
+        $rowIds = [];
+        $targetTodos = [];
+        $sourceTodos = [];
+        $n = 0;
+        foreach ($plan as $name => $count) {
+            $cs = $name === 'Siti Asiah' ? $this->asiah : ($name === 'Dwi Lestari' ? $this->dwi
+                : $this->makeUser(strtolower(strtok($name, ' ')), 'cs', ['display_name' => $name, 'brand_scope' => 'amura']));
+            $targetTodos[$name] = $this->makeTodo($target, $cs);
+            $sourceTodos[$name] = $this->makeTodo($source, $cs);
+            $this->addRow($targetTodos[$name], $this->makeCustomer("Lama {$name}", '62820000'.sprintf('%04d', ++$n)), ['sort_order' => 1]);
+            for ($i = 0; $i < $count; $i++) {
+                $rowIds[] = $this->addRow($sourceTodos[$name], $this->makeCustomer("Pindah {$n}", '62821000'.sprintf('%04d', ++$n)), [
+                    'note' => "Pesan 1 untuk {$n}", 'sort_order' => $i + 1,
+                ]);
+            }
+        }
+        $this->assertCount(40, $rowIds);
+
+        $res = $this->mcp(ManageCsTodoCustomersTool::class, $this->owner, [
+            'action' => 'move_customers', 'todo_customer_ids' => $rowIds, 'target_program_id' => $target,
+            'close_empty_source' => true, 'apply' => true,
+        ]);
+        $this->assertTrue($res['applied']);
+        $this->assertSame(40, $res['totals']['dipindah']);
+
+        foreach ($plan as $name => $count) {
+            $this->assertSame($count + 1, DB::table('todo_customers')->where('todo_id', $targetTodos[$name])->count(), $name);
+            $this->assertFalse(DB::table('todos')->where('id', $sourceTodos[$name])->exists(), $name);
+        }
+        $this->assertSame(47, DB::table('todo_customers as tc')->join('todos as t', 't.id', '=', 'tc.todo_id')->where('t.program_id', $target)->count());
+        $this->assertSame(0, DB::table('todo_customers')->whereIn('id', $rowIds)->whereNull('note')->count());
+        $this->assertSame('selesai', DB::table('todo_programs')->find($source)->status);
+        // Tiap CS tinggal satu kartu To Do aktif.
+        $this->assertSame(7, DB::table('todos')->where('status', '<>', 'selesai')->count());
+    }
 }
