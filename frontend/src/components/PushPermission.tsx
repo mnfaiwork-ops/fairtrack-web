@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { BellRing, Loader2 } from 'lucide-react'
 import {
-  disablePush, dismissPrompt, enablePush, getPushState, promptDismissed, sendTestPush,
+  disablePush, dismissPrompt, enablePush, getPushState, isStandalonePwa, promptDismissed, sendTestPush,
   type PushState,
 } from '../lib/webPush'
+import { useNarrow } from '../lib/useNarrow'
 
 export function usePushState() {
   const [state, setState] = useState<PushState>('loading')
@@ -62,12 +63,15 @@ const linkBtn: React.CSSProperties = {
   fontSize: 11, fontWeight: 600, fontFamily: 'inherit', color: 'var(--color-primary)',
 }
 
-/** Kartu ajakan di pojok kanan bawah: hanya saat izin belum pernah diminta di perangkat ini. */
+/** Kartu ajakan di layar: muncul saat izin belum pernah diminta di perangkat ini (desktop, HP, maupun PWA). */
 export function PushPrompt({ push }: { push: ReturnType<typeof usePushState> }) {
   const [hidden, setHidden] = useState(() => promptDismissed())
+  const narrow = useNarrow()
+  const standalone = isStandalonePwa()
   const permissionUnasked = typeof Notification !== 'undefined' && Notification.permission === 'default'
   const showInstallHint = push.state === 'needs_install'
-  if (hidden || !(push.state === 'off' && permissionUnasked) && !showInstallHint) return null
+  const canPromptEnable = push.state === 'off' && (permissionUnasked || standalone)
+  if (hidden || (!canPromptEnable && !showInstallHint)) return null
 
   function later() {
     dismissPrompt()
@@ -76,8 +80,14 @@ export function PushPrompt({ push }: { push: ReturnType<typeof usePushState> }) 
 
   return (
     <div role="dialog" aria-labelledby="push-prompt-title" style={{
-      position: 'fixed', right: 16, bottom: 16, zIndex: 70,
-      width: 'min(360px, calc(100vw - 32px))',
+      position: 'fixed',
+      right: narrow ? 12 : 16,
+      left: narrow ? 12 : undefined,
+      bottom: narrow ? 'calc(76px + env(safe-area-inset-bottom, 0px))' : 16,
+      zIndex: 70,
+      width: narrow ? 'auto' : 'min(360px, calc(100vw - 32px))',
+      maxWidth: narrow ? 420 : undefined,
+      marginLeft: narrow ? 'auto' : undefined,
       background: 'var(--color-surface)', border: '1px solid var(--color-border-strong)',
       borderRadius: 12, boxShadow: '0 12px 28px rgba(15,23,42,0.16)',
       padding: 14, display: 'flex', gap: 12,
@@ -86,12 +96,14 @@ export function PushPrompt({ push }: { push: ReturnType<typeof usePushState> }) 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0 }}>
         <div>
           <strong id="push-prompt-title" style={{ display: 'block', fontSize: 14, color: 'var(--color-text-primary)' }}>
-            Nyalakan notifikasi browser?
+            {standalone || narrow ? 'Nyalakan notifikasi di HP ini?' : 'Nyalakan notifikasi browser?'}
           </strong>
           <p style={{ margin: '4px 0 0', fontSize: 12.5, lineHeight: 1.5, color: 'var(--color-text-secondary)' }}>
             {showInstallHint
               ? 'Di iPhone, notifikasi hanya bisa dari aplikasi FairTrack yang dipasang. Ketuk Bagikan, pilih Tambah ke Layar Utama, lalu buka FairTrack dari ikon itu.'
-              : 'To Do baru, paket bermasalah, dan pengingat akan muncul di layar walau tab FairTrack sedang tertutup. Browser akan menanyakan izin setelah kamu menekan Nyalakan.'}
+              : standalone || narrow
+                ? 'To Do baru, paket bermasalah, dan pengingat akan muncul di layar HP walau aplikasi FairTrack sedang ditutup. Ketuk Nyalakan lalu izinkan notifikasi.'
+                : 'To Do baru, paket bermasalah, dan pengingat akan muncul di layar walau tab FairTrack sedang tertutup. Browser akan menanyakan izin setelah kamu menekan Nyalakan.'}
           </p>
           {push.message && (
             <p role="status" style={{ margin: '6px 0 0', fontSize: 12, color: 'var(--color-text-muted)' }}>{push.message}</p>
@@ -116,9 +128,9 @@ export function PushStatusRow({ push }: { push: ReturnType<typeof usePushState> 
   if (state === 'loading' || state === 'unsupported' || state === 'server_off') return null
 
   const text: Record<Exclude<PushState, 'loading' | 'unsupported' | 'server_off'>, string> = {
-    on: 'Notifikasi browser aktif di perangkat ini.',
-    off: 'Notifikasi browser belum aktif di perangkat ini.',
-    denied: 'Notifikasi diblokir browser. Izinkan lewat ikon gembok di kolom alamat.',
+    on: 'Notifikasi aktif di perangkat ini.',
+    off: 'Notifikasi belum aktif di perangkat ini.',
+    denied: 'Notifikasi diblokir browser. Izinkan lewat pengaturan situs/aplikasi.',
     needs_install: 'Di iPhone, pasang FairTrack ke Layar Utama dulu untuk menerima notifikasi.',
   }
 

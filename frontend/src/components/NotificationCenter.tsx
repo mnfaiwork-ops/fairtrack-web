@@ -79,9 +79,11 @@ const SEVERITY_STYLE: Record<NotificationItem['severity'], { bg: string, border:
 export default function NotificationCenter({
   scope,
   brand,
+  compact = false,
 }: {
   scope: 'cs' | 'lead'
   brand?: string | null
+  compact?: boolean // khusus web: mode ringkas di header HP / PWA
 }) {
   const navigate = useNavigate()
   const [open, setOpen] = useState(false)
@@ -202,8 +204,20 @@ export default function NotificationCenter({
         <button
           type="button"
           onClick={() => { setOpen(o => !o); if (!open) fetchNotifications() }}
-          aria-label={caption}
-          style={{
+          aria-label={unreadCount > 0 ? `${caption}, ${unreadCount} belum dibaca` : caption}
+          style={compact ? {
+            position: 'relative',
+            display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+            width: 36, height: 36, padding: 0, borderRadius: 999, cursor: 'pointer', fontFamily: 'inherit',
+            border: `1px solid ${open || unreadCount > 0 ? (isLead ? 'var(--color-ws-reglow)' : 'var(--color-primary)') : 'var(--color-border)'}`,
+            background: open || unreadCount > 0
+              ? (isLead ? 'var(--color-ws-reglow-subtle)' : 'var(--color-primary-subtle)')
+              : 'var(--color-surface)',
+            color: open || unreadCount > 0
+              ? (isLead ? 'var(--color-ws-reglow)' : 'var(--color-primary)')
+              : 'var(--color-text-secondary)',
+            flexShrink: 0,
+          } : {
             display: 'inline-flex', alignItems: 'center', gap: 6,
             padding: '5px 10px', borderRadius: 8, cursor: 'pointer', fontFamily: 'inherit',
             fontSize: 12, fontWeight: 600,
@@ -216,10 +230,18 @@ export default function NotificationCenter({
               : 'var(--color-text-secondary)',
           }}
         >
-          <Bell size={15} />
-          <span>{caption}</span>
+          <Bell size={compact ? 17 : 15} />
+          {!compact && <span>{caption}</span>}
           {unreadCount > 0 && (
-            <span style={{
+            <span style={compact ? {
+              position: 'absolute', top: -4, right: -4,
+              minWidth: 18, height: 18, padding: '0 4px', borderRadius: 99,
+              border: '2px solid var(--color-surface)', boxSizing: 'border-box',
+              background: isLead ? '#EA580C' : 'var(--color-danger)',
+              color: '#FFFFFF', fontSize: 10, fontWeight: 700, lineHeight: '14px',
+              fontFamily: "'JetBrains Mono', monospace",
+              display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+            } : {
               minWidth: 18, height: 18, padding: '0 5px', borderRadius: 99,
               background: isLead ? '#EA580C' : 'var(--color-danger)',
               color: '#FFFFFF', fontSize: 10, fontWeight: 700,
@@ -232,7 +254,14 @@ export default function NotificationCenter({
         </button>
 
         {open && (
-          <div style={{
+          <div style={compact ? {
+            position: 'fixed', top: 'calc(56px + env(safe-area-inset-top, 0px) + 6px)',
+            left: 12, right: 12, zIndex: 65,
+            maxWidth: 420, marginLeft: 'auto', maxHeight: '72vh',
+            background: 'var(--color-surface)', border: '1px solid var(--color-border-strong)',
+            borderRadius: 14, boxShadow: '0 14px 34px rgba(15,23,42,0.18)',
+            display: 'flex', flexDirection: 'column', overflow: 'hidden',
+          } : {
             position: 'absolute', right: 0, top: 'calc(100% + 8px)', zIndex: 60,
             width: 'min(400px, calc(100vw - 24px))', maxHeight: '78vh',
             background: 'var(--color-surface)', border: '1px solid var(--color-border-strong)',
@@ -410,8 +439,14 @@ export default function NotificationCenter({
         <div
           role="status"
           style={{
-            position: 'fixed', right: 20, bottom: 20, zIndex: 70,
-            width: 'min(380px, calc(100vw - 32px))',
+            position: 'fixed',
+            right: compact ? 12 : 20,
+            left: compact ? 12 : undefined,
+            bottom: compact ? 'calc(76px + env(safe-area-inset-bottom, 0px))' : 20,
+            zIndex: 70,
+            width: compact ? 'auto' : 'min(380px, calc(100vw - 32px))',
+            maxWidth: compact ? 420 : undefined,
+            marginLeft: compact ? 'auto' : undefined,
             background: '#0F172A', color: '#F8FAFC',
             borderRadius: 12, padding: '12px 14px',
             border: `1.5px solid ${toast.severity === 'danger' ? '#EF4444' : toast.severity === 'warning' ? '#F59E0B' : '#10B981'}`,

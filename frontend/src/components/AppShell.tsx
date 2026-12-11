@@ -298,6 +298,8 @@ export default function AppShell({ onLogout, onSwitchWorkspace }: { onLogout: ()
       <header className="m-header">
         <FairTrackLogo size={28} showText={false} />
         <h1 className="m-title">{pageTitle}</h1>
+        {/* khusus web: lonceng & izin notifikasi layar di HP / PWA */}
+        <NotificationCenter scope="lead" brand={activeBrand} compact />
         <button
           type="button"
           className="m-ws-chip"
