@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\TodoProgram\CustomerGreetingFormatter;
 use App\TodoProgram\OrderAttribution;
+use App\TodoProgram\TodoCustomerEditor;
 use App\TodoProgram\TodoProgramSupport;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -660,7 +661,6 @@ class LeadTodoProgramController extends Controller
         $prog = DB::table('todo_programs')->where('id', $program)->first(['id', 'brand', 'name', 'description', 'source', 'deadline', 'status']);
         abort_unless($prog, 404);
         abort_unless($prog->status === 'aktif', 422, 'Program sudah ditutup.');
-        abort_unless($prog->status === 'aktif', 422, 'Program sudah ditutup.');
 
         $data = $request->validate([
             'include_duplicates' => ['nullable', 'boolean'],
@@ -687,126 +687,153 @@ class LeadTodoProgramController extends Controller
             'sheets.*.rows.*.flag' => ['nullable', 'string', 'max:255'],
         ]);
 
-        $analysis = $this->analyzeImport((string) $prog->brand, $data['sheets']);
+        $analysis = $this->editor()->analyze((string) $prog->brand, $data['sheets'], (int) $prog->id);
         foreach ($analysis['sheets'] as $sheet) {
             if ($sheet['row_count'] > 0 && $sheet['matched_user'] === null) {
                 abort(422, "Tab '{$sheet['tab_name']}' belum dipetakan ke akun CS.");
             }
         }
 
-        $allowedStatuses = ['ready'];
-        if (array_key_exists('include_shipping', $data) ? (bool) $data['include_shipping'] : true) {
-            $allowedStatuses[] = 'order_shipping';
-        }
-        if ((bool) ($data['include_duplicates'] ?? false)) {
-            $allowedStatuses[] = 'duplicate_active';
-        }
-        if ((bool) ($data['include_order_problem'] ?? false)) {
-            $allowedStatuses[] = 'order_problem';
-        }
-        if ((bool) ($data['include_repeated'] ?? false)) {
-            $allowedStatuses[] = 'already_repeated';
-        }
-        if ((bool) ($data['include_overlap_cp'] ?? false)) {
-            $allowedStatuses[] = 'overlap_cp';
-        }
-
-        $existingInThisProgram = array_fill_keys(
-            DB::table('todo_customers as tc')
-                ->join('todos as t', 't.id', '=', 'tc.todo_id')
-                ->where('t.program_id', $prog->id)
-                ->pluck('tc.customer_id')
-                ->map(fn ($v) => (int) $v)
-                ->all(),
-            true
-        );
-
-        $firstStepNo = (int) (DB::table('todo_program_steps')->where('program_id', $prog->id)->min('step_no') ?? 1);
-        $lead = $request->user();
-        $now = Carbon::now();
-
-        $added = DB::transaction(function () use ($prog, $analysis, $allowedStatuses, $existingInThisProgram, $firstStepNo, $lead, $now) {
-            $totalAdded = 0;
-            foreach ($analysis['resolved_sheets'] as $sheet) {
-                $csUser = $sheet['matched_user'];
-                if (! $csUser) {
-                    continue;
-                }
-                $eligible = array_values(array_filter(
-                    $sheet['classified_rows'],
-                    fn ($r) => in_array($r['status'], $allowedStatuses, true) && ! isset($existingInThisProgram[(int) $r['customer_id']])
-                ));
-                if (! $eligible) {
-                    continue;
-                }
-
-                $todo = DB::table('todos')
-                    ->where('program_id', $prog->id)
-                    ->where('user_id', $csUser['id'])
-                    ->first(['id']);
-
-                $todoId = $todo
-                    ? (int) $todo->id
-                    : (int) DB::table('todos')->insertGetId([
-                        'program_id' => $prog->id,
-                        'user_id' => $csUser['id'],
-                        'cs_name' => $csUser['display_name'],
-                        'title' => $prog->name,
-                        'description' => $prog->description,
-                        'source_segment' => $prog->source,
-                        'deadline' => $prog->deadline,
-                        'priority' => 'tinggi',
-                        'status' => 'belum',
-                        'brand' => $prog->brand,
-                        'updated_by' => $lead->id,
-                        'created_at' => $now,
-                        'updated_at' => $now,
-                    ]);
-
-                $maxSort = (int) (DB::table('todo_customers')->where('todo_id', $todoId)->max('sort_order') ?? 0);
-                $inserts = [];
-                foreach ($eligible as $item) {
-                    $maxSort++;
-                    $row = $item['raw'];
-                    $flag = $row['flag'] ?? CustomerGreetingFormatter::format($item['customer_name'] ?? ($row['nama'] ?? ''))['flag'];
-                    $context = array_filter([
-                        'tgl_order' => $row['tgl_order'] ?? null,
-                        'hari_sejak_order' => isset($row['hari_sejak_order']) ? (int) $row['hari_sejak_order'] : null,
-                        'produk' => $row['produk'] ?? null,
-                        'nilai_order' => isset($row['nilai_order']) ? (float) $row['nilai_order'] : null,
-                        'kota' => $row['kota'] ?? null,
-                        'cs_asal' => $row['cs_asal'] ?? null,
-                        'segmen_rfm' => $row['segmen_rfm'] ?? null,
-                        'flag' => $flag,
-                    ], fn ($v) => $v !== null && $v !== '');
-
-                    $inserts[] = [
-                        'todo_id' => $todoId,
-                        'customer_id' => $item['customer_id'],
-                        'cs_name' => $csUser['display_name'],
-                        'sort_order' => $maxSort,
-                        'context' => json_encode($context, JSON_UNESCAPED_UNICODE),
-                        'script_code' => ! empty($row['kode_naskah']) ? trim((string) $row['kode_naskah']) : null,
-                        'flow_status' => 'belum',
-                        'next_step_no' => $firstStepNo,
-                        'next_due_on' => null,
-                        'updated_by' => $lead->id,
-                        'updated_at' => $now,
-                    ];
-                }
-                foreach (array_chunk($inserts, 500) as $chunk) {
-                    DB::table('todo_customers')->insert($chunk);
-                }
-                $totalAdded += count($inserts);
-            }
-
-            return $totalAdded;
-        });
+        $result = $this->editor()->add($prog, $analysis, TodoCustomerEditor::allowedStatuses($data), $request->user()->id, true);
 
         return response()->json([
             'id' => (int) $prog->id,
-            'added_customers' => $added,
+            'added_customers' => $result['added'],
         ], 201);
+    }
+
+    /** Cari customer brand program (nama, HP, atau ID) untuk tombol Tambah customer. */
+    public function customerSearch(Request $request, int $program): JsonResponse
+    {
+        $prog = DB::table('todo_programs')->where('id', $program)->first(['id', 'brand']);
+        abort_unless($prog, 404);
+        $q = trim((string) $request->query('q', ''));
+        if (mb_strlen($q) < 2) {
+            return response()->json(['customers' => []]);
+        }
+
+        $query = DB::table('customers as c')
+            ->where(fn ($s) => $s->whereNull('c.brand')->orWhere('c.brand', $prog->brand))
+            ->select(['c.id', 'c.customer_name', 'c.customer_phone', 'c.brand'])
+            ->selectRaw('EXISTS (SELECT 1 FROM todo_customers tc JOIN todos t ON t.id = tc.todo_id WHERE t.program_id = ? AND tc.customer_id = c.id) AS in_program', [$prog->id])
+            ->limit(20);
+        $digits = preg_replace('/\D/', '', $q);
+        $query->where(function ($s) use ($q, $digits) {
+            $s->where('c.customer_name', 'ILIKE', '%'.addcslashes($q, '\\%_').'%');
+            if ($digits !== '' && strlen($digits) >= 4) {
+                $s->orWhere('c.customer_phone', 'LIKE', '%'.TodoProgramSupport::phoneKey($digits).'%');
+            }
+            if ($digits !== '' && $digits === $q && strlen($digits) <= 12) {
+                $s->orWhere('c.id', (int) $digits);
+            }
+        });
+
+        return response()->json(['customers' => $query->orderBy('c.customer_name')->get()->map(fn ($c) => [
+            'id' => (int) $c->id,
+            'customer_name' => $c->customer_name,
+            'customer_phone' => $c->customer_phone,
+            'in_program' => (bool) $c->in_program,
+        ])]);
+    }
+
+    /**
+     * Tambah customer ke program per CS (pratinjau bila apply=false). Klasifikasi sama dengan import.
+     * items: [{customer_id | customer_phone, user_id}]
+     */
+    public function addCustomers(Request $request, int $program): JsonResponse
+    {
+        $prog = DB::table('todo_programs')->where('id', $program)->first(['id', 'brand', 'name', 'description', 'source', 'deadline', 'status']);
+        abort_unless($prog, 404);
+        abort_unless($prog->status === 'aktif', 422, 'Program sudah ditutup.');
+
+        $data = $request->validate([
+            'apply' => ['nullable', 'boolean'],
+            'include_duplicates' => ['nullable', 'boolean'],
+            'include_order_problem' => ['nullable', 'boolean'],
+            'include_shipping' => ['nullable', 'boolean'],
+            'include_repeated' => ['nullable', 'boolean'],
+            'include_overlap_cp' => ['nullable', 'boolean'],
+            'items' => ['required', 'array', 'min:1', 'max:2000'],
+            'items.*.customer_id' => ['nullable', 'integer', 'min:1'],
+            'items.*.customer_phone' => ['nullable', 'string', 'max:50'],
+            'items.*.user_id' => ['required', 'integer'],
+        ]);
+
+        $sheets = [];
+        foreach ($data['items'] as $it) {
+            $uid = (int) $it['user_id'];
+            $sheets[$uid] ??= ['tab_name' => "user#{$uid}", 'cs_user_id' => $uid, 'rows' => []];
+            $sheets[$uid]['rows'][] = [
+                'customer_id' => $it['customer_id'] ?? null,
+                'no_wa' => $it['customer_phone'] ?? null,
+            ];
+        }
+        $analysis = $this->editor()->analyze((string) $prog->brand, array_values($sheets), (int) $prog->id);
+        $apply = (bool) ($data['apply'] ?? false);
+        $result = $this->editor()->add($prog, $analysis, TodoCustomerEditor::allowedStatuses($data), $request->user()->id, $apply);
+
+        return response()->json([
+            'applied' => $apply,
+            'summary' => $analysis['summary'],
+            ...$result,
+        ], $apply ? 201 : 200);
+    }
+
+    /** Keluarkan baris dari program, atau tandai dead (mode=mark_dead) untuk baris yang sudah dihubungi. */
+    public function removeCustomers(Request $request, int $program): JsonResponse
+    {
+        abort_unless(DB::table('todo_programs')->where('id', $program)->exists(), 404);
+        $data = $request->validate([
+            'mode' => ['required', 'in:remove,mark_dead'],
+            'todo_customer_ids' => ['required', 'array', 'min:1', 'max:2000'],
+            'todo_customer_ids.*' => ['integer'],
+            'force_contacted' => ['nullable', 'boolean'],
+            'note' => ['nullable', 'string', 'max:2000'],
+            'apply' => ['nullable', 'boolean'],
+        ]);
+        $ids = array_map('intval', $data['todo_customer_ids']);
+
+        if ($data['mode'] === 'mark_dead') {
+            $count = $this->editor()->markDead($ids, $data['note'] ?? null, $request->user()->id, [$program]);
+
+            return response()->json(['marked_dead' => $count]);
+        }
+
+        $apply = (bool) ($data['apply'] ?? true);
+        $result = $this->editor()->remove($ids, (bool) ($data['force_contacted'] ?? false), $apply, [$program]);
+
+        return response()->json(['applied' => $apply, ...$result]);
+    }
+
+    /** Pindahkan baris program ini ke program aktif lain (brand sama). */
+    public function moveCustomers(Request $request, int $program): JsonResponse
+    {
+        abort_unless(DB::table('todo_programs')->where('id', $program)->exists(), 404);
+        $data = $request->validate([
+            'todo_customer_ids' => ['required', 'array', 'min:1', 'max:2000'],
+            'todo_customer_ids.*' => ['integer'],
+            'target_program_id' => ['required', 'integer'],
+            'target_user_id' => ['nullable', 'integer'],
+            'close_empty_source' => ['nullable', 'boolean'],
+            'apply' => ['nullable', 'boolean'],
+        ]);
+        $ids = DB::table('todo_customers as tc')->join('todos as t', 't.id', '=', 'tc.todo_id')
+            ->where('t.program_id', $program)->whereIn('tc.id', array_map('intval', $data['todo_customer_ids']))
+            ->pluck('tc.id')->map(fn ($v) => (int) $v)->all();
+        abort_if($ids === [], 422, 'Tidak ada baris program ini yang dipilih.');
+
+        $apply = (bool) ($data['apply'] ?? true);
+        $result = $this->editor()->move(
+            $ids,
+            (int) $data['target_program_id'],
+            isset($data['target_user_id']) ? (int) $data['target_user_id'] : null,
+            (bool) ($data['close_empty_source'] ?? false),
+            $request->user()->id,
+            $apply
+        );
+        abort_if(isset($result['error']), 422, $result['error'] ?? '');
+
+        return response()->json(['applied' => $apply, ...$result]);
     }
 
     /** Daftar naskah program untuk diubah Lead. */
@@ -1087,7 +1114,7 @@ class LeadTodoProgramController extends Controller
             'sheets.*.rows.*.flag' => ['nullable', 'string', 'max:255'],
         ]);
 
-        $analysis = $this->analyzeImport($data['brand'], $data['sheets']);
+        $analysis = $this->editor()->analyze($data['brand'], $data['sheets']);
 
         return response()->json([
             'summary' => $analysis['summary'],
@@ -1152,7 +1179,7 @@ class LeadTodoProgramController extends Controller
         $includeRepeated = (bool) ($data['include_repeated'] ?? false);
         $includeOverlapCp = (bool) ($data['include_overlap_cp'] ?? false);
 
-        $analysis = $this->analyzeImport($data['brand'], $data['sheets']);
+        $analysis = $this->editor()->analyze($data['brand'], $data['sheets']);
 
         foreach ($analysis['sheets'] as $sheet) {
             if ($sheet['row_count'] > 0 && $sheet['matched_user'] === null) {
@@ -1340,426 +1367,8 @@ class LeadTodoProgramController extends Controller
         ], 201);
     }
 
-    /**
-     * Analisis semua baris import secara read-only terhadap users, customers, dead_customers,
-     * orders (status terakhir & repeat), follow_ups (overlap CP), dan program aktif.
-     */
-    private function analyzeImport(string $brand, array $sheets): array
+    private function editor(): TodoCustomerEditor
     {
-        $csUsers = DB::table('users')
-            ->where('is_active', true)
-            ->where('role', 'cs')
-            ->where(function ($sub) use ($brand) {
-                $sub->whereNull('brand_scope')->orWhere('brand_scope', $brand);
-            })
-            ->orderBy('display_name')
-            ->get(['id', 'username', 'display_name', 'brand_scope']);
-
-        $usersById = $csUsers->keyBy('id');
-
-        // Kumpulkan semua phone key unik.
-        $allPhoneKeys = [];
-        foreach ($sheets as $sheet) {
-            foreach ($sheet['rows'] as $row) {
-                $k = TodoProgramSupport::phoneKey($row['no_wa'] ?? '');
-                if ($k !== '') {
-                    $allPhoneKeys[$k] = true;
-                }
-            }
-        }
-
-        // Cari customer di DB per chunk 500.
-        $customersByKey = [];
-        foreach (array_chunk(array_keys($allPhoneKeys), 500) as $keys) {
-            $variants = array_merge(...array_map(fn ($k) => TodoProgramSupport::phoneVariants($k), $keys));
-            $rows = DB::table('customers')
-                ->whereIn('customer_phone', $variants)
-                ->orderByRaw('CASE WHEN brand = ? THEN 0 WHEN brand IS NULL THEN 1 ELSE 2 END, id DESC', [$brand])
-                ->get(['id', 'customer_phone', 'customer_name', 'brand']);
-
-            foreach ($rows as $c) {
-                $k = TodoProgramSupport::phoneKey($c->customer_phone);
-                if ($k !== '' && ! isset($customersByKey[$k])) {
-                    $customersByKey[$k] = $c;
-                }
-            }
-        }
-
-        $matchedCustomerIds = array_values(array_unique(array_map(fn ($c) => (int) $c->id, $customersByKey)));
-
-        // 1. Cek Dead Customer (kecuali terselamatkan).
-        $deadIds = [];
-        foreach (array_chunk($matchedCustomerIds, 1000) as $chunk) {
-            $ids = DB::table('dead_customers')
-                ->whereIn('customer_id', $chunk)
-                ->where('status', '<>', 'terselamatkan')
-                ->pluck('customer_id')
-                ->all();
-            foreach ($ids as $id) {
-                $deadIds[(int) $id] = true;
-            }
-        }
-
-        // 2. Cek dobel di program aktif lain.
-        $activeProgramByCustomer = [];
-        foreach (array_chunk($matchedCustomerIds, 1000) as $chunk) {
-            $rows = DB::table('todo_customers as tc')
-                ->join('todos as t', 't.id', '=', 'tc.todo_id')
-                ->join('todo_programs as p', 'p.id', '=', 't.program_id')
-                ->where('p.status', 'aktif')
-                ->whereIn('tc.customer_id', $chunk)
-                ->get(['tc.customer_id', 'p.name as program_name']);
-            foreach ($rows as $r) {
-                $activeProgramByCustomer[(int) $r->customer_id] = $r->program_name;
-            }
-        }
-
-        // 3. Status order terakhir & tanggal order sah terbaru per customer.
-        $latestOrderByCustomer = [];
-        $latestValidOrderDateByCustomer = [];
-        foreach (array_chunk($matchedCustomerIds, 1000) as $chunk) {
-            $marks = implode(',', array_fill(0, count($chunk), '?'));
-            $latestRows = DB::select(
-                "SELECT DISTINCT ON (customer_id)
-                    customer_id, status_order, status_fulfillment,
-                    to_char(order_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD') AS order_date
-                 FROM orders
-                 WHERE customer_id IN ({$marks})
-                 ORDER BY customer_id, order_at DESC NULLS LAST, id DESC",
-                $chunk
-            );
-            foreach ($latestRows as $r) {
-                $latestOrderByCustomer[(int) $r->customer_id] = $r;
-            }
-
-            $validRows = DB::select(
-                "SELECT customer_id,
-                    max(to_char(order_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD')) AS max_valid_date
-                 FROM orders
-                 WHERE customer_id IN ({$marks})
-                   AND COALESCE(status_order, '') NOT IN ('cancelled', 'returned', 'request_return')
-                   AND COALESCE(status_fulfillment, '') NOT IN ('cancelled', 'request_cancel', 'request_return', 'problem')
-                 GROUP BY customer_id",
-                $chunk
-            );
-            foreach ($validRows as $r) {
-                if ($r->max_valid_date) {
-                    $latestValidOrderDateByCustomer[(int) $r->customer_id] = (string) $r->max_valid_date;
-                }
-            }
-        }
-
-        // 4. Overlap dengan antrean CP (follow_ups).
-        $cpDueCutoff = Carbon::now('Asia/Jakarta')->addDays(3)->toDateString();
-        $cpRecentCutoff = Carbon::now()->subDays(14);
-        $overlapCpByCustomer = [];
-        foreach (array_chunk($matchedCustomerIds, 1000) as $chunk) {
-            $rows = DB::table('follow_ups')
-                ->whereIn('customer_id', $chunk)
-                ->where(function ($sub) use ($cpDueCutoff, $cpRecentCutoff) {
-                    $sub->where(function ($s1) use ($cpDueCutoff) {
-                        $s1->where(function ($s2) {
-                            $s2->whereNull('completed_at')
-                                ->orWhereIn('status', ['pending', 'belum']);
-                        })
-                            ->whereNotNull('scheduled_date')
-                            ->where('scheduled_date', '<=', $cpDueCutoff);
-                    })->orWhere(function ($s3) use ($cpRecentCutoff) {
-                        $s3->whereNotNull('completed_at')
-                            ->where('completed_at', '>=', $cpRecentCutoff);
-                    });
-                })
-                ->get(['customer_id', 'stage', 'status', 'scheduled_date', 'completed_at']);
-
-            foreach ($rows as $r) {
-                $cid = (int) $r->customer_id;
-                if (! isset($overlapCpByCustomer[$cid])) {
-                    $overlapCpByCustomer[$cid] = $r->completed_at
-                        ? "CP{$r->stage} selesai baru-baru ini"
-                        : "CP{$r->stage} jadwal {$r->scheduled_date}";
-                }
-            }
-        }
-
-        $summary = [
-            'total_rows' => 0,
-            'ready' => 0,
-            'order_shipping' => 0,
-            'order_problem' => 0,
-            'already_repeated' => 0,
-            'overlap_cp' => 0,
-            'not_found' => 0,
-            'duplicate_active' => 0,
-            'dead' => 0,
-            'wrong_brand' => 0,
-            'duplicate_in_file' => 0,
-        ];
-        $issues = [
-            'not_found' => [],
-            'duplicate_active' => [],
-            'duplicate_in_file' => [],
-            'dead' => [],
-            'wrong_brand' => [],
-            'order_problem' => [],
-            'order_shipping' => [],
-            'already_repeated' => [],
-            'overlap_cp' => [],
-        ];
-        $seenPhoneKeys = [];
-        $seenCustomerIds = [];
-        $sheetSummaries = [];
-        $resolvedSheets = [];
-
-        foreach ($sheets as $sheet) {
-            $matchedUser = $this->matchCsUser($sheet['tab_name'], $sheet['cs_user_id'] ?? null, $csUsers, $usersById);
-            $sCounts = [
-                'ready' => 0, 'order_shipping' => 0, 'order_problem' => 0, 'already_repeated' => 0,
-                'overlap_cp' => 0, 'not_found' => 0, 'duplicate_active' => 0, 'dead' => 0,
-                'wrong_brand' => 0, 'duplicate_in_file' => 0,
-            ];
-            $classifiedRows = [];
-
-            foreach ($sheet['rows'] as $row) {
-                $summary['total_rows']++;
-                $key = TodoProgramSupport::phoneKey($row['no_wa'] ?? '');
-
-                if ($key !== '' && isset($seenPhoneKeys[$key])) {
-                    $summary['duplicate_in_file']++;
-                    $sCounts['duplicate_in_file']++;
-                    if (count($issues['duplicate_in_file']) < 50) {
-                        $issues['duplicate_in_file'][] = [
-                            'tab' => $sheet['tab_name'],
-                            'no' => $row['no'] ?? null,
-                            'nama' => $row['nama'] ?? '',
-                            'no_wa' => $row['no_wa'] ?? '',
-                            'first_tab' => $seenPhoneKeys[$key],
-                        ];
-                    }
-                    $classifiedRows[] = ['status' => 'duplicate_in_file', 'customer_id' => null, 'customer_name' => $row['nama'] ?? '', 'raw' => $row];
-                    continue;
-                }
-                if ($key !== '') {
-                    $seenPhoneKeys[$key] = $sheet['tab_name'];
-                }
-
-                $cust = $key !== '' ? ($customersByKey[$key] ?? null) : null;
-                if (! $cust) {
-                    $summary['not_found']++;
-                    $sCounts['not_found']++;
-                    if (count($issues['not_found']) < 50) {
-                        $issues['not_found'][] = [
-                            'tab' => $sheet['tab_name'],
-                            'no' => $row['no'] ?? null,
-                            'nama' => $row['nama'] ?? '',
-                            'no_wa' => $row['no_wa'] ?? '',
-                        ];
-                    }
-                    $classifiedRows[] = ['status' => 'not_found', 'customer_id' => null, 'customer_name' => $row['nama'] ?? '', 'raw' => $row];
-                    continue;
-                }
-
-                $custId = (int) $cust->id;
-                $custName = (string) ($cust->customer_name ?: ($row['nama'] ?? ''));
-
-                if ($cust->brand !== null && $cust->brand !== '' && $cust->brand !== $brand) {
-                    $summary['wrong_brand']++;
-                    $sCounts['wrong_brand']++;
-                    if (count($issues['wrong_brand']) < 50) {
-                        $issues['wrong_brand'][] = [
-                            'tab' => $sheet['tab_name'],
-                            'no' => $row['no'] ?? null,
-                            'nama' => $custName,
-                            'no_wa' => $row['no_wa'] ?? $cust->customer_phone,
-                            'brand' => $cust->brand,
-                        ];
-                    }
-                    $classifiedRows[] = ['status' => 'wrong_brand', 'customer_id' => $custId, 'customer_name' => $custName, 'raw' => $row];
-                    continue;
-                }
-
-                if (isset($deadIds[$custId])) {
-                    $summary['dead']++;
-                    $sCounts['dead']++;
-                    if (count($issues['dead']) < 50) {
-                        $issues['dead'][] = [
-                            'tab' => $sheet['tab_name'],
-                            'no' => $row['no'] ?? null,
-                            'nama' => $custName,
-                            'no_wa' => $row['no_wa'] ?? $cust->customer_phone,
-                        ];
-                    }
-                    $classifiedRows[] = ['status' => 'dead', 'customer_id' => $custId, 'customer_name' => $custName, 'raw' => $row];
-                    continue;
-                }
-
-                if (isset($seenCustomerIds[$custId])) {
-                    $summary['duplicate_in_file']++;
-                    $sCounts['duplicate_in_file']++;
-                    $classifiedRows[] = ['status' => 'duplicate_in_file', 'customer_id' => $custId, 'customer_name' => $custName, 'raw' => $row];
-                    continue;
-                }
-                $seenCustomerIds[$custId] = true;
-
-                // Cek status order terakhir: problem / cancelled / request_return
-                $latest = $latestOrderByCustomer[$custId] ?? null;
-                if ($latest && (
-                    in_array($latest->status_fulfillment, ['problem', 'cancelled', 'request_return'], true)
-                    || in_array($latest->status_order, ['request_return', 'cancelled', 'returned'], true)
-                )) {
-                    $summary['order_problem']++;
-                    $sCounts['order_problem']++;
-                    if (count($issues['order_problem']) < 50) {
-                        $issues['order_problem'][] = [
-                            'tab' => $sheet['tab_name'],
-                            'no' => $row['no'] ?? null,
-                            'nama' => $custName,
-                            'status' => $latest->status_fulfillment ?: $latest->status_order,
-                        ];
-                    }
-                    $classifiedRows[] = ['status' => 'order_problem', 'customer_id' => $custId, 'customer_name' => $custName, 'raw' => $row];
-                    continue;
-                }
-
-                // Cek overlap CP (follow_ups)
-                if (isset($overlapCpByCustomer[$custId])) {
-                    $summary['overlap_cp']++;
-                    $sCounts['overlap_cp']++;
-                    if (count($issues['overlap_cp']) < 50) {
-                        $issues['overlap_cp'][] = [
-                            'tab' => $sheet['tab_name'],
-                            'no' => $row['no'] ?? null,
-                            'nama' => $custName,
-                            'reason' => $overlapCpByCustomer[$custId],
-                        ];
-                    }
-                    $classifiedRows[] = ['status' => 'overlap_cp', 'customer_id' => $custId, 'customer_name' => $custName, 'raw' => $row];
-                    continue;
-                }
-
-                // Cek sudah repeat setelah tgl_order di file
-                $fileOrderDate = trim((string) ($row['tgl_order'] ?? ''));
-                $maxValidDate = $latestValidOrderDateByCustomer[$custId] ?? null;
-                if ($fileOrderDate !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $fileOrderDate) && $maxValidDate && $maxValidDate > $fileOrderDate) {
-                    $summary['already_repeated']++;
-                    $sCounts['already_repeated']++;
-                    if (count($issues['already_repeated']) < 50) {
-                        $issues['already_repeated'][] = [
-                            'tab' => $sheet['tab_name'],
-                            'no' => $row['no'] ?? null,
-                            'nama' => $custName,
-                            'file_date' => $fileOrderDate,
-                            'latest_date' => $maxValidDate,
-                        ];
-                    }
-                    $classifiedRows[] = ['status' => 'already_repeated', 'customer_id' => $custId, 'customer_name' => $custName, 'raw' => $row];
-                    continue;
-                }
-
-                // Cek dobel di program aktif lain
-                if (isset($activeProgramByCustomer[$custId])) {
-                    $summary['duplicate_active']++;
-                    $sCounts['duplicate_active']++;
-                    if (count($issues['duplicate_active']) < 50) {
-                        $issues['duplicate_active'][] = [
-                            'tab' => $sheet['tab_name'],
-                            'no' => $row['no'] ?? null,
-                            'nama' => $custName,
-                            'no_wa' => $row['no_wa'] ?? $cust->customer_phone,
-                            'program_name' => $activeProgramByCustomer[$custId],
-                        ];
-                    }
-                    $classifiedRows[] = ['status' => 'duplicate_active', 'customer_id' => $custId, 'customer_name' => $custName, 'raw' => $row];
-                    continue;
-                }
-
-                // Cek order masih shipping (default ikut, tapi dilaporkan terpisah)
-                if ($latest && $latest->status_fulfillment === 'shipping') {
-                    $summary['order_shipping']++;
-                    $sCounts['order_shipping']++;
-                    if (count($issues['order_shipping']) < 50) {
-                        $issues['order_shipping'][] = [
-                            'tab' => $sheet['tab_name'],
-                            'no' => $row['no'] ?? null,
-                            'nama' => $custName,
-                            'order_date' => $latest->order_date,
-                        ];
-                    }
-                    $classifiedRows[] = ['status' => 'order_shipping', 'customer_id' => $custId, 'customer_name' => $custName, 'raw' => $row];
-                    continue;
-                }
-
-                $summary['ready']++;
-                $sCounts['ready']++;
-                $classifiedRows[] = ['status' => 'ready', 'customer_id' => $custId, 'customer_name' => $custName, 'raw' => $row];
-            }
-
-            $userPayload = $matchedUser ? [
-                'id' => (int) $matchedUser->id,
-                'username' => $matchedUser->username,
-                'display_name' => $matchedUser->display_name,
-            ] : null;
-
-            $sheetSummaries[] = [
-                'tab_name' => $sheet['tab_name'],
-                'row_count' => count($sheet['rows']),
-                'matched_user' => $userPayload,
-                ...$sCounts,
-            ];
-            $resolvedSheets[] = [
-                'tab_name' => $sheet['tab_name'],
-                'matched_user' => $userPayload,
-                'classified_rows' => $classifiedRows,
-            ];
-        }
-
-        return [
-            'summary' => $summary,
-            'sheets' => $sheetSummaries,
-            'resolved_sheets' => $resolvedSheets,
-            'cs_users' => $csUsers->map(fn ($u) => [
-                'id' => (int) $u->id,
-                'username' => $u->username,
-                'display_name' => $u->display_name,
-                'brand_scope' => $u->brand_scope,
-            ])->values()->all(),
-            'issues' => $issues,
-        ];
-    }
-
-    private function matchCsUser(string $tabName, ?int $overrideUserId, $csUsers, $usersById): ?object
-    {
-        if ($overrideUserId !== null) {
-            return $usersById->has($overrideUserId) ? $usersById->get($overrideUserId) : null;
-        }
-
-        $clean = trim((string) preg_replace('/^cs\s+/i', '', trim($tabName)));
-        $lower = mb_strtolower($clean);
-        if ($lower === '') {
-            return null;
-        }
-
-        // 1. Cek pemetaan alias tab yang sudah dikenal.
-        $targetName = TodoProgramSupport::TAB_NAME_ALIASES[$lower] ?? null;
-        if ($targetName) {
-            $found = $csUsers->first(fn ($u) => mb_strtolower(trim((string) $u->display_name)) === mb_strtolower($targetName));
-            if ($found) {
-                return $found;
-            }
-        }
-
-        // 2. Cocok persis dengan display_name atau username.
-        $exact = $csUsers->first(fn ($u) => mb_strtolower(trim((string) $u->display_name)) === $lower
-            || mb_strtolower(trim((string) $u->username)) === $lower);
-        if ($exact) {
-            return $exact;
-        }
-
-        // 3. Cocok unik berdasarkan substring di display_name.
-        $partial = $csUsers->filter(fn ($u) => str_contains(mb_strtolower((string) $u->display_name), $lower));
-        if ($partial->count() === 1) {
-            return $partial->first();
-        }
-
-        return null;
+        return app(TodoCustomerEditor::class);
     }
 }

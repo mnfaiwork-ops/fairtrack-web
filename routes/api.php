@@ -247,6 +247,10 @@ Route::middleware(['role:admin', 'password.changed'])->group(function () {
     Route::get('/lead/todo-programs/{program}/customers', [LeadTodoProgramController::class, 'programCustomers']);
     Route::post('/lead/todo-programs/{program}/reassign', [LeadTodoProgramController::class, 'reassign']);
     Route::post('/lead/todo-programs/{program}/batch', [LeadTodoProgramController::class, 'appendBatch']);
+    Route::get('/lead/todo-programs/{program}/customer-search', [LeadTodoProgramController::class, 'customerSearch']);
+    Route::post('/lead/todo-programs/{program}/customers/add', [LeadTodoProgramController::class, 'addCustomers']);
+    Route::post('/lead/todo-programs/{program}/customers/remove', [LeadTodoProgramController::class, 'removeCustomers']);
+    Route::post('/lead/todo-programs/{program}/customers/move', [LeadTodoProgramController::class, 'moveCustomers']);
     Route::get('/lead/todo-programs/{program}/scripts', [LeadTodoProgramController::class, 'scripts']);
     Route::put('/lead/todo-programs/{program}/scripts', [LeadTodoProgramController::class, 'updateScripts']);
     Route::post('/lead/todo-programs/{program}/close', [LeadTodoProgramController::class, 'close']);
