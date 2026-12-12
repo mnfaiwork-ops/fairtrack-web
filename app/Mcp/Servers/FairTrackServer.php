@@ -3,6 +3,7 @@
 namespace App\Mcp\Servers;
 
 use App\Mcp\Tools\Read\GetCsMonitorTool;
+use App\Mcp\Tools\Read\GetDeadCustomerSuggestionsTool;
 use App\Mcp\Tools\Read\GetDashboardKpiTool;
 use App\Mcp\Tools\Read\GetForecastTool;
 use App\Mcp\Tools\Read\GetMomRunrateTool;
@@ -17,6 +18,7 @@ use App\Mcp\Tools\Read\QueryLeadReadonlyTool;
 use App\Mcp\Tools\Write\AssignCsTodosTool;
 use App\Mcp\Tools\Write\LinkTodosToProgramTool;
 use App\Mcp\Tools\Write\CreateAccountsTool;
+use App\Mcp\Tools\Write\FlagDeadCustomersTool;
 use App\Mcp\Tools\Write\ManageCsAliasTool;
 use App\Mcp\Tools\Write\ManageCsPairsTool;
 use App\Mcp\Tools\Write\ManageCsTodoCustomersTool;
@@ -60,8 +62,10 @@ use Laravel\Mcp\Server\Attributes\Version;
       (action=move ke tahap yang benar, atau action=reset untuk membatalkan). Saring dengan completed_on dan cs.
     - Entri manual Daily Report yang sebenarnya pekerjaan CP (CS tidak menandai di Onboarding/Follow Up):
       `link_manual_tracker_entries` (date_from wajib, cs opsional). Entri baru sudah otomatis terhubung saat disimpan.
+    - Saat menyusun broadcast harian atau To Do: panggil `get_dead_customer_suggestions` untuk brand itu, tunjukkan
+      jumlah per segmen dan beberapa contoh, lalu tanya pengguna. Hanya kalau setuju: `flag_dead_customers` (pratinjau, lalu apply=true).
 
-    Tool tulis (set_sku_prices, set_targets, manage_cs_pairs, manage_cs_alias, create_accounts, reset_account_passwords, manage_pos_products, manage_pos_bundles, assign_cs_todos, manage_cs_todo_customers, link_todos_to_program, manage_todo_program, move_schedule_marks, link_manual_tracker_entries):
+    Tool tulis (set_sku_prices, set_targets, manage_cs_pairs, manage_cs_alias, create_accounts, reset_account_passwords, manage_pos_products, manage_pos_bundles, assign_cs_todos, manage_cs_todo_customers, link_todos_to_program, manage_todo_program, move_schedule_marks, link_manual_tracker_entries, flag_dead_customers):
     - Selalu panggil dulu tanpa apply (pratinjau), tunjukkan perubahan dan peringatan ke pengguna, lalu panggil lagi
       dengan apply=true hanya setelah pengguna menyetujui pratinjau itu.
     - Akun CS terhubung ke datanya lewat nama: display_name akun = nama CS retensi di order (tanpa beda huruf/spasi),
@@ -87,6 +91,7 @@ class FairTrackServer extends Server
         QueryLeadReadonlyTool::class,
         ListAccountsTool::class,
         GetTodoProgramsTool::class,
+        GetDeadCustomerSuggestionsTool::class,
         SetSkuPricesTool::class,
         SetTargetsTool::class,
         ManageCsPairsTool::class,
@@ -101,5 +106,6 @@ class FairTrackServer extends Server
         ManageTodoProgramTool::class,
         MoveScheduleMarksTool::class,
         LinkManualTrackerEntriesTool::class,
+        FlagDeadCustomersTool::class,
     ];
 }

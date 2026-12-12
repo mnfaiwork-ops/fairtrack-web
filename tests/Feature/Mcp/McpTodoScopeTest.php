@@ -16,7 +16,7 @@ class McpTodoScopeTest extends TestCase
 {
     use RefreshDatabase;
 
-    private const TODO_TOOLS = ['assign_cs_todos', 'manage_cs_todo_customers', 'link_todos_to_program', 'manage_todo_program', 'move_schedule_marks', 'link_manual_tracker_entries'];
+    private const TODO_TOOLS = ['assign_cs_todos', 'manage_cs_todo_customers', 'link_todos_to_program', 'manage_todo_program', 'move_schedule_marks', 'link_manual_tracker_entries', 'flag_dead_customers'];
 
     private function makeUser(string $username, string $role, array $extra = []): User
     {
