@@ -2,9 +2,9 @@ import { getDB, setConfig } from './db'
 import { api } from '../web/api'
 import { everproWibSql } from './everproDate'
 
-const WIB_NORM = (alias = 'eb') => everproWibSql(`${alias}.created_at_wib`)
+export const WIB_NORM = (alias = 'eb') => everproWibSql(`${alias}.created_at_wib`)
 
-const BILLABLE_STATUSES = `('success','delivered','read')`
+export const BILLABLE_STATUSES = `('success','delivered','read')`
 
 export type BlastCategory = 'marketing' | 'utility' | 'otp'
 

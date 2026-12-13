@@ -35,9 +35,9 @@ export async function getKirimdevAccountStats(): Promise<KirimdevAccountStat[]> 
 // Blasts come from the kirimdev_blasts view (db.ts): broadcast recipients plus template sends found
 // among chat messages. Times are stored as UTC ISO; reports run in WIB. Pending and queued sends
 // have not left Kirimdev yet, so they are not blasts.
-const WIB = (alias = 'm') => `datetime(${alias}.created_at, '+7 hours')`
-const IS_BLAST = (alias = 'm') => `${alias}.status NOT IN ('pending','queued')`
-const DELIVERED_OR_BETTER = `('sent','delivered','read')`
+export const WIB = (alias = 'm') => `datetime(${alias}.created_at, '+7 hours')`
+export const IS_BLAST = (alias = 'm') => `${alias}.status NOT IN ('pending','queued')`
+export const DELIVERED_OR_BETTER = `('sent','delivered','read')`
 const CAMPAIGN = 'm.campaign'
 
 export type KirimdevStatus = 'read' | 'delivered' | 'sent' | 'failed'
@@ -223,7 +223,7 @@ export async function getKirimdevBlastedNotClosing(f: KirimdevFilters & { closin
   )
 }
 
-const CATEGORY_FROM_META: Record<string, BlastCategory> = { MARKETING: 'marketing', UTILITY: 'utility', AUTHENTICATION: 'otp' }
+export const CATEGORY_FROM_META: Record<string, BlastCategory> = { MARKETING: 'marketing', UTILITY: 'utility', AUTHENTICATION: 'otp' }
 
 export interface KirimdevRoas {
   cost: number

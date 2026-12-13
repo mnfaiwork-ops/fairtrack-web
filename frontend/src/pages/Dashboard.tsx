@@ -3,7 +3,9 @@ import { useNavigate } from 'react-router-dom'
 import { AlertTriangle, ChevronDown, ChevronRight } from 'lucide-react'
 import { getDB } from '../lib/db'
 import { subscribeActiveBrand, getActiveBrand } from '../lib/brandStore'
-import { computeRoas, getEverproDataRange, type RoasSummary, type EverproDataRange } from '../lib/roasEngine'
+import { getEverproDataRange, type EverproDataRange } from '../lib/roasEngine' // khusus web: computeRoas diganti ROAS gabungan
+import { computeCombinedRoas, type CombinedRoas } from '../lib/roasCombined' // khusus web
+import { kirimdevDataWarning } from '../lib/roasCombinedMath' // khusus web
 import {
   getDailyRevenue, getMonitorCsKpi,
   type DailyRevenuePoint, type MonitorCsKpiRow,
@@ -35,6 +37,7 @@ import DatePicker from '../components/DatePicker'
 // The purchase must land within this many days after a blast to count as Everpro-attributed
 // revenue in ROAS — confirmed business rule, not a technical default.
 const ROAS_WINDOW_DAYS = 14
+const BRAND_LABEL = { amura: 'Amura', reglow: 'Reglow' } as const // khusus web
 
 type PeriodPreset = 'month' | 'last-month' | '30d' | 'custom'
 
@@ -202,7 +205,7 @@ export default function Dashboard() {
   const [returnAlerts, setReturnAlerts] = useState<ReturnAlertPeriodRow[] | null>(null)
   const [activity, setActivity] = useState<CsActivityDetailRow[] | null>(null)
   const [repeatKpi, setRepeatKpi] = useState<RepeatKpiRow[] | null>(null)
-  const [roas, setRoas] = useState<RoasSummary | null>(null)
+  const [roas, setRoas] = useState<CombinedRoas[] | null>(null) // khusus web: satu baris per brand
   const [everproRange, setEverproRange] = useState<EverproDataRange | null>(null)
   const [dailyRevenue, setDailyRevenue] = useState<DailyRevenuePoint[] | null>(null)
   const [prevRevenue, setPrevRevenue] = useState<number | null>(null)
@@ -318,9 +321,11 @@ export default function Dashboard() {
       setCsBreakdown(csRows)
       setPrevCsBreakdown(prevCsRows)
 
-      const roasSummary = await computeRoas({ from: revenuePeriod.from, to: revenuePeriod.to, windowDays: ROAS_WINDOW_DAYS, brand })
+      // khusus web: Everpro + Kirimdev per brand; mode semua brand = dua baris, tidak dijumlah.
+      const roasRows = await Promise.all((brand ? [brand] : (['amura', 'reglow'] as const)).map(b => // khusus web
+        computeCombinedRoas({ from: revenuePeriod.from, to: revenuePeriod.to, windowDays: ROAS_WINDOW_DAYS, brand: b }))) // khusus web
       if (cancelled) return
-      setRoas(roasSummary)
+      setRoas(roasRows) // khusus web
       const range = await getEverproDataRange(brand)
       if (cancelled) return
       setEverproRange(range)
@@ -422,7 +427,8 @@ export default function Dashboard() {
   }
 
   const totalRevenue = dailyRevenue?.reduce((s, p) => s + p.gmv, 0) ?? null
-  const blastCost = roas?.cost ?? null
+  const blastCost = roas ? roas.reduce((s, r) => s + r.cost, 0) : null // khusus web
+  const uncategorizedEverpro = roas?.reduce((s, r) => s + r.uncategorizedEverpro, 0) ?? 0 // khusus web
   const returnedRevenue = totalRevenue != null && netRevenue != null ? totalRevenue - netRevenue : null
   const net = netRevenue != null && blastCost != null ? netRevenue - blastCost : null
   const totalOrderCount = dailyRevenue?.reduce((s, p) => s + p.orders, 0) ?? 0
@@ -595,9 +601,13 @@ export default function Dashboard() {
             ? { display: 'flex', flexDirection: 'column', gap: 14, borderTop: '1px solid var(--color-border)', paddingTop: 20 }
             : { display: 'flex', flexDirection: 'column', gap: 14, borderLeft: '1px solid var(--color-border)', paddingLeft: 24 }}>
             <StatLine
-              label="Biaya Blast (Everpro)"
+              label="Biaya Blast (Everpro + Kirimdev)" // khusus web
               value={blastCost != null ? formatRupiah(blastCost) : '—'}
-              hint={everproRange?.minDate && everproRange?.maxDate ? `Data blast tersedia: ${formatDateShort(everproRange.minDate)} – ${formatDateShort(everproRange.maxDate)}` : 'Belum ada data blast diimport.'}
+              hint={[ // khusus web: rincian per channel di mode brand
+                roas?.length === 1 ? `Everpro ${formatRupiah(roas[0].costEverpro)} · Kirimdev ${formatRupiah(roas[0].costKirimdev)}` : null,
+                roas && roas.length > 1 ? `Total dua brand: ${roas.map(r => `${BRAND_LABEL[r.brand]} ${formatRupiah(r.cost)}`).join(' · ')}` : null, // khusus web
+                everproRange?.minDate && everproRange?.maxDate ? `Data Everpro: ${formatDateShort(everproRange.minDate)} – ${formatDateShort(everproRange.maxDate)}` : 'Belum ada data Everpro diimport.',
+              ].filter(Boolean).join('. ')}
             />
             <StatLine
               label="AOV Tim"
@@ -614,19 +624,43 @@ export default function Dashboard() {
               value={net != null ? formatRupiah(net) : '—'}
               hint="Hanya mengurangi biaya blast WA — belum termasuk modal produk/ongkir/biaya operasional lain."
             />
-            <StatLine label="ROAS Blast" value={roas?.roas != null ? `${roas.roas.toFixed(1)}x` : '—'} hint={`Order dihitung jika terjadi ≤${ROAS_WINDOW_DAYS} hari setelah blast`} />
+            {/* khusus web: ROAS gabungan Everpro + Kirimdev, per brand, label Beta */}
+            {(roas ?? [null]).map((r, i) => (
+              <StatLine
+                key={r?.brand ?? i}
+                label={!brand && r ? `ROAS Blast ${BRAND_LABEL[r.brand]}` : 'ROAS Blast'}
+                badge="Beta"
+                value={r?.roas != null ? `${r.roas.toFixed(1)}x` : '—'}
+                hint={`Tracker Beta: biaya service per bubble Everpro belum termasuk. Order dihitung jika terjadi ≤${ROAS_WINDOW_DAYS} hari setelah blast.${!brand && r ? ` Biaya ${formatRupiah(r.cost)} (Everpro ${formatRupiah(r.costEverpro)} · Kirimdev ${formatRupiah(r.costKirimdev)}).` : ''}`}
+              />
+            ))}
             {everproRange?.maxDate && revenuePeriod.to > everproRange.maxDate && (
               <div style={{ display: 'flex', alignItems: 'flex-start', gap: 6, padding: '8px 10px', background: 'var(--color-danger-subtle)', color: 'var(--color-danger)', borderRadius: 8, fontSize: 11 }}>
                 <AlertTriangle size={12} style={{ flexShrink: 0, marginTop: 1 }} />
                 Data blast cuma sampai {formatDateShort(everproRange.maxDate)}, tapi periode ini sampai {formatDateShort(revenuePeriod.to)} — Biaya Blast &amp; ROAS di bawah kemungkinan tidak lengkap (revenue penuh dibagi biaya sebagian). Import file Everpro terbaru untuk perbaiki ini.
               </div>
             )}
-            {roas && roas.uncategorizedBlastCount > 0 && (
+            {uncategorizedEverpro > 0 && ( // khusus web
               <div style={{ display: 'flex', alignItems: 'flex-start', gap: 6, padding: '8px 10px', background: 'var(--color-warning-subtle)', color: 'var(--color-warning)', borderRadius: 8, fontSize: 11 }}>
                 <AlertTriangle size={12} style={{ flexShrink: 0, marginTop: 1 }} />
-                {roas.uncategorizedBlastCount} pesan broadcast "Survey..." belum ditag — biaya belum termasuk, tag di Pengaturan jika seharusnya dihitung.
+                {uncategorizedEverpro} pesan broadcast "Survey..." belum ditag — biaya belum termasuk, tag di Pengaturan jika seharusnya dihitung.
               </div>
             )}
+            {/* khusus web: peringatan Kirimdev per brand */}
+            {roas?.filter(r => r.uncategorizedKirimdev > 0).map(r => (
+              <div key={`kd-cat-${r.brand}`} style={{ display: 'flex', alignItems: 'flex-start', gap: 6, padding: '8px 10px', background: 'var(--color-warning-subtle)', color: 'var(--color-warning)', borderRadius: 8, fontSize: 11 }}>
+                <AlertTriangle size={12} style={{ flexShrink: 0, marginTop: 1 }} />
+                {r.uncategorizedKirimdev} pesan template Kirimdev {BRAND_LABEL[r.brand]} belum punya kategori — biayanya belum termasuk.
+              </div>
+            ))}
+            {roas?.map(r => ({ r, w: kirimdevDataWarning(r.kirimdevMaxDate, revenuePeriod.to) })).filter(x => x.w).map(({ r, w }) => (
+              <div key={`kd-range-${r.brand}`} style={{ display: 'flex', alignItems: 'flex-start', gap: 6, padding: '8px 10px', background: w === 'stale' ? 'var(--color-danger-subtle)' : 'var(--color-warning-subtle)', color: w === 'stale' ? 'var(--color-danger)' : 'var(--color-warning)', borderRadius: 8, fontSize: 11 }}>
+                <AlertTriangle size={12} style={{ flexShrink: 0, marginTop: 1 }} />
+                {w === 'stale'
+                  ? <>Data Kirimdev {BRAND_LABEL[r.brand]} cuma sampai {formatDateShort(r.kirimdevMaxDate!)} — Biaya Blast &amp; ROAS kemungkinan tidak lengkap.</>
+                  : <>Belum ada data Kirimdev {BRAND_LABEL[r.brand]} — biaya hanya dari Everpro. Cek key dan sinkron Kirimdev kalau brand ini memakai Kirimdev.</>}
+              </div>
+            ))}
           </div>
         </div>
       </section>
@@ -1079,10 +1113,13 @@ function SegmentBreakdown({ rows }: { rows: SegmentBreakdownRow[] }) {
   )
 }
 
-function StatLine({ label, value, hint }: { label: string, value: string, hint?: string }) {
+function StatLine({ label, value, hint, badge }: { label: string, value: string, hint?: string, badge?: string }) { // khusus web: badge
   return (
     <div>
-      <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.05em', textTransform: 'uppercase', color: 'var(--color-text-secondary)', marginBottom: 4 }}>{label}</div>
+      <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.05em', textTransform: 'uppercase', color: 'var(--color-text-secondary)', marginBottom: 4 }}>
+        {label}
+        {badge && <span style={{ marginLeft: 6, padding: '1px 6px', borderRadius: 4, fontSize: 10, letterSpacing: 0, textTransform: 'none', background: 'var(--color-warning-subtle)', color: 'var(--color-warning)' }}>{badge}</span>/* khusus web */}
+      </div>
       <div style={{ fontSize: 22, fontWeight: 700, color: 'var(--color-text-primary)' }}>{value}</div>
       {hint && <div style={{ fontSize: 10, color: 'var(--color-text-muted)', marginTop: 2 }}>{hint}</div>}
     </div>
