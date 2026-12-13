@@ -3,8 +3,8 @@
 namespace App\Mcp\Servers;
 
 use App\Mcp\Tools\Read\GetCsMonitorTool;
-use App\Mcp\Tools\Read\GetDeadCustomerSuggestionsTool;
 use App\Mcp\Tools\Read\GetDashboardKpiTool;
+use App\Mcp\Tools\Read\GetDeadCustomerSuggestionsTool;
 use App\Mcp\Tools\Read\GetForecastTool;
 use App\Mcp\Tools\Read\GetMomRunrateTool;
 use App\Mcp\Tools\Read\GetReturnAlertsTool;
@@ -16,16 +16,17 @@ use App\Mcp\Tools\Read\GetUnassignedOrdersTool;
 use App\Mcp\Tools\Read\ListAccountsTool;
 use App\Mcp\Tools\Read\QueryLeadReadonlyTool;
 use App\Mcp\Tools\Write\AssignCsTodosTool;
-use App\Mcp\Tools\Write\LinkTodosToProgramTool;
 use App\Mcp\Tools\Write\CreateAccountsTool;
 use App\Mcp\Tools\Write\FlagDeadCustomersTool;
+use App\Mcp\Tools\Write\LinkManualTrackerEntriesTool;
+use App\Mcp\Tools\Write\LinkTodosToProgramTool;
+use App\Mcp\Tools\Write\ManageBroadcastListsTool;
 use App\Mcp\Tools\Write\ManageCsAliasTool;
 use App\Mcp\Tools\Write\ManageCsPairsTool;
 use App\Mcp\Tools\Write\ManageCsTodoCustomersTool;
 use App\Mcp\Tools\Write\ManagePosBundlesTool;
 use App\Mcp\Tools\Write\ManagePosProductsTool;
 use App\Mcp\Tools\Write\ManageTodoProgramTool;
-use App\Mcp\Tools\Write\LinkManualTrackerEntriesTool;
 use App\Mcp\Tools\Write\MoveScheduleMarksTool;
 use App\Mcp\Tools\Write\ResetAccountPasswordsTool;
 use App\Mcp\Tools\Write\SetSkuPricesTool;
@@ -38,7 +39,7 @@ use Laravel\Mcp\Server\Attributes\Version;
 #[Name('FairTrack Web')]
 #[Version('1.1.0')]
 #[Instructions(<<<'MARKDOWN'
-    FairTrack Web MCP Server untuk Owner dan CRM Lead. Tool baca untuk owner/admin; tool tulis (setup) hanya untuk owner dengan token mcp:write. Tool To Do (assign_cs_todos, manage_cs_todo_customers, link_todos_to_program, manage_todo_program) juga untuk owner/admin dengan token mcp:todo; admin dengan brand_scope hanya di brand-nya.
+    FairTrack Web MCP Server untuk Owner dan CRM Lead. Tool baca untuk owner/admin; tool tulis (setup) hanya untuk owner dengan token mcp:write. Tool To Do (assign_cs_todos, manage_cs_todo_customers, link_todos_to_program, manage_todo_program) dan manage_broadcast_lists juga untuk owner/admin dengan token mcp:todo; admin dengan brand_scope hanya di brand-nya.
 
     Aturan bisnis FairTrack:
     - Brand: `amura` dan `reglow`.
@@ -64,8 +65,10 @@ use Laravel\Mcp\Server\Attributes\Version;
       `link_manual_tracker_entries` (date_from wajib, cs opsional). Entri baru sudah otomatis terhubung saat disimpan.
     - Saat menyusun broadcast harian atau To Do: panggil `get_dead_customer_suggestions` untuk brand itu, tunjukkan
       jumlah per segmen dan beberapa contoh, lalu tanya pengguna. Hanya kalau setuju: `flag_dead_customers` (pratinjau, lalu apply=true).
+    - List broadcast (sama dengan halaman Cek Broadcast): `manage_broadcast_lists`. Upload list baru dengan action=save;
+      nomor yang ternyata gagal kirim (mis. saldo habis) keluarkan dengan action=remove_phones, jangan hapus dan upload ulang list.
 
-    Tool tulis (set_sku_prices, set_targets, manage_cs_pairs, manage_cs_alias, create_accounts, reset_account_passwords, manage_pos_products, manage_pos_bundles, assign_cs_todos, manage_cs_todo_customers, link_todos_to_program, manage_todo_program, move_schedule_marks, link_manual_tracker_entries, flag_dead_customers):
+    Tool tulis (set_sku_prices, set_targets, manage_cs_pairs, manage_cs_alias, create_accounts, reset_account_passwords, manage_pos_products, manage_pos_bundles, assign_cs_todos, manage_cs_todo_customers, link_todos_to_program, manage_todo_program, move_schedule_marks, link_manual_tracker_entries, flag_dead_customers, manage_broadcast_lists):
     - Selalu panggil dulu tanpa apply (pratinjau), tunjukkan perubahan dan peringatan ke pengguna, lalu panggil lagi
       dengan apply=true hanya setelah pengguna menyetujui pratinjau itu.
     - Akun CS terhubung ke datanya lewat nama: display_name akun = nama CS retensi di order (tanpa beda huruf/spasi),
@@ -107,5 +110,6 @@ class FairTrackServer extends Server
         MoveScheduleMarksTool::class,
         LinkManualTrackerEntriesTool::class,
         FlagDeadCustomersTool::class,
+        ManageBroadcastListsTool::class,
     ];
 }

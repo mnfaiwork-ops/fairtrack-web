@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Lead\BroadcastListStore;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -100,38 +101,14 @@ class LeadWriteController extends Controller
             'members' => ['present', 'array', 'max:100000'],
         ]);
 
-        $result = DB::transaction(function () use ($data) {
-            $key = ['brand' => $data['brand'], 'name' => $data['name'], 'broadcast_date' => $data['date']];
-            $fields = [
-                'cs_name' => $data['cs_name'] ?? null, 'channel' => $data['channel'] ?? null, 'source' => $data['source'] ?? null,
-                'filename' => $data['filename'] ?? null, 'phone_count' => count($data['members']), 'created_at' => now(),
-            ];
-            $id = DB::table('broadcast_lists')->where($key)->value('id');
-            $replaced = $id !== null;
-            if ($replaced) {
-                DB::table('broadcast_list_members')->where('list_id', $id)->delete();
-                DB::table('broadcast_lists')->where('id', $id)->update($fields);
-            } else {
-                $id = DB::table('broadcast_lists')->insertGetId([...$key, ...$fields]);
-            }
-            foreach (array_chunk($data['members'], self::CHUNK) as $chunk) {
-                DB::table('broadcast_list_members')->insertOrIgnore(array_map(
-                    fn ($m) => ['list_id' => $id, 'phone' => (string) $m['phone'], 'name' => $m['name'] ?? null], $chunk
-                ));
-            }
-
-            return ['id' => $id, 'replaced' => $replaced];
-        });
+        $result = (new BroadcastListStore)->save($data);
 
         return response()->json($result);
     }
 
     public function broadcastDelete(int $list): JsonResponse
     {
-        DB::transaction(function () use ($list) {
-            DB::table('broadcast_list_members')->where('list_id', $list)->delete();
-            DB::table('broadcast_lists')->where('id', $list)->delete();
-        });
+        (new BroadcastListStore)->delete($list);
 
         return response()->json(null, 204);
     }
