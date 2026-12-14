@@ -28,6 +28,7 @@ use App\Mcp\Tools\Write\ManagePosBundlesTool;
 use App\Mcp\Tools\Write\ManagePosProductsTool;
 use App\Mcp\Tools\Write\ManageTodoProgramTool;
 use App\Mcp\Tools\Write\MoveScheduleMarksTool;
+use App\Mcp\Tools\Write\RecordCsWorkTool;
 use App\Mcp\Tools\Write\ResetAccountPasswordsTool;
 use App\Mcp\Tools\Write\SetSkuPricesTool;
 use App\Mcp\Tools\Write\SetTargetsTool;
@@ -63,12 +64,15 @@ use Laravel\Mcp\Server\Attributes\Version;
       (action=move ke tahap yang benar, atau action=reset untuk membatalkan). Saring dengan completed_on dan cs.
     - Entri manual Daily Report yang sebenarnya pekerjaan CP (CS tidak menandai di Onboarding/Follow Up):
       `link_manual_tracker_entries` (date_from wajib, cs opsional). Entri baru sudah otomatis terhubung saat disimpan.
+    - Kerja CS di luar FT (sheet manual saat FT down): `record_cs_work`. cp = tanda CP selesai/skip per key
+      tabel:order_id:stage atas nama CS dan dengan jam aslinya; todo = Tandai terkirim (sent_steps + sent_at) lalu hasil
+      (flow_status, customer_reply, cs_note) per todo_customers.id. Jangan pakai update_customers untuk pesan terkirim.
     - Saat menyusun broadcast harian atau To Do: panggil `get_dead_customer_suggestions` untuk brand itu, tunjukkan
       jumlah per segmen dan beberapa contoh, lalu tanya pengguna. Hanya kalau setuju: `flag_dead_customers` (pratinjau, lalu apply=true).
     - List broadcast (sama dengan halaman Cek Broadcast): `manage_broadcast_lists`. Upload list baru dengan action=save;
       nomor yang ternyata gagal kirim (mis. saldo habis) keluarkan dengan action=remove_phones, jangan hapus dan upload ulang list.
 
-    Tool tulis (set_sku_prices, set_targets, manage_cs_pairs, manage_cs_alias, create_accounts, reset_account_passwords, manage_pos_products, manage_pos_bundles, assign_cs_todos, manage_cs_todo_customers, link_todos_to_program, manage_todo_program, move_schedule_marks, link_manual_tracker_entries, flag_dead_customers, manage_broadcast_lists):
+    Tool tulis (set_sku_prices, set_targets, manage_cs_pairs, manage_cs_alias, create_accounts, reset_account_passwords, manage_pos_products, manage_pos_bundles, assign_cs_todos, manage_cs_todo_customers, link_todos_to_program, manage_todo_program, move_schedule_marks, link_manual_tracker_entries, record_cs_work, flag_dead_customers, manage_broadcast_lists):
     - Selalu panggil dulu tanpa apply (pratinjau), tunjukkan perubahan dan peringatan ke pengguna, lalu panggil lagi
       dengan apply=true hanya setelah pengguna menyetujui pratinjau itu.
     - Akun CS terhubung ke datanya lewat nama: display_name akun = nama CS retensi di order (tanpa beda huruf/spasi),
@@ -108,6 +112,7 @@ class FairTrackServer extends Server
         LinkTodosToProgramTool::class,
         ManageTodoProgramTool::class,
         MoveScheduleMarksTool::class,
+        RecordCsWorkTool::class,
         LinkManualTrackerEntriesTool::class,
         FlagDeadCustomersTool::class,
         ManageBroadcastListsTool::class,
