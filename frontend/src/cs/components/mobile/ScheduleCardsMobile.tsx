@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { Check, Copy, MessageCircle } from 'lucide-react'
+import { Check, Copy, FileText, MessageCircle } from 'lucide-react'
 import type { ScheduleRow } from '../../lib/scheduleQueries'
 import type { OptionalColumn } from '../../lib/tableColumns'
-import { stageLabel, isReadOnlyStage } from '../../lib/checkpoints'
+import { stageLabel, STAGE_CP, isReadOnlyStage } from '../../lib/checkpoints'
 import { PRIORITY_LABEL, type PriorityTier } from '../../lib/priority'
 import { waLink, waNumber } from '../../lib/phone'
+import { hasScriptStage } from '../../lib/cpScripts'
 import { MBadge, MEmpty, mBtn, mBtnPrimary, mCard } from './ui'
 
 const PRIORITY: Record<PriorityTier, { bg: string, fg: string }> = {
@@ -43,7 +44,7 @@ function CopyBtn({ text, label }: { text: string, label: string }) {
 }
 
 /** Daftar Onboarding / Follow Up versi HP: satu kartu per customer, aksi langsung di kartu. */
-export default function ScheduleCardsMobile({ rows, showOrganicContact, hiddenColumns, selected, onToggleSelect, onMarkDone, onSkip }: {
+export default function ScheduleCardsMobile({ rows, showOrganicContact, hiddenColumns, selected, onToggleSelect, onMarkDone, onSkip, onNaskah }: {
   rows: ScheduleRow[]
   showOrganicContact: boolean
   hiddenColumns: Set<OptionalColumn>
@@ -51,6 +52,8 @@ export default function ScheduleCardsMobile({ rows, showOrganicContact, hiddenCo
   onToggleSelect: (id: number) => void
   onMarkDone: (row: ScheduleRow) => void
   onSkip: (row: ScheduleRow) => void
+  /** khusus web (T16): buka lembar naskah CP1/CP2. */
+  onNaskah?: (row: ScheduleRow) => void
 }) {
   const show = (c: OptionalColumn) => !hiddenColumns.has(c)
   if (rows.length === 0) return <MEmpty>Tidak ada data.</MEmpty>
@@ -90,6 +93,11 @@ export default function ScheduleCardsMobile({ rows, showOrganicContact, hiddenCo
               <div style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
                 Pernah dikontak {row.global_last_followup_at.slice(0, 10)}{row.global_last_followup_channel ? ` · ${row.global_last_followup_channel === 'everpro' ? 'Everpro' : 'Organic WA'}` : ''}
               </div>
+            )}
+            {onNaskah && row.status === 'belum' && hasScriptStage(row.stage) && (
+              <button type="button" onClick={() => onNaskah(row)} style={{ ...mBtn, color: '#3730A3', borderColor: '#C7D2FE', background: '#EEF2FF' }}>
+                <FileText size={15} /> Buka naskah {STAGE_CP[row.stage]?.cp}
+              </button>
             )}
             {row.status === 'belum' && !readOnly ? (
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 0.8fr 1.3fr', gap: 8 }}>

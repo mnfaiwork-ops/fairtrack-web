@@ -26,6 +26,7 @@ use App\Mcp\Tools\Write\ManageCsPairsTool;
 use App\Mcp\Tools\Write\ManageCsTodoCustomersTool;
 use App\Mcp\Tools\Write\ManagePosBundlesTool;
 use App\Mcp\Tools\Write\ManagePosProductsTool;
+use App\Mcp\Tools\Write\ManageCpScriptsTool;
 use App\Mcp\Tools\Write\ManageTodoProgramTool;
 use App\Mcp\Tools\Write\MoveScheduleMarksTool;
 use App\Mcp\Tools\Write\RecordCsWorkTool;
@@ -111,6 +112,7 @@ class FairTrackServer extends Server
         ManageCsTodoCustomersTool::class,
         LinkTodosToProgramTool::class,
         ManageTodoProgramTool::class,
+        ManageCpScriptsTool::class, // khusus web
         MoveScheduleMarksTool::class,
         RecordCsWorkTool::class,
         LinkManualTrackerEntriesTool::class,

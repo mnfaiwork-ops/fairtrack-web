@@ -78,14 +78,17 @@ export async function getScheduleCounts(table: ScheduleTable, filters: ScheduleF
   return api.get<ScheduleCounts>(`/schedules/${table}/counts${query({ ...filters, stage: undefined })}`)
 }
 
-export async function bulkMarkScheduleDone(table: ScheduleTable, ids: number[], channel: 'organic_wa' | 'everpro', status: TrackerStatus, note: string): Promise<void> {
+/** scriptCodes (khusus web, T16): kode naskah CP1/CP2 yang disalin CS, per id jadwal. */
+export async function bulkMarkScheduleDone(table: ScheduleTable, ids: number[], channel: 'organic_wa' | 'everpro', status: TrackerStatus, note: string, scriptCodes?: Record<number, string>): Promise<void> {
   for (let i = 0; i < ids.length; i += BULK_SIZE) {
-    await api.post(`/schedules/${table}/done`, { ids: ids.slice(i, i + BULK_SIZE), channel, status, note: note || null })
+    const chunk = ids.slice(i, i + BULK_SIZE)
+    const codes = scriptCodes ? Object.fromEntries(chunk.filter(id => scriptCodes[id]).map(id => [id, scriptCodes[id]])) : {}
+    await api.post(`/schedules/${table}/done`, { ids: chunk, channel, status, note: note || null, ...(Object.keys(codes).length ? { script_codes: codes } : {}) })
   }
 }
 
-export async function markScheduleDone(table: ScheduleTable, id: number, channel: 'organic_wa' | 'everpro', status: TrackerStatus, note: string): Promise<void> {
-  await bulkMarkScheduleDone(table, [id], channel, status, note)
+export async function markScheduleDone(table: ScheduleTable, id: number, channel: 'organic_wa' | 'everpro', status: TrackerStatus, note: string, scriptCode?: string | null): Promise<void> {
+  await bulkMarkScheduleDone(table, [id], channel, status, note, scriptCode ? { [id]: scriptCode } : undefined)
 }
 
 export async function bulkMarkScheduleSkip(table: ScheduleTable, ids: number[], reason: string): Promise<void> {

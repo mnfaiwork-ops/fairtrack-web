@@ -15,6 +15,7 @@ use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DeadCustomerController;
 use App\Http\Controllers\EverproExportController;
 use App\Http\Controllers\FollowUpBulananController;
+use App\Http\Controllers\LeadCpScriptController;
 use App\Http\Controllers\LeadQueryController;
 use App\Http\Controllers\LeadSettingsController;
 use App\Http\Controllers\LeadShellController;
@@ -124,6 +125,7 @@ Route::middleware(['role:cs', 'password.changed', 'brand.scope'])->group(functio
     Route::get('/schedules/{scheduleTable}/counts', [ScheduleController::class, 'counts']);
     Route::get('/schedules/{scheduleTable}/completion', [ScheduleController::class, 'completion']);
     Route::post('/schedules/{scheduleTable}/done', [ScheduleController::class, 'markDone']);
+    Route::get('/schedules/{scheduleTable}/scripts', [ScheduleController::class, 'scripts']); // khusus web
     Route::post('/schedules/{scheduleTable}/skip', [ScheduleController::class, 'skip']);
 
     Route::get('/todos', [TodoController::class, 'index']);
@@ -235,6 +237,9 @@ Route::middleware(['role:admin', 'password.changed'])->group(function () {
     Route::post('/lead/unassigned/backfill', [LeadSettingsController::class, 'unassignedBackfill']);
     Route::post('/lead/derived/run', [LeadSettingsController::class, 'derivedRun']);
     Route::get('/lead/derived/status', [LeadSettingsController::class, 'derivedStatus']);
+    Route::get('/lead/cp-scripts', [LeadCpScriptController::class, 'index']); // khusus web
+    Route::put('/lead/cp-scripts', [LeadCpScriptController::class, 'update']); // khusus web
+    Route::get('/lead/cp-scripts/effectiveness', [LeadCpScriptController::class, 'effectiveness']); // khusus web
     Route::get('/lead/corong-dropoff', [CorongDropOffController::class, 'show']);
     Route::get('/lead/corong-dropoff/drop-customers', [CorongDropOffController::class, 'dropCustomers']);
     Route::get('/lead/corong-dropoff/sku', [CorongDropOffController::class, 'sku']);

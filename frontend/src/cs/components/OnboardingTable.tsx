@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type SyntheticEvent } from 'react'
 import { CheckCircle2, MoreVertical, Copy, Check, ChevronUp, ChevronDown } from 'lucide-react'
 import type { ScheduleRow } from '../lib/scheduleQueries'
 import PhoneCopyButton from './PhoneCopyButton'
 import { stageLabel, isReadOnlyStage } from '../lib/checkpoints'
 import type { OptionalColumn } from '../lib/tableColumns'
 import { PRIORITY_LABEL, priorityRank, type PriorityTier } from '../lib/priority'
+import { hasScriptStage } from '../lib/cpScripts'
 
 type SortKey = 'prioritas' | 'customer' | 'produk' | 'stage' | 'awb' | 'jatuh_tempo' | 'sisa_hari' | 'everpro' | 'kontak_organic' | 'status'
 type SortDir = 'asc' | 'desc'
@@ -121,8 +122,11 @@ function stickyBg(row: ScheduleRow): string {
   return tint ? `linear-gradient(${tint}, ${tint}), var(--color-surface)` : 'var(--color-surface)'
 }
 
-export default function OnboardingTable({ rows, showOrganicContact, hiddenColumns, onMarkDone, onSkip, selected, onToggleSelect, onToggleSelectAll }: {
+export default function OnboardingTable({ rows, showOrganicContact, hiddenColumns, onMarkDone, onSkip, selected, onToggleSelect, onToggleSelectAll, onPick, pickedId }: {
   rows: ScheduleRow[]
+  /** khusus web (T16): klik baris CP1/CP2 membuka naskahnya di panel kanan. */
+  onPick?: (row: ScheduleRow) => void
+  pickedId?: number | null
   showOrganicContact: boolean
   /** Optional columns the CS hid in Pengaturan › Tampilan Tabel. */
   hiddenColumns: Set<OptionalColumn>
@@ -185,8 +189,21 @@ export default function OnboardingTable({ rows, showOrganicContact, hiddenColumn
             const statusBadge = STATUS_BADGE[statusBadgeKey(row)]
             const sisa = sisaHariDisplay(row)
             const readOnly = isReadOnlyStage(row.stage)
+            const pickable = !!onPick && hasScriptStage(row.stage)
+            const picked = pickable && pickedId === row.id
+            // Clicks on the row's own controls (checkbox, copy, Selesai, menu) keep their job.
+            const pick = (e: SyntheticEvent) => {
+              if ((e.target as HTMLElement).closest('button, input, a, select')) return
+              onPick?.(row)
+            }
             return (
-              <tr key={row.id} style={{ borderTop: '1px solid var(--color-border)', background: rowBg(row) }}>
+              <tr key={row.id}
+                className={pickable ? 'cp-pick-row' : undefined}
+                tabIndex={pickable ? 0 : undefined}
+                aria-selected={pickable ? picked : undefined}
+                onClick={pickable ? pick : undefined}
+                onKeyDown={pickable ? (e => { if (e.key === 'Enter' && e.target === e.currentTarget) { e.preventDefault(); onPick?.(row) } }) : undefined}
+                style={{ borderTop: '1px solid var(--color-border)', background: picked ? '#EEF2FF' : rowBg(row) }}>
                 <td style={{ padding: '10px' }}>{!readOnly && <input type="checkbox" checked={selected.has(row.id)} onChange={() => onToggleSelect(row.id)} />}</td>
                 <td style={{ padding: '10px' }}>
                   <div style={{ fontWeight: 600, fontSize: 14, color: 'var(--color-text-primary)' }}>{row.customer_name ?? '—'}</div>
@@ -255,7 +272,7 @@ export default function OnboardingTable({ rows, showOrganicContact, hiddenColumn
                     <span style={{ padding: '4px 9px', borderRadius: 7, fontSize: 11, fontWeight: 700, background: statusBadge.bg, color: statusBadge.color }}>{statusBadge.label}</span>
                   </td>
                 )}
-                <td style={{ padding: '10px', ...STICKY_RIGHT, background: stickyBg(row), zIndex: menuOpenId === row.id ? 5 : 1 }}>
+                <td style={{ padding: '10px', ...STICKY_RIGHT, background: picked ? '#EEF2FF' : stickyBg(row), zIndex: menuOpenId === row.id ? 5 : 1 }}>
                   {!show('status') && (row.status !== 'belum' || readOnly) && (
                     <span style={{ padding: '4px 9px', borderRadius: 7, fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap', background: statusBadge.bg, color: statusBadge.color }}>{statusBadge.label}</span>
                   )}
