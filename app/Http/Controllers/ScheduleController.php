@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Cs\CpScripts;
 use App\Cs\CsScope;
 use App\Cs\ScheduleGenerator;
 use App\Models\User;
+use App\TodoProgram\TodoProgramSupport;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -135,18 +137,23 @@ class ScheduleController extends Controller
             'channel' => ['required', Rule::in(TrackerController::CHANNELS)],
             'status' => ['required', Rule::in(TrackerController::STATUSES)],
             'note' => ['present', 'nullable', 'string', 'max:5000'],
+            // khusus web (T16): naskah CP1/CP2 yang terakhir disalin CS, per id jadwal.
+            'script_codes' => ['nullable', 'array'],
+            'script_codes.*' => ['nullable', 'string', 'max:20'],
         ]);
         $user = $request->user();
         $targets = $this->ownedTargets($user, $table, $data['ids']);
+        $codes = $data['script_codes'] ?? [];
 
         $generator = app(ScheduleGenerator::class);
-        DB::transaction(function () use ($table, $targets, $data, $user, $generator) {
+        DB::transaction(function () use ($table, $targets, $data, $user, $generator, $codes) {
             $now = now();
             foreach ($targets as $t) {
                 $this->pairQuery($table, $t)->update([
                     'status' => 'sudah', 'channel' => $data['channel'], 'contact_status' => $data['status'],
                     'note' => $data['note'] ?: null, 'completed_at' => $now, 'completed_by' => $user->id,
                     'updated_at' => $now, 'updated_by' => $user->id,
+                    'script_code' => in_array((int) $t->stage, CpScripts::STAGES, true) ? (($codes[$t->id] ?? null) ?: null) : null,
                     ...($table === 'follow_ups' && $data['channel'] === 'organic_wa' ? ['last_organic_contact' => $now->copy()->setTimezone('Asia/Jakarta')->format('Y-m-d H:i:s')] : []),
                 ]);
                 if ($t->customer_id) {
@@ -162,6 +169,22 @@ class ScheduleController extends Controller
         });
 
         return response()->json(['updated' => count($targets)]);
+    }
+
+    /** Naskah aktif CP1/CP2 satu jalur untuk panel Naskah CS (khusus web, T16). */
+    public function scripts(Request $request, string $table): JsonResponse
+    {
+        $data = $request->validate(['brand' => ['required', Rule::in(CpScripts::BRANDS)]]);
+        $user = $request->user();
+        $rows = array_values(array_filter(CpScripts::forBrand($data['brand'], true), fn ($r) => $r->jalur === $table));
+
+        return response()->json([
+            'cs_name' => TodoProgramSupport::shortCsName((string) ($user->display_name ?: $user->username)),
+            'scripts' => array_map(fn ($r) => [
+                'stage' => $r->stage, 'code' => $r->code, 'angle' => $r->angle, 'body' => $r->body,
+            ], $rows),
+            'products' => (object) CpScripts::productNames($data['brand']),
+        ]);
     }
 
     public function skip(Request $request, string $table): JsonResponse

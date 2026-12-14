@@ -4,7 +4,7 @@ import {
   BarChart2, Upload, Users, ShieldAlert, PieChart, TrendingUp, MessageSquareMore, MessagesSquare,
   FileText, Settings, Sun, Moon, LogOut, Send, Contact, Search, PanelLeftClose, PanelLeftOpen,
   UserCog, CalendarCheck, AlertTriangle, Gauge, Repeat2, Filter, Map, Gem, Activity, LineChart, Package,
-  GitCompareArrows, ListChecks, FileCheck2, ChevronDown, UserX, TrendingDown, PackageX,
+  GitCompareArrows, ListChecks, FileCheck2, ChevronDown, UserX, TrendingDown, PackageX, MessageSquareText,
 } from 'lucide-react'
 import { clearSession, getConfig, getCurrentUser, subscribeCurrentUser } from '../lib/db'
 import { api, qs } from '../web/api'
@@ -38,6 +38,7 @@ import CorongDropOff from '../pages/CorongDropOff'
 // khusus web
 import BuatProgram from '../pages/BuatProgram'
 import TodoControlRoom from '../pages/TodoControlRoom'
+import NaskahCp from '../pages/NaskahCp'
 import Cltv from '../pages/Cltv'
 import Pengajuan from '../pages/Pengajuan'
 import LaporanIssue from '../pages/LaporanIssue'
@@ -103,6 +104,7 @@ const PAGE_TITLES: Record<string, string> = {
   '/corong-drop-off': 'Corong Drop-off',
   '/buat-program': 'Buat Program To Do', // khusus web
   '/todo-control-room': 'To Do Control Room', // khusus web
+  '/naskah-cp': 'Naskah CP1 & CP2', // khusus web (T16)
   '/cltv': 'CLTV',
   '/pengajuan': 'Pengajuan',
   '/laporan-issue': 'Laporan Issue',
@@ -182,6 +184,7 @@ export default function AppShell({ onLogout, onSwitchWorkspace }: { onLogout: ()
       { to: '/konversi-repeat', label: 'Konversi Repeat', icon: Filter },
       { to: '/corong-drop-off', label: 'Corong Drop-off', icon: TrendingDown },
       { to: '/todo-control-room', label: 'To Do Control Room', icon: ListChecks }, // khusus web
+      { to: '/naskah-cp', label: 'Naskah CP', icon: MessageSquareText }, // khusus web (T16)
       { to: '/cltv', label: 'CLTV', icon: Gem },
     ] },
     { label: 'Marketing', items: [
@@ -267,6 +270,7 @@ export default function AppShell({ onLogout, onSwitchWorkspace }: { onLogout: ()
       <Route path="/corong-drop-off" element={<CorongDropOff />} />
       {/* khusus web */}
       <Route path="/todo-control-room" element={<TodoControlRoom />} />
+      <Route path="/naskah-cp" element={<NaskahCp />} />
       <Route path="/buat-program" element={<BuatProgram />} />
       <Route path="/cltv" element={<Cltv />} />
       <Route path="/pengajuan" element={<Pengajuan />} />

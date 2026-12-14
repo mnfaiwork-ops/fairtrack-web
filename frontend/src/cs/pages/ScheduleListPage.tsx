@@ -23,6 +23,8 @@ import ExportXlsxButton from '../../components/ExportXlsxButton'
 import { useNarrow } from '../lib/useNarrow'
 import ScheduleCardsMobile from '../components/mobile/ScheduleCardsMobile'
 import { MChips, mBtn, mBtnPrimary, mCard } from '../components/mobile/ui'
+import { CpScriptAside, CpScriptSheet, type ScriptLoad } from '../components/CpScriptPanel'
+import { defaultContactStatus, fetchCpScripts, hasScriptStage } from '../lib/cpScripts'
 
 const STATUS_LABEL: Record<ScheduleStatus, string> = { belum: 'Belum', sudah: 'Sudah', skip: 'Skip' }
 
@@ -53,6 +55,22 @@ export default function ScheduleListPage({ table, headerNote, showOrganicContact
   const [hiddenColumns, setHiddenColumns] = useState<Set<OptionalColumn>>(() => new Set(DEFAULT_HIDDEN[table]))
   const narrow = useNarrow()
   useEffect(() => { getHiddenColumns(table).then(setHiddenColumns).catch(console.error) }, [table])
+
+  // khusus web (T16): naskah CP1/CP2. Kode naskah yang terakhir disalin per jadwal ikut terkirim saat Tandai selesai.
+  const [scriptLoad, setScriptLoad] = useState<ScriptLoad>({ state: 'loading' })
+  const [pickedId, setPickedId] = useState<number | null>(null)
+  const [sheetId, setSheetId] = useState<number | null>(null)
+  const [usedCodes, setUsedCodes] = useState<Record<number, string>>({})
+  const scriptSeq = useRef(0)
+  function loadScripts() {
+    const seq = ++scriptSeq.current
+    setScriptLoad({ state: 'loading' })
+    fetchCpScripts(table)
+      .then(set => { if (seq === scriptSeq.current) setScriptLoad({ state: 'ready', set }) })
+      .catch(err => { console.error(err); if (seq === scriptSeq.current) setScriptLoad({ state: 'error' }) })
+  }
+  useEffect(() => { loadScripts(); setUsedCodes({}); setPickedId(null) }, [table])
+  const scriptStageTab = stageTab === 0 || stageTab === 15
 
   const filters = {
     stage: stageTab === 'all' ? undefined : stageTab,
@@ -128,9 +146,13 @@ export default function ScheduleListPage({ table, headerNote, showOrganicContact
   }
 
   async function handleMarkDoneConfirm(channel: 'organic_wa' | 'everpro', status: TrackerStatus, note: string) {
-    if (markDoneRow) await markScheduleDone(table, markDoneRow.id, channel, status, note)
-    else if (markDoneIds) await bulkMarkScheduleDone(table, markDoneIds, channel, status, note)
-    setMarkDoneRow(null); setMarkDoneIds(null)
+    if (markDoneRow) await markScheduleDone(table, markDoneRow.id, channel, status, note, usedCodes[markDoneRow.id] ?? null)
+    else if (markDoneIds) {
+      const codes: Record<number, string> = {}
+      for (const id of markDoneIds) if (usedCodes[id]) codes[id] = usedCodes[id]
+      await bulkMarkScheduleDone(table, markDoneIds, channel, status, note, codes)
+    }
+    setMarkDoneRow(null); setMarkDoneIds(null); setSheetId(null)
     await load()
     void checkAchievements()
   }
@@ -178,10 +200,37 @@ export default function ScheduleListPage({ table, headerNote, showOrganicContact
   ]
   const filtersAtDefault = statuses.length === 1 && statuses[0] === 'belum'
 
+  const pickedRow = pickedId == null ? null : rows.find(r => r.id === pickedId) ?? null
+  const sheetRow = sheetId == null ? null : rows.find(r => r.id === sheetId) ?? null
+
+  function scriptTitle(code: string): string {
+    const s = scriptLoad.state === 'ready' ? scriptLoad.set.scripts.find(x => x.code === code) : undefined
+    return s?.angle ? `${code} · ${s.angle}` : code
+  }
+  const markDoneScriptInfo = (() => {
+    if (markDoneRow) {
+      const code = usedCodes[markDoneRow.id]
+      return code ? { label: scriptTitle(code), note: 'Kode naskah ini disimpan bersama jadwal, lalu dipakai Lead untuk melihat naskah mana yang paling sering dibalas.' } : null
+    }
+    if (markDoneIds) {
+      const n = markDoneIds.filter(id => usedCodes[id]).length
+      return n > 0 ? { label: `${n} dari ${markDoneIds.length} customer`, note: 'Customer yang naskahnya sudah disalin ikut tercatat kode naskahnya. Sisanya tersimpan tanpa kode.' } : null
+    }
+    return null
+  })()
+  const markDoneStage = markDoneRow ? markDoneRow.stage : (typeof stageTab === 'number' ? stageTab : null)
+  const markDoneDefault = markDoneStage != null ? defaultContactStatus(markDoneStage) ?? undefined : undefined
+  const markDoneTitle = markDoneRow && hasScriptStage(markDoneRow.stage)
+    ? `Tandai selesai ${STAGE_CP[markDoneRow.stage].cp}: ${markDoneRow.customer_name ?? 'customer'}`
+    : undefined
+
   const dialogs = (
     <>
       {(markDoneRow || markDoneIds) && (
         <MarkDoneDialog
+          title={markDoneTitle}
+          defaultStatus={markDoneDefault}
+          scriptInfo={markDoneScriptInfo}
           everproInfo={markDoneRow?.everpro_broadcast_name ? { broadcast_name: markDoneRow.everpro_broadcast_name, created_at_wib: markDoneRow.everpro_created_at ?? '' } : null}
           onConfirm={handleMarkDoneConfirm}
           onCancel={() => { setMarkDoneRow(null); setMarkDoneIds(null) }}
@@ -192,6 +241,11 @@ export default function ScheduleListPage({ table, headerNote, showOrganicContact
           onConfirm={handleSkipConfirm}
           onCancel={() => { setSkipRow(null); setSkipIds(null) }}
         />
+      )}
+      {narrow && sheetRow && !markDoneRow && (
+        <CpScriptSheet load={scriptLoad} table={table} row={sheetRow} usedCode={usedCodes[sheetRow.id] ?? null}
+          onCopied={code => setUsedCodes(prev => ({ ...prev, [sheetRow.id]: code }))}
+          onMarkDone={row => setMarkDoneRow(row)} onRetry={loadScripts} onClose={() => setSheetId(null)} />
       )}
     </>
   )
@@ -241,7 +295,8 @@ export default function ScheduleListPage({ table, headerNote, showOrganicContact
         ) : (
           <>
             <ScheduleCardsMobile rows={pagedRows} showOrganicContact={showOrganicContact} hiddenColumns={hiddenColumns}
-              selected={selected} onToggleSelect={toggleSelect} onMarkDone={row => setMarkDoneRow(row)} onSkip={row => setSkipRow(row)} />
+              selected={selected} onToggleSelect={toggleSelect} onMarkDone={row => setMarkDoneRow(row)} onSkip={row => setSkipRow(row)}
+              onNaskah={row => setSheetId(row.id)} />
             {filteredRows.length > PAGE_SIZE && (
               <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
                 <button type="button" onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1} style={{ ...mBtn, opacity: page === 1 ? 0.5 : 1 }}><ChevronLeft size={16} /> Sebelumnya</button>
@@ -272,7 +327,7 @@ export default function ScheduleListPage({ table, headerNote, showOrganicContact
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div style={infoBoxStyle}>
         <Info size={16} color="var(--color-info)" style={{ flexShrink: 0, marginTop: 1 }} />
-        <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>{headerNote} Daftar diurutkan dari Prioritas, Tinggi paling atas. Arahkan kursor ke badge Prioritas untuk melihat alasannya.{stageTab === 30 && ' CP3 dikirim penuh lewat broadcast EverPro atau Kirimdev, jadi daftar ini hanya info dan tidak perlu ditandai. Tanggal broadcast diambil dari import EverPro dan file To Do dari Lead (Kirimdev).'}{(stageTab === 35 || stageTab === 39) && ' Wajib dihubungi. Customer masuk daftar saat jatuh tempo, dihitung dari tanggal broadcast CP3. CP5 baru muncul setelah CP4 customer itu ditandai selesai atau lewat 7 hari. Customer yang closing di CP4 tidak masuk CP5, dan yang sudah order lagi hilang sendiri.'}</span>
+        <span style={{ fontSize: 13, color: 'var(--color-text-secondary)' }}>{headerNote} Daftar diurutkan dari Prioritas, Tinggi paling atas. Arahkan kursor ke badge Prioritas untuk melihat alasannya.{stageTab === 30 && ' CP3 dikirim penuh lewat broadcast EverPro atau Kirimdev, jadi daftar ini hanya info dan tidak perlu ditandai. Tanggal broadcast diambil dari import EverPro dan file To Do dari Lead (Kirimdev).'}{(stageTab === 35 || stageTab === 39) && ' Wajib dihubungi. Customer masuk daftar saat jatuh tempo, dihitung dari tanggal broadcast CP3. CP5 baru muncul setelah CP4 customer itu ditandai selesai atau lewat 7 hari. Customer yang closing di CP4 tidak masuk CP5, dan yang sudah order lagi hilang sendiri.'}{scriptStageTab && ` Klik baris customer untuk membuka naskah ${STAGE_CP[stageTab].cp} di panel kanan. Salin naskah, kirim lewat WA, lalu Tandai selesai supaya kode naskahnya ikut tercatat.`}</span>
       </div>
 
       <StageTabs tabs={tabs} active={stageTab} onChange={setStageTab} />
@@ -299,7 +354,7 @@ export default function ScheduleListPage({ table, headerNote, showOrganicContact
         <ExportXlsxButton onExport={handleExport} disabled={filteredRows.length === 0} style={{ marginLeft: 'auto', height: FILTER_HEIGHT, fontSize: 13 }} />
       </FilterBar>
 
-      <div>
+      <div style={scriptStageTab ? { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(300px, 360px)', gap: 16, alignItems: 'start' } : undefined}>
         <div style={{ ...cardStyle, minWidth: 0, padding: 4 }}>
           {loading ? (
             <div style={{ padding: 40, textAlign: 'center', color: 'var(--color-text-secondary)' }}>Memuat...</div>
@@ -319,6 +374,8 @@ export default function ScheduleListPage({ table, headerNote, showOrganicContact
                 onToggleSelectAll={toggleSelectAll}
                 onMarkDone={row => setMarkDoneRow(row)}
                 onSkip={row => setSkipRow(row)}
+                onPick={scriptStageTab ? row => setPickedId(row.id) : undefined}
+                pickedId={pickedId}
               />
               {filteredRows.length > 0 && (
                 <div style={{
@@ -346,6 +403,12 @@ export default function ScheduleListPage({ table, headerNote, showOrganicContact
             </>
           )}
         </div>
+        {scriptStageTab && (
+          <CpScriptAside load={scriptLoad} table={table} row={pickedRow} cpLabel={STAGE_CP[stageTab].cp}
+            usedCode={pickedRow ? usedCodes[pickedRow.id] ?? null : null}
+            onCopied={code => { if (pickedRow) setUsedCodes(prev => ({ ...prev, [pickedRow.id]: code })) }}
+            onMarkDone={row => setMarkDoneRow(row)} onRetry={loadScripts} />
+        )}
       </div>
 
       {selected.size > 0 && (

@@ -10,13 +10,17 @@ interface EverproInfo {
   created_at_wib: string
 }
 
-export default function MarkDoneDialog({ everproInfo, onConfirm, onCancel }: {
+export default function MarkDoneDialog({ everproInfo, onConfirm, onCancel, title, defaultStatus, scriptInfo }: {
   everproInfo: EverproInfo | null
   onConfirm: (channel: 'organic_wa' | 'everpro', status: TrackerStatus, note: string) => void
   onCancel: () => void
+  /** khusus web (T16): judul, status bawaan, dan kotak "Naskah tercatat" untuk CP1/CP2. */
+  title?: string
+  defaultStatus?: TrackerStatus
+  scriptInfo?: { label: string, note: string } | null
 }) {
   const [channel, setChannel] = useState<'organic_wa' | 'everpro'>('organic_wa')
-  const [status, setStatus] = useState<TrackerStatus>('follow_up_resi')
+  const [status, setStatus] = useState<TrackerStatus>(defaultStatus ?? 'follow_up_resi')
   const [note, setNote] = useState('')
 
   return (
@@ -24,9 +28,9 @@ export default function MarkDoneDialog({ everproInfo, onConfirm, onCancel }: {
       position: 'fixed', inset: 0, background: 'rgba(15,23,42,0.45)', display: 'flex',
       alignItems: 'center', justifyContent: 'center', zIndex: 1000,
     }} onClick={onCancel}>
-      <div style={{ ...cardStyle, width: 420, padding: 24 }} onClick={e => e.stopPropagation()}>
+      <div style={{ ...cardStyle, width: 420, maxWidth: 'calc(100vw - 24px)', maxHeight: '92dvh', overflowY: 'auto', padding: 24 }} onClick={e => e.stopPropagation()}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 18 }}>
-          <h2 style={{ fontSize: 16, fontWeight: 700, color: 'var(--color-text-primary)', margin: 0 }}>Tandai sebagai selesai</h2>
+          <h2 style={{ fontSize: 16, fontWeight: 700, color: 'var(--color-text-primary)', margin: 0 }}>{title ?? 'Tandai sebagai selesai'}</h2>
           <button onClick={onCancel} style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--color-text-muted)', display: 'flex' }}><X size={18} /></button>
         </div>
 
@@ -49,6 +53,13 @@ export default function MarkDoneDialog({ everproInfo, onConfirm, onCancel }: {
             <span style={{ fontSize: 12, color: 'var(--color-text-secondary)' }}>
               Customer ini pernah di-blast via <strong>{everproInfo.broadcast_name}</strong> pada {everproInfo.created_at_wib}.
             </span>
+          </div>
+        )}
+
+        {scriptInfo && (
+          <div style={{ background: '#EEF2FF', border: '1px solid #C7D2FE', borderRadius: 10, padding: '10px 12px', marginBottom: 16 }}>
+            <div style={{ fontSize: 12, fontWeight: 600, color: '#3730A3' }}>Naskah tercatat: {scriptInfo.label}</div>
+            <div style={{ fontSize: 12, lineHeight: 1.45, color: 'var(--color-text-secondary)', marginTop: 3 }}>{scriptInfo.note}</div>
           </div>
         )}
 
