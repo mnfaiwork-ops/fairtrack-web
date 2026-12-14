@@ -16,7 +16,7 @@
 
 2. CS (desktop dan HP)
    - Tab CP1 dan CP2: klik baris (atau Enter) membuka naskah di panel kanan. Di HP ada tombol "Buka naskah CPx" di kartu yang membuka lembar bawah.
-   - Panel mengisi `[nama]`, `[produk]`, `[resi]`, `[cs]`. Data yang belum ada tetap tampil sebagai penanda dan diberi peringatan. `[produk]` memakai nama produk di Pengaturan SKU; kalau ada SKU yang belum punya nama, CS diminta menulis sendiri supaya kode SKU tidak terkirim ke customer.
+   - Panel mengisi `[nama]`, `[produk]`, `[resi]`, `[cs]`. Data yang belum ada tetap tampil sebagai penanda dan diberi peringatan. `[produk]` memakai nama produk di Pengaturan > Harga SKU; kalau ada SKU yang belum punya nama, CS diminta menulis sendiri supaya kode SKU tidak terkirim ke customer.
    - Tandai selesai menyimpan kode naskah yang terakhir disalin. Status bawaan: CP1 `follow_up_resi`, CP2 `konsultasi`.
 
 3. Lead: halaman Naskah CP (`/naskah-cp`, grup CS & Retensi)
