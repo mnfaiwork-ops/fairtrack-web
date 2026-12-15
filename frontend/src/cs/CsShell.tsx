@@ -189,7 +189,11 @@ export default function CsShell({ onLogout }: { onLogout: () => void, onSwitchWo
         to: i.to,
         label: i.label,
         icon: i.icon,
-        badge: i.to === '/return-alert' ? (returnCount || undefined) : undefined,
+        badge: i.to === '/chat-prioritas'
+          ? (chatCount || undefined)
+          : i.to === '/return-alert'
+            ? (returnCount || undefined)
+            : undefined,
         alert: i.to === '/daily-tracker' ? trackerAlert : undefined,
       })),
   }))
@@ -256,7 +260,7 @@ export default function CsShell({ onLogout }: { onLogout: () => void, onSwitchWo
       <main className="m-main">
         {pageRoutes}
       </main>
-      <LeadBottomNav otherBadge={returnCount} tabs={csMobileTabs} />
+      <LeadBottomNav otherBadge={returnCount + chatCount} tabs={csMobileTabs} />
     </div>
   )
 

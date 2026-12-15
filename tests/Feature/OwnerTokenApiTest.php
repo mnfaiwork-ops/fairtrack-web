@@ -68,6 +68,7 @@ class OwnerTokenApiTest extends TestCase
             'days' => 30,
             'allowed_ips' => ['198.51.100.10'],
         ])->assertCreated();
+        $this->assertStringContainsString('no-store', (string) $apiRes->headers->get('Cache-Control'));
 
         $apiPlain = $apiRes->json('plain_token');
         $apiId = $apiRes->json('token.id');
@@ -79,6 +80,7 @@ class OwnerTokenApiTest extends TestCase
             'name' => 'Claude Code',
             'days' => 90,
         ])->assertCreated();
+        $this->assertStringContainsString('no-store', (string) $mcpRes->headers->get('Cache-Control'));
 
         $mcpPlain = $mcpRes->json('plain_token');
         $mcpId = $mcpRes->json('token.id');

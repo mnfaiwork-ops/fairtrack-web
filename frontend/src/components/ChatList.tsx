@@ -9,6 +9,7 @@ interface Agent { id: number, name: string, online: boolean }
 function Assign({ conversation }: { conversation: Conversation }) {
   const [agents, setAgents] = useState<Agent[] | null>(null)
   const [csId, setCsId] = useState('')
+  const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -17,21 +18,23 @@ function Assign({ conversation }: { conversation: Conversation }) {
   }, [conversation.brand])
 
   async function assign() {
-    setError(null)
+    if (busy || !csId) return
+    setBusy(true); setError(null)
     try {
       await api.post(`/chat/conversations/${conversation.id}/assign`, { cs_id: Number(csId) })
       setCsId('')
       await refreshChats('lead')
     } catch (e) { setError(e instanceof Error ? e.message : String(e)) }
+    setBusy(false)
   }
 
   return (
     <div className="chat-row__assign">
-      <select value={csId} onChange={e => setCsId(e.target.value)} aria-label={`Tunjuk CS untuk ${conversation.customer_name}`}>
+      <select value={csId} disabled={busy} onChange={e => setCsId(e.target.value)} aria-label={`Tunjuk CS untuk ${conversation.customer_name}`}>
         <option value="">{agents === null ? 'Memuat daftar CS...' : agents.length ? 'Tunjuk CS' : 'Belum ada akun CS'}</option>
         {agents?.map(a => <option key={a.id} value={a.id}>{a.name} ({a.online ? 'online' : 'offline'})</option>)}
       </select>
-      <button type="button" className="chat-btn" disabled={!csId} onClick={assign}>Tunjuk</button>
+      <button type="button" className="chat-btn" disabled={!csId || busy} onClick={assign}>{busy ? 'Menunjuk…' : 'Tunjuk'}</button>
       {error && <span className="chat-error" role="alert">{error}</span>}
     </div>
   )
@@ -58,7 +61,12 @@ export default function ChatList({ scope }: { scope: 'cs' | 'lead' }) {
           <button type="button" aria-pressed={!waitingOnly} onClick={() => setWaitingOnly(false)}>Semua chat terbuka ({conversations.length})</button>
         </div>
       )}
-      {error && <p className="chat-error" role="alert">Daftar chat gagal dimuat: {error}</p>}
+      {error && (
+        <div className="chat-error" role="alert">
+          <span>Daftar chat gagal dimuat: {error}</span>
+          <button type="button" className="chat-error__retry" onClick={() => void refreshChats(scope)}>Coba lagi</button>
+        </div>
+      )}
       {!loaded && !error && <p>Memuat daftar chat...</p>}
       {loaded && !rows.length && (
         <p>{scope === 'cs' ? 'Belum ada chat untukmu. Biarkan halaman FT terbuka supaya kamu tercatat online.' : 'Tidak ada chat di daftar ini.'}</p>

@@ -14,6 +14,7 @@ function PhotoViewer({ src, onClose }: { src: string, onClose: () => void }) {
   const close = useRef(onClose)
   close.current = onClose
   useEffect(() => {
+    const prev = document.activeElement instanceof HTMLElement ? document.activeElement : null
     history.pushState({ viewer: true }, '')
     const back = () => close.current()
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close.current() }
@@ -23,6 +24,7 @@ function PhotoViewer({ src, onClose }: { src: string, onClose: () => void }) {
       window.removeEventListener('popstate', back)
       window.removeEventListener('keydown', key)
       if (history.state?.viewer) history.back()
+      prev?.focus()
     }
   }, [])
   return (
@@ -37,8 +39,9 @@ interface Outgoing { key: number, label: string, status: 'sending' | 'failed', e
 
 const clock = (iso: string) => iso.slice(11, 16).replace(':', '.')
 
-function ChatBox({ conversation, scope }: { conversation: Conversation, scope: 'cs' | 'lead' }) {
+function ChatBox({ conversation, scope, narrow }: { conversation: Conversation, scope: 'cs' | 'lead', narrow: boolean }) {
   const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [loaded, setLoaded] = useState(false)
   const [draft, setDraft] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -46,30 +49,74 @@ function ChatBox({ conversation, scope }: { conversation: Conversation, scope: '
   const [viewing, setViewing] = useState<string | null>(null)
   const [outbox, setOutbox] = useState<Outgoing[]>([])
   const [readUpto, setReadUpto] = useState(0)
+  const [viewportStyle, setViewportStyle] = useState<{ height?: number, top?: number }>({})
+  const [warnOpen, setWarnOpen] = useState(() => !narrow || window.innerHeight > 500)
   const seq = useRef(0)
   const input = useRef<HTMLInputElement>(null)
   const picker = useRef<HTMLInputElement>(null)
   const after = useRef(0)
+  const loading = useRef(false)
   const thread = useRef<HTMLDivElement>(null)
   const { id } = conversation
 
+  // Di HP layar penuh, tombol Back menutup kotak chat (setelah viewer foto tertutup lebih dulu).
+  useEffect(() => {
+    if (!narrow) return
+    history.pushState({ chatBox: id }, '')
+    const back = () => {
+      if (history.state?.chatBox === id || history.state?.viewer) return
+      closeChat(id)
+    }
+    window.addEventListener('popstate', back)
+    return () => {
+      window.removeEventListener('popstate', back)
+      if (history.state?.chatBox === id) history.back()
+    }
+  }, [narrow, id])
+
+  // Keyboard virtual iOS tidak mengecilkan 100dvh; sinkronkan tinggi kotak dengan visualViewport.
+  useEffect(() => {
+    if (!narrow) { setViewportStyle({}); return }
+    const vv = window.visualViewport
+    if (!vv) return
+    const sync = () => {
+      setViewportStyle({ height: Math.round(vv.height), top: Math.round(vv.offsetTop) })
+      requestAnimationFrame(() => thread.current?.scrollTo(0, thread.current.scrollHeight))
+    }
+    sync()
+    vv.addEventListener('resize', sync)
+    vv.addEventListener('scroll', sync)
+    return () => {
+      vv.removeEventListener('resize', sync)
+      vv.removeEventListener('scroll', sync)
+    }
+  }, [narrow])
+
   const load = useCallback(async () => {
-    // read=1 menandai pesan customer terbaca, hanya saat tab terlihat.
-    const data = await api.get<{ messages: ChatMessage[], read_upto: number }>(
-      `/chat/conversations/${id}/messages?after=${after.current}${document.hidden ? '' : '&read=1'}`)
-    setReadUpto(data.read_upto)
-    const fresh = data.messages.filter(m => m.id > after.current)
-    if (!fresh.length) return
-    after.current = fresh[fresh.length - 1].id
-    // Dua pemuatan bisa bertumpuk, jadi pesan yang sudah ada dilewati.
-    setMessages(list => {
-      const have = new Set(list.map(m => m.id))
-      return [...list, ...fresh.filter(m => !have.has(m.id))]
-    })
+    if (loading.current) return
+    loading.current = true
+    try {
+      // read=1 menandai pesan customer terbaca, hanya saat tab terlihat.
+      const data = await api.get<{ messages: ChatMessage[], read_upto: number }>(
+        `/chat/conversations/${id}/messages?after=${after.current}${document.hidden ? '' : '&read=1'}`)
+      setReadUpto(data.read_upto)
+      setLoaded(true)
+      setError(null)
+      const fresh = data.messages.filter(m => m.id > after.current)
+      if (!fresh.length) return
+      after.current = fresh[fresh.length - 1].id
+      // Dua pemuatan bisa bertumpuk, jadi pesan yang sudah ada dilewati.
+      setMessages(list => {
+        const have = new Set(list.map(m => m.id))
+        return [...list, ...fresh.filter(m => !have.has(m.id))]
+      })
+    } finally {
+      loading.current = false
+    }
   }, [id])
 
   // Pesan baru mengubah last_message_at, tetapi status "Dibaca" tidak, jadi kotak yang terbuka memuat ulang tiap 5 detik.
-  useEffect(() => { load().catch(e => setError(e.message)) }, [load, conversation.last_message_at])
+  useEffect(() => { load().catch(e => setError(e instanceof Error ? e.message : String(e))) }, [load, conversation.last_message_at])
   useEffect(() => {
     const tick = () => { load().catch(console.error) }
     const timer = window.setInterval(tick, 5000)
@@ -106,6 +153,7 @@ function ChatBox({ conversation, scope }: { conversation: Conversation, scope: '
     const body = draft.trim()
     if (!body) return
     setDraft('')
+    setEmoji(false)
     deliver(body, () => api.post(`/chat/conversations/${id}/reply`, { body }))
   }
   function addEmoji(char: string) {
@@ -117,6 +165,7 @@ function ChatBox({ conversation, scope }: { conversation: Conversation, scope: '
   }
   function sendPhoto(file: File | undefined) {
     if (!file) return
+    setEmoji(false)
     deliver('Foto', async () => {
       const form = new FormData()
       form.append('image', await compressImage(file))
@@ -129,18 +178,27 @@ function ChatBox({ conversation, scope }: { conversation: Conversation, scope: '
   }
 
   return (
-    <section className="chat-box" aria-label={`Chat ${conversation.customer_name}`}
-      onKeyDown={e => { if (e.key === 'Escape') setEmoji(false) }}>
+    <section
+      className="chat-box"
+      style={narrow && viewportStyle.height ? { height: viewportStyle.height, top: viewportStyle.top } : undefined}
+      aria-label={`Chat ${conversation.customer_name}`}
+      onKeyDown={e => { if (e.key === 'Escape') setEmoji(false) }}
+    >
       <header>
         <div>
           <strong>{conversation.customer_name}</strong>
           <span>{BRAND[conversation.brand]} · {localPhone(conversation.phone)}</span>
         </div>
         <button type="button" onClick={end} disabled={busy}>Selesai</button>
-        <button type="button" onClick={() => closeChat(id)} aria-label="Tutup kotak chat"><X size={16} /></button>
+        <button type="button" onClick={() => closeChat(id)} aria-label="Tutup kotak chat"><X size={18} /></button>
       </header>
-      <p className="chat-warn"><b>Nomor belum diverifikasi.</b> Jangan sebut alamat atau data order sebelum customer menjawab pertanyaan verifikasi.</p>
+      <details className="chat-warn" open={warnOpen} onToggle={e => setWarnOpen(e.currentTarget.open)}>
+        <summary><b>Nomor belum diverifikasi.</b></summary>
+        <span>Jangan sebut alamat atau data order sebelum customer menjawab pertanyaan verifikasi.</span>
+      </details>
       <div className="chat-thread" ref={thread} aria-live="polite">
+        {!loaded && !error && <p className="chat-empty">Memuat pesan…</p>}
+        {loaded && !messages.length && !outbox.length && <p className="chat-empty">Belum ada pesan di obrolan ini.</p>}
         {messages.map(m => (
           <div key={m.id} className={m.sender === 'customer' ? 'chat-msg' : 'chat-msg chat-msg--mine'}>
             {m.image && (
@@ -171,24 +229,31 @@ function ChatBox({ conversation, scope }: { conversation: Conversation, scope: '
           </div>
         ))}
       </div>
-      {error && <p className="chat-error" role="alert">{error}</p>}
-      {viewing && <PhotoViewer src={viewing} onClose={() => setViewing(null)} />}
-      {emoji && (
-        <div className="chat-emoji" role="group" aria-label="Pilih emoji">
-          {EMOJI.map(char => <button type="button" key={char} onClick={() => addEmoji(char)}>{char}</button>)}
+      {error && (
+        <div className="chat-error" role="alert">
+          <span>{error}</span>
+          <button type="button" className="chat-error__retry" onClick={() => void load().catch(e => setError(e instanceof Error ? e.message : String(e)))}>Coba lagi</button>
         </div>
       )}
-      <form onSubmit={reply}>
-        <button type="button" className="chat-tool" aria-label="Pilih emoji" aria-expanded={emoji}
-          onClick={() => setEmoji(v => !v)}><Smile size={18} /></button>
-        <button type="button" className="chat-tool" aria-label="Kirim foto"
-          onClick={() => picker.current?.click()}><ImagePlus size={18} /></button>
-        <input ref={picker} type="file" accept="image/jpeg,image/png,image/webp" hidden
-          onChange={e => { sendPhoto(e.target.files?.[0]); e.target.value = '' }} />
-        <input ref={input} value={draft} onChange={e => setDraft(e.target.value)} maxLength={2000}
-          aria-label={`Balas ${conversation.customer_name}`} placeholder="Tulis balasan" />
-        <button type="submit" disabled={!draft.trim()}><Send size={14} /> Kirim</button>
-      </form>
+      {viewing && <PhotoViewer src={viewing} onClose={() => setViewing(null)} />}
+      <div className="chat-composer">
+        {emoji && (
+          <div className="chat-emoji" role="group" aria-label="Pilih emoji">
+            {EMOJI.map(char => <button type="button" key={char} onClick={() => addEmoji(char)}>{char}</button>)}
+          </div>
+        )}
+        <form onSubmit={reply}>
+          <button type="button" className="chat-tool" aria-label="Pilih emoji" aria-expanded={emoji}
+            onClick={() => setEmoji(v => !v)}><Smile size={18} /></button>
+          <button type="button" className="chat-tool" aria-label="Kirim foto"
+            onClick={() => picker.current?.click()}><ImagePlus size={18} /></button>
+          <input ref={picker} type="file" accept="image/jpeg,image/png,image/webp" hidden
+            onChange={e => { sendPhoto(e.target.files?.[0]); e.target.value = '' }} />
+          <input ref={input} value={draft} onChange={e => setDraft(e.target.value)} maxLength={2000}
+            aria-label={`Balas ${conversation.customer_name}`} placeholder="Tulis balasan" />
+          <button type="submit" disabled={!draft.trim()}><Send size={14} /> Kirim</button>
+        </form>
+      </div>
     </section>
   )
 }
@@ -215,8 +280,8 @@ export default function ChatDock({ scope }: { scope: 'cs' | 'lead' }) {
 
   if (!shown.length && !tabs.length) return null
   return (
-    <div className="chat-dock">
-      {shown.map(c => <ChatBox key={c.id} conversation={c} scope={scope} />)}
+    <div className={shown.length ? 'chat-dock chat-dock--open' : 'chat-dock'}>
+      {shown.map(c => <ChatBox key={c.id} conversation={c} scope={scope} narrow={narrow} />)}
       {!(narrow && shown.length) && tabs.map(c => (
         <button type="button" key={c.id} className="chat-tab" onClick={() => openChat(c.id)}>
           {BRAND[c.brand]} · {c.customer_name}
