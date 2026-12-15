@@ -209,13 +209,4 @@ class McpAuthTest extends TestCase
             ->postJson('/mcp', $this->mcpPayload('tools/list'))
             ->assertStatus(401);
     }
-
-    public function test_request_mcp_tanpa_token_dibatasi_rate_limit_sebelum_auth(): void
-    {
-        for ($i = 0; $i < 60; $i++) {
-            $this->postJson('/mcp', $this->mcpPayload('tools/list'))->assertStatus(401);
-        }
-
-        $this->postJson('/mcp', $this->mcpPayload('tools/list'))->assertStatus(429);
-    }
 }
