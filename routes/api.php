@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\ChatStaffController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CltvListController;
 use App\Http\Controllers\CorongDropOffController;
@@ -283,4 +284,14 @@ Route::middleware(['role:owner', 'password.changed'])->group(function () {
     Route::post('/owner/tokens/api/{token}/revoke', [OwnerTokenController::class, 'revokeApi']);
     Route::post('/owner/tokens/mcp', [OwnerTokenController::class, 'storeMcp']);
     Route::post('/owner/tokens/mcp/{token}/revoke', [OwnerTokenController::class, 'revokeMcp']);
+});
+
+// Chat Prioritas sisi staf. CS dibatasi ke percakapannya sendiri di controller.
+Route::middleware(['role:cs', 'password.changed'])->prefix('chat')->group(function () {
+    Route::post('/heartbeat', [ChatStaffController::class, 'heartbeat']);
+    Route::get('/conversations', [ChatStaffController::class, 'index']);
+    Route::get('/conversations/{id}/messages', [ChatStaffController::class, 'messages'])->whereNumber('id');
+    Route::post('/conversations/{id}/reply', [ChatStaffController::class, 'reply'])->whereNumber('id');
+    Route::post('/conversations/{id}/end', [ChatStaffController::class, 'end'])->whereNumber('id');
+    Route::post('/conversations/{id}/assign', [ChatStaffController::class, 'assign'])->whereNumber('id')->middleware('role:admin');
 });
