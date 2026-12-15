@@ -5,7 +5,9 @@ namespace Tests\Feature;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class ChatPrioritasTest extends TestCase
@@ -69,7 +71,9 @@ class ChatPrioritasTest extends TestCase
 
     public function test_chat_host_cannot_reach_fairtrack_and_fairtrack_cannot_reach_chat(): void
     {
-        $this->get('http://prioritas.amura.id/')->assertNotFound();
+        $this->get('http://prioritas.amura.id/')->assertOk()->assertSee('Ngobrol langsung dengan CS Amura')->assertHeader('X-Frame-Options', 'DENY');
+        $this->get('http://prioritas.reglow.id/')->assertOk()->assertSee('data-brand="reglow"', false);
+        $this->get('http://prioritas.amura.id/app/login')->assertNotFound();
         $this->get('http://prioritas.amura.id/api/auth/me')->assertNotFound();
         $this->postJson('http://prioritas.reglow.id/api/lead/query', ['sql' => 'select 1'])->assertNotFound();
         $this->postJson('http://ft.sinergisuperapp.com/chat-api/start', ['name' => 'A', 'phone' => self::PHONE])->assertNotFound();
@@ -139,6 +143,18 @@ class ChatPrioritasTest extends TestCase
         $this->assertSame('active', $this->conversation()->status);
     }
 
+    public function test_lead_lists_agents_per_brand_and_cs_cannot(): void
+    {
+        $dina = $this->user('dina', 'Dina', brand: 'amura');
+        $this->user('tika', 'Tika', brand: 'reglow');
+        $this->online($dina);
+        $admin = $this->user('lead', 'Lead', 'admin');
+
+        $this->staff($dina)->getJson(self::FT.'/agents?brand=amura')->assertForbidden();
+        $this->staff($admin)->getJson(self::FT.'/agents?brand=amura')->assertOk()
+            ->assertExactJson(['agents' => [['id' => $dina->id, 'name' => 'Dina', 'online' => true]]]);
+    }
+
     public function test_sweep_escalates_after_three_minutes_ends_idle_and_purges(): void
     {
         $cs = $this->user('nurul', 'Nurul');
@@ -180,5 +196,102 @@ class ChatPrioritasTest extends TestCase
             $this->postJson(self::AMURA.'/start', ['name' => 'A', 'phone' => self::PHONE])->assertOk();
         }
         $this->postJson(self::AMURA.'/start', ['name' => 'A', 'phone' => self::PHONE])->assertStatus(429);
+    }
+
+    private function photo(int $w = 40, int $h = 30): UploadedFile
+    {
+        $im = imagecreatetruecolor($w, $h);
+        imagefill($im, 0, 0, imagecolorallocate($im, 200, 90, 40));
+        ob_start();
+        imagejpeg($im);
+
+        return UploadedFile::fake()->createWithContent('foto.jpg', ob_get_clean());
+    }
+
+    public function test_photos_go_both_ways_are_reencoded_and_stay_private(): void
+    {
+        Storage::fake('local');
+        $nurul = $this->user('nurul', 'Nurul');
+        $lain = $this->user('lain', 'Lain');
+        $this->order('Nurul');
+        $token = $this->start();
+        $id = $this->conversation()->id;
+
+        $sent = $this->asCustomer($token)->post(self::AMURA.'/image', ['image' => $this->photo()], ['Accept' => 'application/json'])
+            ->assertOk()->json('id');
+        $path = DB::table('chat_messages')->where('id', $sent)->value('image_path');
+        $this->assertStringStartsWith("chat/{$id}/", $path);
+        $this->assertStringEndsWith('.webp', $path);
+        $this->assertSame(IMAGETYPE_WEBP, getimagesizefromstring(Storage::disk('local')->get($path))[2]);
+
+        $this->asCustomer($token)->getJson(self::AMURA.'/messages')->assertJsonPath('messages.0.image', true)
+            ->assertJsonMissing(['image_path' => $path]);
+        $this->asCustomer($token)->get(self::AMURA."/image/{$sent}")->assertOk()->assertHeader('Content-Type', 'image/webp')
+            ->assertHeader('X-Content-Type-Options', 'nosniff');
+        $this->unencryptedCookies = [];
+        $this->asCustomer($this->start('Kakak', '089999999999'))->get(self::AMURA."/image/{$sent}")->assertNotFound();
+
+        $this->staff($nurul)->getJson(self::FT."/conversations/{$id}/messages")->assertJsonPath('messages.0.image', true);
+        $this->staff($nurul)->get(self::FT."/images/{$sent}")->assertOk()->assertHeader('Content-Type', 'image/webp');
+        $this->staff($lain)->get(self::FT."/images/{$sent}")->assertNotFound();
+
+        $this->staff($nurul)->post(self::FT."/conversations/{$id}/image", ['image' => $this->photo()], ['Accept' => 'application/json'])->assertOk();
+        $this->staff($nurul)->getJson(self::FT.'/conversations')->assertJsonPath('conversations.0.last_body', 'Mengirim foto');
+    }
+
+    public function test_photo_upload_rejects_fakes_and_oversize_files(): void
+    {
+        Storage::fake('local');
+        $token = $this->start();
+        $post = fn ($file) => $this->asCustomer($token)->post(self::AMURA.'/image', ['image' => $file], ['Accept' => 'application/json']);
+
+        $post(UploadedFile::fake()->createWithContent('x.jpg', '<?php echo 1;'))->assertStatus(422);
+        $post(UploadedFile::fake()->createWithContent('x.jpg', '<svg xmlns="http://www.w3.org/2000/svg"/>'))->assertStatus(422);
+        $post(UploadedFile::fake()->create('besar.jpg', 1500, 'image/jpeg'))->assertStatus(422);
+        $this->assertDatabaseCount('chat_messages', 0);
+        Storage::disk('local')->assertDirectoryEmpty('chat');
+    }
+
+    public function test_read_status_follows_who_actually_opened_the_chat(): void
+    {
+        $nurul = $this->user('nurul', 'Nurul');
+        $lead = $this->user('lead', 'Lead', 'admin');
+        $this->order('Nurul');
+        $token = $this->start();
+        $id = $this->conversation()->id;
+        $sent = $this->asCustomer($token)->postJson(self::AMURA.'/message', ['body' => 'Halo'])->assertOk()->json('id');
+
+        // Lead mengintip chat milik CS, atau tab staf tersembunyi (tanpa read=1): belum terbaca.
+        $this->staff($lead)->getJson(self::FT."/conversations/{$id}/messages?read=1")->assertJsonPath('read_upto', 0);
+        $this->staff($nurul)->getJson(self::FT."/conversations/{$id}/messages")->assertJsonPath('read_upto', 0);
+        $this->asCustomer($token)->getJson(self::AMURA.'/messages')->assertJsonPath('read_upto', 0);
+
+        // CS yang memegang chat membukanya: pesan customer terbaca.
+        $this->staff($nurul)->getJson(self::FT."/conversations/{$id}/messages?read=1")->assertOk();
+        $this->asCustomer($token)->getJson(self::AMURA.'/messages')->assertJsonPath('read_upto', $sent);
+
+        // Balasan CS terbaca setelah customer membuka dengan read=1.
+        $reply = $this->staff($nurul)->postJson(self::FT."/conversations/{$id}/reply", ['body' => 'Hai Bunda'])->assertOk()->json('id');
+        $this->asCustomer($token)->getJson(self::AMURA.'/messages')->assertOk();
+        $this->staff($nurul)->getJson(self::FT."/conversations/{$id}/messages")->assertJsonPath('read_upto', 0);
+        $this->asCustomer($token)->getJson(self::AMURA.'/messages?read=1')->assertOk();
+        $this->staff($nurul)->getJson(self::FT."/conversations/{$id}/messages")->assertJsonPath('read_upto', $reply);
+    }
+
+    public function test_purge_deletes_photo_files(): void
+    {
+        Storage::fake('local');
+        $cs = $this->user('nurul', 'Nurul');
+        $this->order('Nurul');
+        $this->online($cs);
+        $token = $this->start();
+        $id = $this->conversation()->id;
+        $this->asCustomer($token)->post(self::AMURA.'/image', ['image' => $this->photo()], ['Accept' => 'application/json'])->assertOk();
+        $path = DB::table('chat_messages')->value('image_path');
+        $this->staff($cs)->postJson(self::FT."/conversations/{$id}/end")->assertOk();
+
+        $this->travel(46)->days();
+        $this->artisan('chat:sweep')->assertSuccessful();
+        Storage::disk('local')->assertMissing($path);
     }
 }

@@ -1,10 +1,13 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom'
-import { AlertTriangle, BarChart2, ChevronLeft, ChevronRight, ClipboardList, FileCheck2, Gem, Images, ListTodo, LogOut, MessageCircle, MessageSquareText, Moon, PackageX, PieChart, FileText, TrendingUp, Repeat, Settings, ShoppingCart, Sun, UserCheck, Users, type LucideIcon } from 'lucide-react'
+import { AlertTriangle, BarChart2, ChevronLeft, ChevronRight, ClipboardList, FileCheck2, Gem, Images, ListTodo, LogOut, MessageCircle, MessageSquareText, MessagesSquare, Moon, PackageX, PieChart, FileText, TrendingUp, Repeat, Settings, ShoppingCart, Sun, UserCheck, Users, type LucideIcon } from 'lucide-react'
 import { clearSession, getCurrentUser, subscribeCurrentUser } from '../lib/db'
 import { getActiveBrand, subscribeActiveBrand } from '../lib/brandStore'
 import { FairTrackLogo } from '../components/FairTrackLogo'
 import NotificationCenter from '../components/NotificationCenter'
+import ChatDock from '../components/ChatDock'
+import ChatList from '../components/ChatList'
+import { needsReply, useChat } from '../lib/chat'
 import ProfileSettingsModal from '../components/ProfileSettingsModal'
 import PageErrorBoundary from '../components/PageErrorBoundary'
 import { LeadBottomNav, LeadMobileMenu, MOBILE_MENU_PATH, type MobileNavItem } from '../components/LeadMobileNav'
@@ -36,6 +39,7 @@ import { getReturnAlertCount } from './lib/returnAlertQueries'
 
 const PAGE_TITLES: Record<string, string> = {
   '/dashboard': 'Dashboard',
+  '/chat-prioritas': 'Chat Prioritas',
   '/pengaturan': 'Pengaturan',
   '/onboarding': 'Onboarding',
   '/follow-up': 'Follow Up',
@@ -94,6 +98,7 @@ export default function CsShell({ onLogout }: { onLogout: () => void, onSwitchWo
   const [profileOpen, setProfileOpen] = useState(false)
   const displayName = user?.display_name || user?.username || 'CS'
   const ws = activeBrand ? WS_COLOR[activeBrand] : undefined
+  const chatCount = useChat().conversations.filter(needsReply).length
   const initials = displayName.split(' ').map(p => p[0]).slice(0, 2).join('').toUpperCase() || 'CS'
 
   useEffect(() => {
@@ -137,6 +142,7 @@ export default function CsShell({ onLogout }: { onLogout: () => void, onSwitchWo
       { to: '/data-pelanggan', label: 'Data Pelanggan', icon: Users },
     ] },
     { label: 'Follow Up & Retensi', items: [
+      { to: '/chat-prioritas', label: 'Chat Prioritas', icon: MessagesSquare, badge: countBadge(chatCount) },
       { to: '/onboarding', label: 'Onboarding', icon: UserCheck, badge: countBadge(onboardingCount) },
       { to: '/follow-up', label: 'Follow Up', icon: MessageCircle, badge: countBadge(followUpCount) },
       {
@@ -205,6 +211,7 @@ export default function CsShell({ onLogout }: { onLogout: () => void, onSwitchWo
   const pageRoutes = (
     <PageErrorBoundary key={location.pathname}>
       <Routes>
+        <Route path="/chat-prioritas" element={<ChatList scope="cs" />} />
         <Route path="/daily-tracker" element={<DailyTracker />} />
         <Route path="/pengaturan" element={<Pengaturan />} />
         <Route path="/onboarding" element={<Onboarding />} />
@@ -233,6 +240,7 @@ export default function CsShell({ onLogout }: { onLogout: () => void, onSwitchWo
   if (narrow) return (
     <div className="focus-scope m-shell">
       <AchievementCelebration />
+      <ChatDock scope="cs" />
       <header className="m-header">
         <FairTrackLogo size={28} showText={false} />
         <h1 className="m-title">{pageTitle}</h1>
@@ -360,6 +368,7 @@ export default function CsShell({ onLogout }: { onLogout: () => void, onSwitchWo
       </aside>
 
       <AchievementCelebration />
+      <ChatDock scope="cs" />
       <main style={{ flex: 1, display: 'flex', flexDirection: 'column', minWidth: 0, background: 'var(--color-bg)' }}>
         <header style={{
           height: 64, flexShrink: 0, borderBottom: '1px solid var(--color-border)', background: 'var(--color-surface)',

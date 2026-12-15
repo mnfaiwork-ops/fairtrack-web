@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Chat\ChatImage;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
@@ -21,7 +22,9 @@ class ChatSweep extends Command
             ->where('last_message_at', '<', now()->subHours(config('chat.idle_hours')))
             ->update(['status' => 'ended', 'ended_at' => now(), 'purge_at' => now()->addDays(config('chat.keep_days'))]);
 
-        $purged = DB::table('chat_conversations')->where('purge_at', '<=', now())->delete();
+        $due = DB::table('chat_conversations')->where('purge_at', '<=', now())->pluck('id');
+        $due->each(fn ($id) => ChatImage::purge($id));
+        $purged = DB::table('chat_conversations')->whereIn('id', $due)->delete();
         DB::table('chat_visitors')->where('last_seen_at', '<', now()->subDays(config('chat.keep_days')))
             ->whereNotExists(fn ($q) => $q->from('chat_conversations')->whereColumn('visitor_id', 'chat_visitors.id'))->delete();
 

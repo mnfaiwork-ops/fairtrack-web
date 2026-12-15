@@ -49,6 +49,9 @@ import NotificationCenter from './NotificationCenter'
 import ProfileSettingsModal from './ProfileSettingsModal'
 import UpdateBanner from './UpdateBanner'
 import { subscribeBtydStatus, getBtydStatus } from '../lib/btyd/btydEngine'
+import ChatDock from './ChatDock'
+import ChatList from './ChatList'
+import { useChat } from '../lib/chat'
 import { LeadBottomNav, LeadMobileMenu, MOBILE_MENU_PATH, MOBILE_TAB_PATHS } from './LeadMobileNav'
 
 // Web: di bawah 768 px shell memakai tata letak HP (header ringkas + nav bar bawah). Batas sama dengan CsShell.
@@ -81,6 +84,7 @@ interface NavItem {
 const PAGE_TITLES: Record<string, string> = {
   '/dashboard': 'Dashboard',
   '/import': 'Import Data',
+  '/lead-chat': 'Lead Chat',
   '/monitor-cs': 'Monitor CS',
   '/deteksi-duplikasi': 'Deteksi Duplikasi',
   '/return-alert': 'Return Alert',
@@ -124,6 +128,7 @@ export default function AppShell({ onLogout, onSwitchWorkspace }: { onLogout: ()
   const [deadCustomerCount, setDeadCustomerCount] = useState(0)
   const [newIssueCount, setNewIssueCount] = useState(0)
   const [pendingPengajuanCount, setPendingPengajuanCount] = useState(0)
+  const chatCount = useChat().conversations.filter(c => c.status === 'waiting_lead').length
   const [profileOpen, setProfileOpen] = useState(false)
   const currentUser = useSyncExternalStore(subscribeCurrentUser, getCurrentUser)
   const location = useLocation()
@@ -174,6 +179,7 @@ export default function AppShell({ onLogout, onSwitchWorkspace }: { onLogout: ()
       ...(unassignedCount > 0 ? [{ to: '/unassigned', label: 'Belum Ter-assign', icon: UserCog, badge: unassignedCount }] : []),
     ] },
     { label: 'CS & Retensi', items: [
+      { to: '/lead-chat', label: 'Lead Chat', icon: MessagesSquare, badge: chatCount },
       { to: '/monitor-cs', label: 'Monitor CS', icon: Users },
       { to: '/follow-up-bulanan', label: 'Follow Up Bulanan', icon: CalendarCheck },
       { to: '/return-alert', label: 'Return Alert', icon: AlertTriangle, badge: returnAlertCount },
@@ -260,6 +266,7 @@ export default function AppShell({ onLogout, onSwitchWorkspace }: { onLogout: ()
       <Route path="/dashboard" element={<Dashboard />} />
       <Route path="/kpi-watch" element={<KpiWatch />} />
       <Route path="/import" element={<ImportData />} />
+      <Route path="/lead-chat" element={<ChatList scope="lead" />} />
       <Route path="/monitor-cs" element={<MonitorCS />} />
       <Route path="/follow-up-bulanan" element={<FollowUpBulanan />} />
       <Route path="/deteksi-duplikasi" element={<DeteksiDuplikasi />} />
@@ -320,6 +327,7 @@ export default function AppShell({ onLogout, onSwitchWorkspace }: { onLogout: ()
         {pageRoutes}
       </main>
       {btyd.running && <div className="m-toast" role="status">Menghitung peluang beli lagi…</div>}
+      <ChatDock scope="lead" />
       <LeadBottomNav otherBadge={otherBadge} />
     </div>
   )
@@ -496,6 +504,7 @@ export default function AppShell({ onLogout, onSwitchWorkspace }: { onLogout: ()
         </main>
       </div>
 
+      <ChatDock scope="lead" />
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} items={paletteItems} />
       {profileOpen && <ProfileSettingsModal onClose={() => setProfileOpen(false)} />}
     </div>
