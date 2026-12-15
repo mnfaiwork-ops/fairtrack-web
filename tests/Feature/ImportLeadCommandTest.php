@@ -42,6 +42,14 @@ class ImportLeadCommandTest extends TestCase
                 category TEXT, updated_at TEXT);
             INSERT INTO everpro_broadcast_categories VALUES ('promo-okt', 'marketing', NULL), ('lama', NULL, NULL);
 
+            CREATE TABLE everpro_blasts (id INTEGER PRIMARY KEY, import_batch_id INTEGER, broadcast_name TEXT,
+                from_number TEXT, to_number TEXT, blast_status TEXT, reason TEXT, created_at_wib TEXT, customer_id INTEGER);
+            INSERT INTO everpro_blasts VALUES
+                (1, NULL, 'bc', '6285', '6281', 'success', NULL, '14-10-2026 15:12:06', NULL),
+                (2, NULL, 'bc', '6285', '6281', 'failed', 'dropped by meta', '14-10-2026 15:12:06', NULL),
+                (3, NULL, 'bc', '6285', '6282', 'read', NULL, '14-10-2026 15:12:07', NULL),
+                (4, NULL, 'bc', '6285', '6282', 'read', NULL, '14-10-2026 15:12:07', NULL);
+
             CREATE TABLE lead_users (id INTEGER PRIMARY KEY, username TEXT, password_hash TEXT);
             INSERT INTO lead_users VALUES (1, 'lead', 'sha256-lama');
             CREATE TABLE tabel_aneh (id INTEGER PRIMARY KEY);
@@ -98,6 +106,17 @@ class ImportLeadCommandTest extends TestCase
 
         // Sequence lanjut dari id terbesar.
         $this->assertSame(10, DB::table('customers')->insertGetId(['customer_name' => 'Baru']));
+    }
+
+    public function test_everpro_blasts_dobel_memakai_unggahan_terbaru(): void
+    {
+        $this->artisan('fairtrack:import-lead', ['path' => $this->path])->assertSuccessful();
+
+        $this->assertSame(2, DB::table('everpro_blasts')->count());
+        $baru = DB::table('everpro_blasts')->where('to_number', '6281')->first();
+        $this->assertSame(2, $baru->id);
+        $this->assertSame('failed', $baru->blast_status);
+        $this->assertSame(4, DB::table('everpro_blasts')->where('to_number', '6282')->value('id'));
     }
 
     public function test_jam_satu_digit_tetap_terbaca(): void

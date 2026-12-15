@@ -113,7 +113,10 @@ class ImportLead extends Command
         $batchSize = max(1, intdiv(60000, max(1, count($columns))));
         $batch = [];
 
-        $query = $source->table($table)->select($columns)->orderByRaw('rowid');
+        // insertOrIgnore menyimpan baris yang masuk lebih dulu. Laporan Everpro diunggah ulang dengan status
+        // yang lebih baru, jadi tabel ini dibaca dari baris terbaru supaya status terakhir yang menang.
+        $order = $table === 'everpro_blasts' ? 'rowid DESC' : 'rowid';
+        $query = $source->table($table)->select($columns)->orderByRaw($order);
         foreach ($query->cursor() as $record) {
             $row = [];
             foreach ($columns as $col) {
