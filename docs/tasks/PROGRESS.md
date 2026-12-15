@@ -46,7 +46,7 @@ Status: `selesai`, `sebagian`, `berhenti: tanya Fai`, `gagal`.
 | 2026-12-13 | (broadcast list MCP + ROAS gabungan) | selesai | MCP `manage_broadcast_lists` (list/save/update/add_phones/remove_phones/delete, preview dulu) lewat `App\Lead\BroadcastListStore` yang juga dipakai `LeadWriteController`; Dashboard: Biaya Blast Everpro + Kirimdev dan ROAS Blast per brand label Beta, atribusi 14 hari satu order sekali; uji browser verify lulus | belum commit | Fai cek lalu commit; ganti test 5 lingkungan (VAPID, imagewebp) di laptop rumah |
 | 2026-12-14 | T16 | selesai | Naskah WA CP1/CP2 di Onboarding dan Follow Up: tabel `cp_scripts` (9 naskah contoh) + kolom `script_code`, panel naskah CS desktop dan lembar bawah HP, `[produk]` dari nama produk `sku_prices`, Tandai selesai mencatat kode naskah, halaman Lead Naskah CP dengan tabel efektivitas, MCP `manage_cp_scripts` (31 tool). `tsc`, `build`, 436 test PHP hijau, Playwright verify 1280/390 px lulus, data uji dihapus | `83ea37b` (`feat/naskah-cp`, PR ke `master`) | Fai: merge PR, kirim brief `docs/handoff/2026-12-14-brief-IT-deploy-naskah-cp.md` ke IT, isi nama produk di Pengaturan > Harga SKU, konfirmasi definisi "dibalas" |
 
-## 2026-12-15: Chat Prioritas tahap 1, backend (branch feat/chat-prioritas, belum di-commit)
+## 2026-12-15: Chat Prioritas tahap 1, backend (branch feat/chat-prioritas)
 
 - Tabel `chat_visitors`, `chat_conversations`, `chat_messages`, `chat_cs_presence` (migrasi `2026_12_15_000002`), baru di `fairtrack_web_verify`.
 - API customer `/chat-api/*` hanya di host `prioritas.*` (`config/chat.php`, middleware `ChatHost`); host itu tidak bisa membuka `/api/*` atau SPA.
