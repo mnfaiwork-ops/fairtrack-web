@@ -18,7 +18,9 @@ class ChatHost
         if ($brand && $request->isMethod('GET') && $request->path() === '/') {
             return response()->view('chat', ['brand' => $brand])
                 ->header('X-Frame-Options', 'DENY')
-                ->header('Referrer-Policy', 'same-origin');
+                ->header('X-Content-Type-Options', 'nosniff')
+                ->header('Referrer-Policy', 'same-origin')
+                ->header('Cache-Control', 'no-store, private');
         }
         abort_if(($brand !== null) !== $request->is('chat-api/*'), 404);
 

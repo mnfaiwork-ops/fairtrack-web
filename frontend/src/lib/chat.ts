@@ -40,7 +40,10 @@ export function closeChat(id: number) {
 }
 
 let seen = new Map<number, string>()
+let refreshing = false
 export async function refreshChats(scope: 'cs' | 'lead') {
+  if (refreshing) return
+  refreshing = true
   try {
     const { conversations } = await api.get<{ conversations: Conversation[] }>('/chat/conversations')
     const fresh = conversations.filter(c => needsReply(c) && seen.get(c.id) !== c.last_message_at)
@@ -51,6 +54,8 @@ export async function refreshChats(scope: 'cs' | 'lead') {
     set({ conversations, error: null, loaded: true })
   } catch (e) {
     set({ error: e instanceof Error ? e.message : String(e) })
+  } finally {
+    refreshing = false
   }
 }
 

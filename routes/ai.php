@@ -10,4 +10,4 @@ Mcp::local('fairtrack', FairTrackServer::class);
 
 // Transport remote (Streamable HTTP): POST /mcp dengan Bearer token owner/admin (mcp:read)
 Mcp::web('/mcp', FairTrackServer::class)
-    ->middleware([AuthenticateMcpToken::class.':'.McpToken::ABILITY_READ, 'throttle:mcp']);
+    ->middleware(['throttle:mcp-ip', AuthenticateMcpToken::class.':'.McpToken::ABILITY_READ, 'throttle:mcp']);

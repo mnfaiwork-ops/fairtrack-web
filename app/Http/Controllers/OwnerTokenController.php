@@ -86,7 +86,7 @@ class OwnerTokenController extends Controller
         return response()->json([
             'token' => $this->formatApiToken($token),
             'plain_token' => $plain,
-        ], 201);
+        ], 201)->header('Cache-Control', 'no-store, private');
     }
 
     public function revokeApi(int $token): JsonResponse
@@ -128,7 +128,7 @@ class OwnerTokenController extends Controller
         return response()->json([
             'token' => $this->formatMcpToken($token),
             'plain_token' => $plain,
-        ], 201);
+        ], 201)->header('Cache-Control', 'no-store, private');
     }
 
     public function revokeMcp(int $token): JsonResponse

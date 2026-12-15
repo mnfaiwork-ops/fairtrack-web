@@ -43,7 +43,8 @@ class AppServiceProvider extends ServiceProvider
         // Docs Everpro menyebut 1000 request per menit; kunci per brand+IP agar flood tanpa signature dari IP lain tidak menghabiskan kuota server Everpro.
         RateLimiter::for('everpro-callback', fn (Request $request) => Limit::perMinute(3000)->by('everpro|'.$request->route('brand').'|'.$request->ip()));
 
-        // Batas request MCP HTTP: 60x/menit per token (atau IP jika belum terautentikasi).
+        // Batas request MCP HTTP: pra-autentikasi per IP + 60x/menit per token.
+        RateLimiter::for('mcp-ip', fn (Request $request) => Limit::perMinute(60)->by('mcp|ip|'.$request->ip()));
         RateLimiter::for('mcp', function (Request $request) {
             $tokenId = $request->attributes->get('mcp_token')?->id;
 
