@@ -25,3 +25,5 @@ Schedule::command('queue:work --stop-when-empty --max-time=50')->everyMinute()->
 Schedule::command('fairtrack:push-notify')->everyMinute()->withoutOverlapping(5);
 // Broadcast Kirimdev dan penerimanya, seperti auto-sync 15 menit di desktop. Brand tanpa key dilewati.
 Schedule::command('fairtrack:kirimdev-sync')->everyFifteenMinutes()->withoutOverlapping(60);
+// Chat Prioritas: eskalasi 3 menit, tutup chat diam, hapus setelah 45 hari.
+Schedule::command('chat:sweep')->everyMinute()->withoutOverlapping(5);

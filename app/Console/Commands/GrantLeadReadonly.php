@@ -17,6 +17,7 @@ class GrantLeadReadonly extends Command
     public const DENIED_TABLES = [
         'users', 'sessions', 'password_reset_tokens', 'user_preferences', 'mcp_tokens', 'api_tokens',
         'cache', 'cache_locks', 'jobs', 'job_batches', 'failed_jobs', 'migrations',
+        'chat_visitors', 'chat_conversations', 'chat_messages', 'chat_cs_presence',
     ];
 
     protected $signature = 'fairtrack:grant-lead-readonly';

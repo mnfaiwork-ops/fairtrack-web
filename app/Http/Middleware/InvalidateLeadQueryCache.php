@@ -18,7 +18,7 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class InvalidateLeadQueryCache
 {
-    private const READ_ONLY = ['api/lead/query', 'api/auth/*'];
+    private const READ_ONLY = ['api/lead/query', 'api/auth/*', 'api/chat/*', 'chat-api/*'];
 
     public function handle(Request $request, Closure $next): Response
     {

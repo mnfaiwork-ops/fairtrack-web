@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\ChatHost;
 use App\Http\Middleware\EnsureBrandScope;
 use App\Http\Middleware\EnsurePasswordChanged;
 use App\Http\Middleware\EnsureRole;
@@ -25,6 +26,8 @@ return Application::configure(basePath: dirname(__DIR__))
             Route::middleware('throttle:everpro-callback')->prefix('api')->group(base_path('routes/everpro.php'));
             // REST API eksternal (/api/v1): stateless, tanpa sesi/CSRF, dijaga Bearer token ApiToken (fta_...).
             Route::middleware('throttle:ext-api-ip')->prefix('api/v1')->group(base_path('routes/v1.php'));
+            // Chat Prioritas sisi customer: tanpa sesi, hanya di host publik prioritas.* (ChatHost).
+            Route::prefix('chat-api')->group(base_path('routes/chat.php'));
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
@@ -37,6 +40,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->replace(\Illuminate\Http\Middleware\TrustProxies::class, \App\Http\Middleware\TrustProxies::class);
         // Request tulis apa pun (termasuk callback Everpro) membuang cache gateway Lead.
         $middleware->append(InvalidateLeadQueryCache::class);
+        $middleware->append(ChatHost::class);
         // Default Laravel mengarah ke route('login') yang tidak ada (login di SPA) → 500.
         $middleware->redirectGuestsTo('/');
     })

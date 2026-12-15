@@ -68,6 +68,12 @@ class FairtrackSchemaTest extends TestCase
         $this->assertSame([
             'api_tokens->users',
             'broadcast_list_members->broadcast_lists',
+            'chat_conversations->chat_visitors',
+            'chat_conversations->customers',
+            'chat_conversations->users',
+            'chat_cs_presence->users',
+            'chat_messages->chat_conversations',
+            'chat_messages->users',
             'cltv_contacts->users',
             'cltv_contacts->users',
             'cp_scripts->users',
