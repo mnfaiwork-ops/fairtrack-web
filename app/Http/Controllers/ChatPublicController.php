@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Chat\ChatImage;
 use App\Chat\ChatRouter;
 use App\Soscom\OrderMapper;
 use Illuminate\Http\JsonResponse;
@@ -71,20 +72,33 @@ class ChatPublicController extends Controller
         $conversation = $this->conversation($request);
         $after = max(0, (int) $request->query('after', 0));
 
+        // Pesan staf dianggap terbaca saat halaman chat terlihat dan meminta read=1.
+        if ($request->boolean('read')) {
+            DB::table('chat_messages')->where('conversation_id', $conversation->id)
+                ->where('sender', '!=', 'customer')->whereNull('read_at')->update(['read_at' => now()]);
+        }
+
         $messages = DB::table('chat_messages as m')->leftJoin('users as u', 'u.id', '=', 'm.user_id')
             ->where('m.conversation_id', $conversation->id)->where('m.id', '>', $after)
             ->orderBy('m.id')->limit(200)
-            ->get(['m.id', 'm.sender', 'm.body', 'm.created_at', 'u.display_name'])
+            ->get(['m.id', 'm.sender', 'm.body', 'm.created_at', 'u.display_name', DB::raw('m.image_path IS NOT NULL AS has_image')])
             ->map(fn ($m) => [
                 'id' => $m->id,
                 'from' => $m->sender === 'customer' ? 'customer' : 'staff',
                 // Hanya nama depan staf, dan baru terlihat setelah ia membalas.
                 'name' => $m->sender === 'customer' ? null : Str::before(trim((string) $m->display_name).' ', ' '),
                 'body' => $m->body,
+                'image' => (bool) $m->has_image,
                 'at' => $m->created_at,
             ]);
 
-        return response()->json(['ended' => $conversation->status === 'ended', 'messages' => $messages]);
+        return response()->json([
+            'ended' => $conversation->status === 'ended',
+            'messages' => $messages,
+            // Pesan customer dengan id sampai angka ini sudah dibuka staf.
+            'read_upto' => (int) DB::table('chat_messages')->where('conversation_id', $conversation->id)
+                ->where('sender', 'customer')->whereNotNull('read_at')->max('id'),
+        ]);
     }
 
     public function send(Request $request): JsonResponse
@@ -96,8 +110,38 @@ class ChatPublicController extends Controller
             return response()->json(['error' => 'Chat ini sudah selesai. Mulai chat baru, ya.'], 409);
         }
 
+        return response()->json(['id' => $this->record($conversation, $body), 'at' => now()->format('Y-m-d H:i:sP')]);
+    }
+
+    public function image(Request $request): JsonResponse
+    {
+        $request->validate(['image' => 'required|file|max:'.ChatImage::MAX_KB]);
+        $conversation = $this->conversation($request);
+        if ($conversation->status === 'ended') {
+            return response()->json(['error' => 'Chat ini sudah selesai. Mulai chat baru, ya.'], 409);
+        }
+        $path = ChatImage::store($request->file('image'), $conversation->id);
+        if (! $path) {
+            return response()->json(['error' => 'Foto tidak bisa dipakai. Kirim JPG, PNG, atau WebP.'], 422);
+        }
+
+        return response()->json(['id' => $this->record($conversation, '', $path), 'at' => now()->format('Y-m-d H:i:sP')]);
+    }
+
+    public function showImage(Request $request, int $id)
+    {
+        $conversation = $this->conversation($request);
+        $path = DB::table('chat_messages')->where('id', $id)->where('conversation_id', $conversation->id)->value('image_path');
+        abort_unless($path, 404);
+
+        return ChatImage::respond($path);
+    }
+
+    private function record(object $conversation, string $body, ?string $imagePath = null): int
+    {
         $id = DB::table('chat_messages')->insertGetId([
-            'conversation_id' => $conversation->id, 'sender' => 'customer', 'body' => $body, 'created_at' => now(),
+            'conversation_id' => $conversation->id, 'sender' => 'customer', 'body' => $body,
+            'image_path' => $imagePath, 'created_at' => now(),
         ]);
         DB::table('chat_conversations')->where('id', $conversation->id)->update([
             'last_message_at' => now(),
@@ -107,7 +151,7 @@ class ChatPublicController extends Controller
                 : ($conversation->escalate_at ?? now()->addMinutes(config('chat.escalate_minutes'))),
         ]);
 
-        return response()->json(['id' => $id]);
+        return $id;
     }
 
     private function brand(Request $request): string

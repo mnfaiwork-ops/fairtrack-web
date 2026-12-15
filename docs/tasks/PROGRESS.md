@@ -53,3 +53,26 @@ Status: `selesai`, `sebagian`, `berhenti: tanya Fai`, `gagal`.
 - API staf `/api/chat/*`, command `chat:sweep` tiap menit. Test 443 lulus.
 - Belum ada halaman chat customer, dock CS, halaman Lead Chat, push, gambar, dan Reverb.
 
+
+## 2026-12-15: Chat Prioritas, tampilan (branch feat/chat-prioritas-ui, belum di-commit)
+
+- Halaman chat customer di `/` pada host `prioritas.*` (`resources/views/chat.blade.php`), dock CS pojok kanan bawah, halaman Chat Prioritas (CS) dan Lead Chat, `GET /api/chat/agents`.
+- Tombol kucing di Marketplace WA (`CHAT_URL`). Alur customer, Lead tunjuk CS, CS balas diuji di Chrome headless dengan `fairtrack_web_verify`. Test FT 444 lulus.
+- Belum: push notifikasi, kirim foto, tampilkan riwayat ke customer, Reverb (masih polling).
+
+## 2026-12-15: Chat Prioritas, foto dan emoji (branch feat/chat-prioritas-ui, belum di-commit)
+
+- Foto dua arah (customer dan CS/Lead). Klien mengecilkan foto ke sisi terpanjang 1600 px dan di bawah 900 KB. Server menolak di atas 1 MB, membaca ulang dengan GD, dan menyimpan WebP baru di disk privat (`storage/app/private/chat/{id}`), jadi EXIF dan lokasi terbuang.
+- Foto hanya keluar lewat `GET /chat-api/image/{id}` (cookie perangkat) dan `GET /api/chat/images/{id}` (sesi staf, dibatasi ke percakapan yang boleh dilihat). `chat:sweep` menghapus foto bersama percakapannya.
+- Foto dibuka di lapisan dalam halaman. Tombol Back dan Escape menutupnya, tanpa tab baru.
+- Daftar 48 emoji di halaman customer dan kotak CS. Daftar ada di `frontend/src/lib/emoji.ts` dan salinannya di `resources/views/chat.blade.php`.
+- Migrasi `2026_12_15_000003_add_image_to_chat_messages` baru dijalankan di `fairtrack_web_verify`. Untuk produksi dijalankan IT.
+- Untuk IT: nginx host chat perlu `client_max_body_size 2m` (bawaan 1m menolak foto mendekati 1 MB karena ada overhead multipart).
+- Tes: 447 lulus. E2E Chrome: foto PNG 9,4 MB jadi 1600 px, Back menutup foto, emoji masuk ke kolom ketik, tanpa error JS.
+
+### 2026-12-15: Chat Prioritas, status pesan
+
+- Gelembung pesan keluar menampilkan status: Mengirim, Terkirim, Dibaca, atau Gagal terkirim dengan tombol Kirim ulang dan Hapus. Berlaku di halaman customer dan kotak CS/Lead, termasuk foto.
+- Migrasi `2026_12_15_000004_add_read_at_to_chat_messages` menambah kolom `read_at`. Dijalankan hanya di `fairtrack_web_verify`.
+- `GET /chat-api/messages` dan `GET /api/chat/conversations/{id}/messages` menerima `read=1` (hanya dikirim saat tab terlihat) dan mengembalikan `read_upto`. Respons kirim pesan dan foto dari customer memuat `at`.
+- Test baru: `test_read_status_follows_who_actually_opened_the_chat`. Suite penuh 448 lulus.

@@ -290,8 +290,11 @@ Route::middleware(['role:owner', 'password.changed'])->group(function () {
 Route::middleware(['role:cs', 'password.changed'])->prefix('chat')->group(function () {
     Route::post('/heartbeat', [ChatStaffController::class, 'heartbeat']);
     Route::get('/conversations', [ChatStaffController::class, 'index']);
+    Route::get('/agents', [ChatStaffController::class, 'agents'])->middleware('role:admin');
     Route::get('/conversations/{id}/messages', [ChatStaffController::class, 'messages'])->whereNumber('id');
     Route::post('/conversations/{id}/reply', [ChatStaffController::class, 'reply'])->whereNumber('id');
+    Route::post('/conversations/{id}/image', [ChatStaffController::class, 'image'])->whereNumber('id');
+    Route::get('/images/{id}', [ChatStaffController::class, 'showImage'])->whereNumber('id');
     Route::post('/conversations/{id}/end', [ChatStaffController::class, 'end'])->whereNumber('id');
     Route::post('/conversations/{id}/assign', [ChatStaffController::class, 'assign'])->whereNumber('id')->middleware('role:admin');
 });
