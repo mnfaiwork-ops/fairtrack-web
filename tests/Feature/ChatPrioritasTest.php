@@ -71,12 +71,14 @@ class ChatPrioritasTest extends TestCase
 
     public function test_chat_host_cannot_reach_fairtrack_and_fairtrack_cannot_reach_chat(): void
     {
-        $chatHome = $this->get('http://prioritas.amura.id/')->assertOk()
+        $chatHome = $this->get('http://prioritas.amura.id/chat')->assertOk()
             ->assertSee('Ngobrol langsung dengan CS Amura')
             ->assertHeader('X-Frame-Options', 'DENY')
             ->assertHeader('X-Content-Type-Options', 'nosniff');
         $this->assertStringContainsString('no-store', (string) $chatHome->headers->get('Cache-Control'));
-        $this->get('http://prioritas.reglow.id/')->assertOk()->assertSee('data-brand="reglow"', false);
+        $this->get('http://prioritas.reglow.id/chat')->assertOk()->assertSee('data-brand="reglow"', false);
+        $this->get('http://prioritas.amura.id/')->assertNotFound();
+        $this->get('http://ft.sinergisuperapp.com/chat')->assertNotFound();
         $this->get('http://prioritas.amura.id/app/login')->assertNotFound();
         $this->get('http://prioritas.amura.id/api/auth/me')->assertNotFound();
         $this->postJson('http://prioritas.reglow.id/api/lead/query', ['sql' => 'select 1'])->assertNotFound();
