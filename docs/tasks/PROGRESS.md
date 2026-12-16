@@ -76,3 +76,8 @@ Status: `selesai`, `sebagian`, `berhenti: tanya Fai`, `gagal`.
 - Migrasi `2026_12_15_000004_add_read_at_to_chat_messages` menambah kolom `read_at`. Dijalankan hanya di `fairtrack_web_verify`.
 - `GET /chat-api/messages` dan `GET /api/chat/conversations/{id}/messages` menerima `read=1` (hanya dikirim saat tab terlihat) dan mengembalikan `read_upto`. Respons kirim pesan dan foto dari customer memuat `at`.
 - Test baru: `test_read_status_follows_who_actually_opened_the_chat`. Suite penuh 448 lulus.
+
+## 2026-12-16: Chat Prioritas pindah ke /chat (branch feat/chat-path)
+
+- Host `prioritas.amura.id` dan `prioritas.reglow.id` sekarang dipakai toko Marketplace WA. Halaman chat customer pindah dari `/` ke `/chat`; `/chat-api/*` tetap.
+- `ChatHost` hanya menjawab `GET /chat` dan `/chat-api/*` di host itu. Web server mengarahkan dua jalur itu ke FairTrack Web, sisanya ke toko. `CHAT_URL` di Marketplace WA jadi `https://prioritas.<brand>.id/chat`.
